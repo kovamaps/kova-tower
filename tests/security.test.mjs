@@ -110,7 +110,8 @@ eq(target('https://evil.example/phish'), 'https://tower.kovamaps.com/', 'another
 eq(target('//evil.example/x'), 'https://tower.kovamaps.com/', 'protocol-relative URL opens Tower home');
 eq(target('javascript:alert(1)'), 'https://tower.kovamaps.com/', 'javascript: opens Tower home');
 eq(target(undefined), 'https://tower.kovamaps.com/', 'no URL opens Tower home');
-ok(/tower-shell-v3/.test(swSrc) && /vendor\/supabase-js-2\.49\.1\/supabase\.js/.test(swSrc), 'service worker cache bumped and caches the vendored client');
+const shellCacheVersion = Number(swSrc.match(/const CACHE = 'tower-shell-v(\d+)'/)?.[1]);
+ok(shellCacheVersion >= 3 && /vendor\/supabase-js-2\.49\.1\/supabase\.js/.test(swSrc), 'service worker cache bumped and caches the vendored client');
 
 // ---- Label cache is per session -------------------------------------------------------------------
 {
