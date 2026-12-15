@@ -7,6 +7,7 @@ import * as api from './api.js';
 import { VERSION, BUILD } from './version.js';
 import { readCallback, callbackMessage, parsePastedSignIn } from './auth-url.js';
 import * as mfa from './mfa.js';
+import { setupSidebar } from './sidebar.js';
 // Pages load on first visit, so the first paint only waits for the shell and one page.
 const lazy = (file, name = 'default') => async ctx => (await import(`./pages/${file}.js`))[name](ctx);
 const home = lazy('home'), activity = lazy('activity'), users = lazy('users'), userProfile = lazy('users', 'userProfile');
@@ -60,7 +61,7 @@ function applyTheme(next) {
   if (next) document.documentElement.dataset.theme = next; else delete document.documentElement.dataset.theme;
   try { next ? localStorage.setItem('tower-theme', next) : localStorage.removeItem('tower-theme'); } catch {}
 }
-$('theme').innerHTML = icon('theme'); $('menu').innerHTML = icon('menu'); $('refresh').innerHTML = icon('refresh'); $('search-form').insertAdjacentHTML('afterbegin', icon('search'));
+$('theme').innerHTML = icon('theme'); $('refresh').innerHTML = icon('refresh'); $('search-form').insertAdjacentHTML('afterbegin', icon('search'));
 $('theme').onclick = () => {
   const dark = matchMedia('(prefers-color-scheme: dark)').matches;
   const current = document.documentElement.dataset.theme || (dark ? 'dark' : 'light');
@@ -68,10 +69,7 @@ $('theme').onclick = () => {
 };
 
 // ---- Sidebar ----------------------------------------------------------------------------------
-const sidebar = $('sidebar'), scrim = $('scrim');
-function openMenu(open) { sidebar.classList.toggle('open', open); scrim.hidden = !open; $('menu').setAttribute('aria-expanded', String(open)); }
-$('menu').onclick = () => openMenu(!sidebar.classList.contains('open'));
-scrim.onclick = () => openMenu(false);
+const { closeMenu, hideTooltip } = setupSidebar();
 
 // A route or nav entry marked 'editor' is for editors and owners only (the database refuses viewers too).
 const allowed = minRole => minRole !== 'editor' || state.role === 'editor' || state.role === 'owner';
@@ -80,13 +78,23 @@ export function renderNav() {
   const path = currentPath();
   const counts = { ...(state.stats || {}) };
   if (counts.feedback_new == null) counts.feedback_new = counts.feedback_by_status?.new;
-  $('nav').innerHTML = html`${NAV.filter(e => allowed(e[4])).map(([p, label, iconName, countKey]) => p === 'group'
+  const nav = $('nav'), tabbar = $('tabbar');
+  const active = document.activeElement;
+  const focusedNav = nav.contains(active) ? nav : tabbar.contains(active) ? tabbar : null;
+  hideTooltip();
+  nav.innerHTML = html`${NAV.filter(e => allowed(e[4])).map(([p, label, iconName, countKey]) => p === 'group'
     ? html`<div class="group">${label}</div>`
-    : html`<a href="#${p}" ${raw(path === p || (p !== '/' && path.startsWith(p + '/')) ? 'aria-current="page"' : '')}><span class="ico">${icon(iconName)}</span><span>${label}</span>${countKey && counts[countKey] ? html`<span class="badge accent count">${counts[countKey]}</span>` : ''}</a>`
+    : html`<a href="#${p}" data-tooltip="${label}" ${raw(path === p || (p !== '/' && path.startsWith(p + '/')) ? 'aria-current="page"' : '')}><span class="ico">${icon(iconName)}</span><span class="sidebar-label">${label}</span>${countKey && counts[countKey] ? html`<span class="badge accent count">${counts[countKey]}</span>` : ''}</a>`
   )}`;
   const tab = (p, label, iconName, count) => html`<a href="#${p}" ${raw(path === p || (p !== '/' && path.startsWith(p + '/')) ? 'aria-current="page"' : '')}>${icon(iconName)}<span>${label}</span>${count ? html`<span class="badge accent count">${count}</span>` : ''}</a>`;
-  $('tabbar').innerHTML = html`${tab('/', 'Home', 'home')}${tab('/users', 'Users', 'users')}${tab('/feedback', 'Feedback', 'feedback', counts.feedback_new)}${tab('/controls', 'Controls', 'controls')}<button type="button" data-more>${icon('more')}<span>More</span></button>`.s;
-  $('tabbar').querySelector('[data-more]').onclick = () => openMenu(true);
+  const drawerOpen = $('sidebar').classList.contains('open');
+  tabbar.innerHTML = html`${tab('/', 'Home', 'home')}${tab('/users', 'Users', 'users')}${tab('/feedback', 'Feedback', 'feedback', counts.feedback_new)}${tab('/controls', 'Controls', 'controls')}<button type="button" data-more aria-controls="sidebar" aria-expanded="${drawerOpen}">${icon('more')}<span>More</span></button>`.s;
+  // Stats refreshes replace the links. Keep keyboard focus on the same destination.
+  if (focusedNav) {
+    const replacement = active.hasAttribute('data-more') ? focusedNav.querySelector('[data-more]')
+      : [...focusedNav.querySelectorAll('a')].find(a => a.hash === active.hash);
+    replacement?.focus({ preventScroll: true });
+  }
 }
 let statsAt = 0, statsInFlight = null;
 export async function refreshStats({ maxAge = 0 } = {}) {
@@ -141,7 +149,7 @@ export async function route() {
   const [path, qsPart] = hash.split('?');
   const query = Object.fromEntries(new URLSearchParams(qsPart || ''));
   const token = ++renderToken, epoch = state.epoch;
-  openMenu(false); clearBanner();
+  closeMenu(); clearBanner();
   // Keep sidebar counts (new feedback) fresh while moving around, without a call per click.
   if (Date.now() - statsAt > 30000) refreshStats().catch(() => {});
   const outlet = $('outlet');
@@ -161,7 +169,7 @@ export async function route() {
       title: setTitle, notice, fail, refreshStats,
     };
     try { await page(ctx); } catch (e) { if (ctx.alive()) renderError(outlet, e); }
-    if (ctx.alive()) $('main').focus({ preventScroll: true });
+    if (ctx.alive() && !$('sidebar').classList.contains('open')) $('main').focus({ preventScroll: true });
     return;
   }
   renderNav(); setTitle('Not found');
@@ -178,7 +186,7 @@ window.addEventListener('hashchange', route);
 function showLogin(show) {
   $('login').hidden = !show; $('mfa').hidden = true; $('outlet').hidden = show; $('search-form').hidden = show; $('signed-in').hidden = show; $('signout').hidden = show;
   document.body.classList.toggle('authed', !show); $('tabbar').hidden = show; $('refresh').hidden = show;
-  if (show) { $('nav').innerHTML = ''; $('tabbar').innerHTML = ''; setTitle('Kova Tower'); }
+  if (show) { closeMenu(); $('nav').innerHTML = ''; $('tabbar').innerHTML = ''; setTitle('Kova Tower'); }
 }
 // The two-factor screen's enrolment seed (QR code and key) must not outlive the session that made it.
 const wipeMfaPanel = () => {
