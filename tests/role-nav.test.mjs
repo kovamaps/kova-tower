@@ -61,7 +61,9 @@ async function boot(role) {
   for (const k of ['scrollY', 'innerWidth', 'innerHeight']) Object.defineProperty(globalThis, k, { get: () => window[k], configurable: true });
   globalThis.scrollTo = window.scrollTo = () => {};
   Object.defineProperty(globalThis, 'navigator', { value: window.navigator, configurable: true, writable: true });
-  globalThis.matchMedia = window.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
+  const narrow = new window.EventTarget();
+  narrow.matches = false;
+  globalThis.matchMedia = window.matchMedia = query => query === '(max-width:900px)' ? narrow : { matches: false };
   globalThis.confirm = window.confirm = () => false;
   globalThis.requestAnimationFrame = window.requestAnimationFrame = cb => setTimeout(cb, 0);
   globalThis.fetch = window.fetch = async () => { throw new Error('network disabled in tests'); };
@@ -71,7 +73,7 @@ async function boot(role) {
   const app = await import(new URL(`js/app.js?nav=${role}`, root).href);
   window.dispatchEvent(new window.Event('DOMContentLoaded'));
   await settle();
-  return { window, doc: window.document, db, app };
+  return { window, doc: window.document, db, app, narrow };
 }
 
 let n = 0;
@@ -79,9 +81,38 @@ const ok = (cond, msg) => { assert.ok(cond, msg); console.log('ok - ' + msg); n+
 const navHas = (doc, path) => !!doc.querySelector(`#nav a[href="#${path}"]`);
 
 {
-  const { window, doc, db, app } = await boot('viewer');
+  const { window, doc, db, app, narrow } = await boot('viewer');
   ok(app.state.authorized && app.state.role === 'viewer', 'a viewer is signed in');
   ok(!navHas(doc, '/moderation') && navHas(doc, '/reports'), 'a viewer has no Moderation nav item (Reports stays)');
+  const sidebar = doc.querySelector('#sidebar'), menu = doc.querySelector('#menu');
+  const shortcut = target => target.dispatchEvent(new window.KeyboardEvent('keydown', {
+    bubbles: true, cancelable: true, code: 'KeyM', altKey: true, shiftKey: true,
+  }));
+  menu.focus();
+  menu.click();
+  ok(doc.documentElement.dataset.sidebar === 'collapsed' && menu.getAttribute('aria-expanded') === 'false' &&
+     window.localStorage.getItem('tower-sidebar') === 'collapsed' && doc.activeElement === menu, 'the desktop toggle saves the rail state and retains focus');
+  shortcut(doc.querySelector('#search'));
+  ok(doc.documentElement.dataset.sidebar === 'collapsed', 'the shortcut is ignored in the search input');
+  shortcut(menu);
+  ok(menu.getAttribute('aria-expanded') === 'true' && window.localStorage.getItem('tower-sidebar') === 'expanded', 'the shortcut expands and saves the sidebar');
+  menu.click();
+  const reports = '#nav a[href="#/reports"]';
+  doc.querySelector(reports).focus();
+  app.renderNav();
+  ok(doc.activeElement === doc.querySelector(reports), 'refreshing navigation preserves focus on the rail link');
+
+  narrow.matches = true;
+  narrow.dispatchEvent(new window.Event('change'));
+  ok(sidebar.inert && menu.getAttribute('aria-expanded') === 'false', 'the mobile drawer starts closed and inert');
+  doc.querySelector('#tabbar [data-more]').click();
+  ok(!sidebar.inert && doc.querySelector('#frame').inert && doc.activeElement.id === 'close-menu' &&
+     sidebar.getAttribute('aria-modal') === 'true', 'More opens a modal drawer and moves focus to its close button');
+  app.renderNav();
+  doc.activeElement.dispatchEvent(new window.KeyboardEvent('keydown', { bubbles: true, key: 'Escape' }));
+  ok(sidebar.inert && !doc.querySelector('#frame').inert && doc.activeElement === doc.querySelector('#tabbar [data-more]') &&
+     window.localStorage.getItem('tower-sidebar') === 'collapsed', 'Escape returns focus to More and keeps the desktop preference');
+
   window.location.hash = '#/moderation'; await app.route(); await settle();
   ok(doc.querySelector('#outlet [data-not-allowed]') && !db.calls.includes('admin_moderation'), 'a viewer opening #/moderation gets "Not available" and no moderation call');
 }
