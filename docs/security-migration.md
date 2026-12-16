@@ -64,6 +64,17 @@ to undo it.
     signature. On production that row still lists kova-web's service-role-only Google proxy helpers
     (`google_budget_fits`, `google_release_daily`, `google_reserve_daily`, `google_take_ip`) until they are
     added to 0027's reviewed service-role list.
+12. **0030 (traffic report confirmations) after 0029.** Not applied yet. It appends `reporter_count integer` to
+    `public.traffic_reports` for iOS report steering (kova-maps-ios `docs/REPORT_STEERING.md`, PR #95, audit
+    finding S2): for an active, unhidden row, the distinct reporter ids (real ones, counted before masking) with
+    an active, unhidden report of the same kind within 60 m, the row's author included; null for an expired or
+    hidden row. Reports hidden for review do not count (a flagged report stops steering, and its presence is not
+    revealed); a restored one counts again; withdrawn ones are deleted. The rows, masking, ids, insert and delete
+    triggers, view options and grants are 0027's, unchanged (the migration checks them before it commits). iOS
+    falls back to the old column list where the column is missing, so the order against the iOS release does
+    not matter. After 0030, a 0027 re-run keeps 0030's view (it says so in a NOTICE); re-run 0030 after it if
+    0030 itself changed. To undo, run `supabase/rollback/0030_traffic_reporter_count_rollback.sql`; the 0027
+    rollback refuses to run until it has.
 
 Release the iOS build with text-only fallback before applying 0027. Older iOS builds can drop the whole
 feedback report after eight retries when Storage refuses the screenshot. Updated iOS also sends proof
@@ -84,6 +95,7 @@ feature branches wrote a migration numbered 0026, and production has run both:
 | `0027_security_hardening.sql` | yes (2026-12-10; re-run after 0028, done the same day) | this page |
 | `0028_usage_hours.sql` | yes (2026-12-10) | Tower's "When people use the apps" heatmap: `kova_private.app_client_hours` (UTC hour, platform, install id; 90 days, pruned daily by pg_cron job `tower-usage-hours-prune`), a check-in trigger on `app_clients`, admin-only `admin_usage_heatmap(days, platform)`. Rollback: `supabase/rollback/0028_usage_hours_rollback.sql` |
 | `0029_drop_leftovers.sql` | yes (2026-12-10) | Drops two leftovers production still had after 0027: 0022's clear-by-time `admin_clear_error_group(text, text, timestamptz)` (0023 replaced and drops it; Tower calls the `bigint[]` version) and the hand-made tree import loader `tmp_import_tree_peaks(text, jsonb)`. No rollback: nothing calls them. |
+| `0030_traffic_reporter_count.sql` | no | `reporter_count` on `public.traffic_reports` (distinct same-kind reporters within 60 m in the two-hour window; hidden and expired reports excluded) for iOS report steering. 0027's rows, masking, triggers and grants unchanged. Rollback: `supabase/rollback/0030_traffic_reporter_count_rollback.sql` (before any 0027 rollback) |
 
 The order is 0026, then 0026b, then 0027 (file names in C-locale order). The two 0026 files define no
 function in common, and their registry updates only ever raise a build, so production's result is the same

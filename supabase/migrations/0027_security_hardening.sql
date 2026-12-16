@@ -568,21 +568,30 @@ do $$ begin
         execute 'create view public.traffic_reports as select r.id, r.user_id, r.kind, r.latitude, r.longitude, r.created_at from kova_private.traffic_reports r';
     end if;
 end $$;
-create or replace view public.traffic_reports with (security_barrier = true) as
-select r.id,
-       case when r.user_id = (select auth.uid()) or (select public.is_admin()) then r.user_id
-            else '00000000-0000-0000-0000-000000000000'::uuid end as user_id,
-       r.kind, r.latitude, r.longitude, r.created_at
-from kova_private.traffic_reports r
-where (select auth.uid()) is not null
-  and ((select public.is_admin())
-       or (r.hidden_at is null
-           and (r.user_id = (select auth.uid())
-                or (r.created_at > now() - interval '2 hours' and r.created_at <= now() + interval '5 minutes'))));
+-- From 0030 on, the view also ends in reporter_count, which CREATE OR REPLACE VIEW cannot drop: a re-run of this file
+-- then keeps 0030's view (the same rows, masking and grants, plus the count) and its comment. Re-run 0030 after it to
+-- refresh 0030's definition; roll 0030 back first to return to this one.
+do $view$ begin
+    if exists (select 1 from pg_attribute where attrelid = 'public.traffic_reports'::regclass and attname = 'reporter_count' and not attisdropped) then
+        raise notice 'public.traffic_reports has 0030''s reporter_count: its definition is kept as 0030 made it';
+        return;
+    end if;
+    create or replace view public.traffic_reports with (security_barrier = true) as
+    select r.id,
+           case when r.user_id = (select auth.uid()) or (select public.is_admin()) then r.user_id
+                else '00000000-0000-0000-0000-000000000000'::uuid end as user_id,
+           r.kind, r.latitude, r.longitude, r.created_at
+    from kova_private.traffic_reports r
+    where (select auth.uid()) is not null
+      and ((select public.is_admin())
+           or (r.hidden_at is null
+               and (r.user_id = (select auth.uid())
+                    or (r.created_at > now() - interval '2 hours' and r.created_at <= now() + interval '5 minutes'))));
+    comment on view public.traffic_reports is 'Traffic reports as each caller may see them (owner-run). Base table: kova_private.traffic_reports. Writes go through INSTEAD OF triggers.';
+end $view$;
 alter view public.traffic_reports set (security_invoker = false, security_barrier = true);
 alter view public.traffic_reports alter column id drop default;
 alter view public.traffic_reports alter column created_at drop default;
-comment on view public.traffic_reports is 'Traffic reports as each caller may see them (owner-run). Base table: kova_private.traffic_reports. Writes go through INSTEAD OF triggers.';
 
 -- Accounts that may not file or flag. Shape from the iOS schema.sql; created here if missing.
 create table if not exists public.blocked_reporters (

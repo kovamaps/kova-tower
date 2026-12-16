@@ -21,6 +21,10 @@
 #     deployment order: iOS only after 0027), then the whole suite.
 # On the main database: 0028 (Phase 1 fixture, then the current file), its tests, 0027 re-run over it, its
 # rollback and a re-apply; then 0029 over stand-ins of the two leftovers it drops (also applied in tower_then_ios).
+# 0030 (reporter_count on the traffic view) after 0029: its tests, a re-run, 0027 re-run over it (0027 keeps the
+# view), the 0027 tests over it; it stays applied until the rollback block, which rolls 0030 back first (the 0027
+# rollback refuses until then) and checks the view is 0027's again, byte for byte. In tower_then_ios: 0030, then
+# the full iOS schema over it, its tests and the 0027 tests, then its rollback before 0027's.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 repo="$(cd "$here/../.." && pwd)"
@@ -46,7 +50,7 @@ before_0027() {
     # C-locale order, so 0026_cameras_google_b83 runs before 0026b_ios_b79_tiles whatever the caller's locale.
     while IFS= read -r f; do
         # 0027 and everything after it (0028 needs 0027; 0029 runs after 0028) are applied by the steps below.
-        case "$f" in *_rollback.sql|*/0027_*|*/0028_*|*/0029_*) continue ;; esac
+        case "$f" in *_rollback.sql|*/0027_*|*/0028_*|*/0029_*|*/0030_*) continue ;; esac
         run "$(basename "$f")" "$f"
         case "$f" in */0020_*) run "enforcement_cameras (iOS import schema)" "$here/fixtures/after_0020_cameras.sql" ;; esac
     done < <(find "$repo/supabase/migrations" -maxdepth 1 -name '*.sql' | LC_ALL=C sort)
@@ -155,6 +159,13 @@ PGDATABASE=tower_then_ios run "full iOS schema (after 0027)" "$ios_schema"
 [ "$(PGDATABASE=tower_then_ios forget_src)" = "$own_forget" ] || { echo "FAIL: the iOS schema over 0027 changed forget_account_feedback"; exit 1; }
 PGDATABASE=tower_then_ios hosted_role "clean, 0027, then the full iOS schema"
 PGDATABASE=tower_then_ios REQUIRE_IOS=1 suite "clean, 0027, then the full iOS schema"
+# 0030 next to the iOS schema: the iOS file leaves a Tower view alone (its masking block returns when
+# kova_private.traffic_reports exists) and its checks (security barrier, masking, grants) still pass over 0030.
+PGDATABASE=tower_then_ios run_quiet_notices "0030 (clean, 0027, then the full iOS schema)" "$repo/supabase/migrations/0030_traffic_reporter_count.sql"
+PGDATABASE=tower_then_ios run "full iOS schema again (after 0030)" "$ios_schema"
+PGDATABASE=tower_then_ios run_quiet_notices "0030 tests (0027, the iOS schema, 0030, the iOS schema)" "$here/0030_reporter_count_test.sql"
+PGDATABASE=tower_then_ios run_quiet_notices "0027 tests (with 0030 and the iOS schema)" "$here/0027_security_test.sql"
+PGDATABASE=tower_then_ios run_quiet_notices "0030 rollback (before 0027's)" "$repo/supabase/rollback/0030_traffic_reporter_count_rollback.sql"
 PGDATABASE=tower_then_ios rollback_check "clean, 0027, then the full iOS schema"
 # 0029 with the full iOS schema present: a no-op there (neither leftover exists), and Tower's clear function stays.
 PGDATABASE=tower_then_ios run_quiet_notices "0029 (clean, 0027, then the full iOS schema)" "$repo/supabase/migrations/0029_drop_leftovers.sql"
@@ -215,6 +226,31 @@ run_quiet_notices "0029 (second run)" "$repo/supabase/migrations/0029_drop_lefto
 [ "$(q1 "select count(*) from kova_private.unreviewed_routines() where routine ~ '^public\.(admin_clear_error_group|tmp_import_tree_peaks)\('")" = 0 ] \
     || { echo "FAIL: a 0029 leftover is still waiting for review"; exit 1; }
 echo "ok - 0029 drops both leftovers and keeps Tower's clear function"
+# 0030: reporter_count appended to 0027's traffic view. What 0027 left (definition, ACL, comment, triggers) is
+# recorded first: 0030 must keep the ACL and triggers, and its rollback must restore all four exactly.
+view_state() { q1 "select md5(pg_get_viewdef('public.traffic_reports'::regclass)) || ' ' || c.relacl::text || ' ' || coalesce(obj_description(c.oid, 'pg_class'), '')
+                     || ' ' || coalesce((select string_agg(tgname || ':' || tgfoid::regproc::text || ':' || tgtype, ',' order by tgname) from pg_trigger where tgrelid = c.oid and not tgisinternal), '')
+                     || ' ' || array_to_string(c.reloptions, ',')
+                   from pg_class c where c.oid = 'public.traffic_reports'::regclass"; }
+view_acl_triggers() { q1 "select c.relacl::text || ' ' || (select string_agg(tgname || ':' || tgfoid::regproc::text || ':' || tgtype, ',' order by tgname) from pg_trigger where tgrelid = c.oid and not tgisinternal)
+                   from pg_class c where c.oid = 'public.traffic_reports'::regclass"; }
+has_count() { q1 "select count(*) from pg_attribute where attrelid = 'public.traffic_reports'::regclass and attname = 'reporter_count' and not attisdropped"; }
+view_0027="$(view_state)"
+acl_0027="$(view_acl_triggers)"
+run_quiet_notices "0030 (reporter count)" "$repo/supabase/migrations/0030_traffic_reporter_count.sql"
+[ "$(view_acl_triggers)" = "$acl_0027" ] || { echo "FAIL: 0030 changed the traffic view's grants or triggers"; exit 1; }
+echo "ok - 0030 keeps the traffic view's ACL and INSTEAD OF triggers exactly"
+run_quiet_notices "0030 tests" "$here/0030_reporter_count_test.sql"
+view_0030="$(view_state)"
+run_quiet_notices "0030 (second run)" "$repo/supabase/migrations/0030_traffic_reporter_count.sql"
+[ "$(view_state)" = "$view_0030" ] || { echo "FAIL: re-running 0030 changed the view"; exit 1; }
+# 0027 re-run over 0030: CREATE OR REPLACE VIEW could not drop reporter_count, so 0027 keeps 0030's view as it is.
+prep "$repo/supabase/migrations/0027_security_hardening.sql"
+psql -X -q -v ON_ERROR_STOP=1 -f "$work/current.sql" >"$work/out" 2>&1 || { cat "$work/out"; echo "FAIL: 0027 does not re-run over 0030"; exit 1; }
+grep -q "has 0030's reporter_count: its definition is kept as 0030 made it" "$work/out" || { cat "$work/out"; echo "FAIL: 0027 over 0030 did not say it kept 0030's view"; exit 1; }
+[ "$(view_state)" = "$view_0030" ] || { echo "FAIL: 0027 re-run over 0030 changed the traffic view"; exit 1; }
+echo "ok - 0027 re-runs over 0030 and keeps 0030's view (definition, ACL, comment, triggers, options)"
+run_quiet_notices "0030 tests (after 0027 re-ran)" "$here/0030_reporter_count_test.sql"
 run_quiet_notices "sync contract: older schema, then 0027" "$here/0027_sync_contract_test.sql"
 run_quiet_notices "0027 (second run)" "$repo/supabase/migrations/0027_security_hardening.sql"
 [ "$(q1 "select to_regprocedure('public.admin_clear_error_group(text,text,timestamptz)') is null and to_regprocedure('public.tmp_import_tree_peaks(text,jsonb)') is null")" = t ] \
@@ -234,7 +270,27 @@ run "earlier 0027 revision's clamp beside newest-wins" "$here/fixtures/earlier_0
     || { echo "FAIL: the fixture did not recreate both triggers"; exit 1; }
 run_quiet_notices "0027 over the clamp and newest-wins" "$repo/supabase/migrations/0027_security_hardening.sql"
 run_quiet_notices "sync contract: iOS schema and the old clamp, then 0027" "$here/0027_sync_contract_test.sql"
+run_quiet_notices "0030 tests (0027 re-run, iOS sync schema, old clamp, 0027 again)" "$here/0030_reporter_count_test.sql"
 if [ -f "$repo/supabase/rollback/0027_security_hardening_rollback.sql" ]; then
+    # 0027's rollback refuses while 0030 is applied (0008's view cannot drop reporter_count) and changes nothing.
+    prep "$repo/supabase/rollback/0027_security_hardening_rollback.sql"
+    if psql -X -q -v ON_ERROR_STOP=1 -f "$work/current.sql" >"$work/out" 2>&1; then echo "FAIL: the 0027 rollback ran with 0030 applied"; exit 1; fi
+    grep -q "Roll back 0030 first" "$work/out" || { cat "$work/out"; echo "FAIL: the 0027 rollback failed for another reason"; exit 1; }
+    [ "$(view_state)" = "$view_0030" ] && [ "$(q1 "select count(*) from pg_trigger where tgname = 'hold_hidden_report'")" = 1 ] \
+        || { echo "FAIL: the refused 0027 rollback changed something"; exit 1; }
+    echo "ok - the 0027 rollback refuses while 0030 is applied, names 0030's rollback, and changes nothing"
+    run_quiet_notices "0030 rollback" "$repo/supabase/rollback/0030_traffic_reporter_count_rollback.sql"
+    [ "$(has_count)" = 0 ] && [ "$(view_state)" = "$view_0027" ] \
+      && [ "$(q1 "select to_regclass('kova_private.traffic_reports_kind_recent_idx') is null")" = t ] \
+        || { echo "FAIL: the 0030 rollback did not restore 0027's view exactly (definition, ACL, comment, triggers, options) or left its index"; exit 1; }
+    run_quiet_notices "0030 rollback (second run)" "$repo/supabase/rollback/0030_traffic_reporter_count_rollback.sql"
+    [ "$(view_state)" = "$view_0027" ] || { echo "FAIL: re-running the 0030 rollback changed the view"; exit 1; }
+    echo "ok - the 0030 rollback restores 0027's traffic view exactly and drops its index (re-runnable)"
+    run_quiet_notices "0027 tests (after the 0030 rollback)" "$here/0027_security_test.sql"
+    run_quiet_notices "0030 (after its rollback)" "$repo/supabase/migrations/0030_traffic_reporter_count.sql"
+    [ "$(view_state)" = "$view_0030" ] || { echo "FAIL: 0030 re-applied over its rollback differs from the first apply"; exit 1; }
+    run_quiet_notices "0030 tests (after its rollback and a re-apply)" "$here/0030_reporter_count_test.sql"
+    run_quiet_notices "0030 rollback (before 0027's)" "$repo/supabase/rollback/0030_traffic_reporter_count_rollback.sql"
     run_quiet_notices "0027 rollback" "$repo/supabase/rollback/0027_security_hardening_rollback.sql"
     run_quiet_notices "rollback checks" "$here/0027_rollback_test.sql"
     run "approvals as an earlier 0027 revision left them" "$here/fixtures/earlier_0027_mfa_approvals.sql"
