@@ -49,6 +49,8 @@ create function test.rc(report uuid) returns integer language sql as $$
 create function test.seen(report uuid) returns boolean language sql as $$
     select exists (select 1 from public.traffic_reports where id = report) $$;
 -- id -> reporter_count for everything the caller sees with a 3030 id (a fixed string, for comparisons).
+create function test.filed_by(who uuid) returns bigint language sql security definer set search_path = ''
+as $$ select count(*) from kova_private.traffic_reports where user_id = who $$;
 create function test.counts() returns text language sql as $$
     select string_agg(id::text || '=' || coalesce(reporter_count::text, 'null'), ',' order by id)
       from public.traffic_reports where id::text like '3030%' $$;
@@ -90,8 +92,13 @@ select test.ok(position('00000000-0000-0000-0000-000000000000' in pg_get_viewdef
                'the view still masks other reporters');
 select test.ok((select array_agg(tgname::text || ':' || tgfoid::regproc::text order by tgname) from pg_trigger
                  where tgrelid = 'public.traffic_reports'::regclass and not tgisinternal)
-               = array['traffic_reports_delete:traffic_reports_delete', 'traffic_reports_insert:traffic_reports_insert'],
-               'the INSTEAD OF insert and delete triggers are 0027''s, and the only ones');
+               = array['traffic_reports_delete:traffic_reports_delete', 'traffic_reports_insert:traffic_reports_insert',
+                       'traffic_reports_insert_count:kova_private.traffic_reports_insert_count'],
+               'the INSTEAD OF insert and delete triggers are 0027''s, plus only the count read-back (which fires after the insert)');
+select test.ok((select not prosecdef and proconfig = array['search_path=""'] from pg_proc where oid = 'kova_private.traffic_reports_insert_count()'::regprocedure)
+               and not has_function_privilege('authenticated', 'kova_private.traffic_reports_insert_count()', 'execute')
+               and not has_function_privilege('anon', 'kova_private.traffic_reports_insert_count()', 'execute'),
+               'the read-back runs with the filer''s rights (not security definer), pinned search_path, not callable by the API roles');
 select test.ok(has_table_privilege('authenticated', 'public.traffic_reports', 'select')
                and has_table_privilege('authenticated', 'public.traffic_reports', 'insert')
                and has_table_privilege('authenticated', 'public.traffic_reports', 'delete')
@@ -124,8 +131,9 @@ select test.ok(not has_table_privilege('anon', 'kova_private.traffic_reports', '
                and not has_table_privilege('authenticated', 'kova_private.traffic_reports', 'select, insert, update, delete')
                and not has_schema_privilege('authenticated', 'kova_private', 'usage'),
                'browser roles still cannot reach the base table or kova_private');
-select test.ok(exists (select 1 from pg_indexes where schemaname = 'kova_private' and indexname = 'traffic_reports_kind_recent_idx'),
-               'the same-kind recent-reports index exists');
+select test.ok(exists (select 1 from pg_indexes where schemaname = 'kova_private' and indexname = 'traffic_reports_kind_cell_idx')
+               and not exists (select 1 from pg_indexes where schemaname = 'kova_private' and indexname = 'traffic_reports_kind_recent_idx'),
+               'the (kind, latitude cell, created_at) index exists (and the earlier revision''s does not)');
 
 -- =========================================================================================================
 -- Fixtures, written straight to the base table (fixed times and places)
@@ -168,6 +176,17 @@ insert into kova_private.traffic_reports (id, user_id, kind, latitude, longitude
 select ('30300000-0000-0000-0000-0000000000f' || i)::uuid, '00000000-0000-0000-0000-0000000030d6', 'Hazard',
        44 + case when i = 6 then test.north(30) else 0 end, -73, now() - make_interval(mins => i)
   from generate_series(1, 6) i;
+-- Cluster H, (45, -73), Hazard: d1 and d2 together; d2 is blocked later. Cluster P: the pole, 22 m apart on
+-- opposite meridians. Clusters K and S: 50 m apart across a 0.001-degree latitude cell edge, north and south.
+insert into kova_private.traffic_reports (id, user_id, kind, latitude, longitude, created_at) values
+    ('30300000-0000-0000-0000-0000000000b8', '00000000-0000-0000-0000-0000000030d1', 'Hazard', 45, -73, now() - interval '10 minutes'),
+    ('30300000-0000-0000-0000-0000000000b9', '00000000-0000-0000-0000-0000000030d2', 'Hazard', 45, -73, now() - interval '10 minutes'),
+    ('30300000-0000-0000-0000-0000000000c8', '00000000-0000-0000-0000-0000000030d1', 'Slow Traffic', 89.9999, 0, now() - interval '10 minutes'),
+    ('30300000-0000-0000-0000-0000000000c9', '00000000-0000-0000-0000-0000000030d2', 'Slow Traffic', 89.9999, 180, now() - interval '10 minutes'),
+    ('30300000-0000-0000-0000-0000000000d8', '00000000-0000-0000-0000-0000000030d1', 'Hazard', 46.0009, -73, now() - interval '10 minutes'),
+    ('30300000-0000-0000-0000-0000000000d9', '00000000-0000-0000-0000-0000000030d2', 'Hazard', 46.0009 + test.north(50), -73, now() - interval '10 minutes'),
+    ('30300000-0000-0000-0000-0000000000e8', '00000000-0000-0000-0000-0000000030d1', 'Hazard', -33.0009, 151, now() - interval '10 minutes'),
+    ('30300000-0000-0000-0000-0000000000e9', '00000000-0000-0000-0000-0000000030d2', 'Hazard', -33.0009 - test.north(50), 151, now() - interval '10 minutes');
 
 -- =========================================================================================================
 -- Counting, as a driver who sees other people's reports masked (d7 has no report of their own here)
@@ -188,6 +207,15 @@ select test.ok(test.rc('30300000-0000-0000-0000-0000000000c1') = 2 and test.rc('
                'reports 22 m apart across the antimeridian count each other');
 select test.ok(test.rc('30300000-0000-0000-0000-0000000000d1') = 2 and test.rc('30300000-0000-0000-0000-0000000000d2') = 2,
                'at latitude 80, 50 m east-west (0.0026 degrees of longitude) still counts');
+select test.ok(test.rc('30300000-0000-0000-0000-0000000000c8') = 2 and test.rc('30300000-0000-0000-0000-0000000000c9') = 2,
+               'at the pole, reports 22 m apart on opposite meridians count each other');
+select test.ok((select floor(latitude * 1000) from public.traffic_reports where id = '30300000-0000-0000-0000-0000000000d8')
+                 <> (select floor(latitude * 1000) from public.traffic_reports where id = '30300000-0000-0000-0000-0000000000d9')
+               and (select floor(latitude * 1000) from public.traffic_reports where id = '30300000-0000-0000-0000-0000000000e8')
+                 <> (select floor(latitude * 1000) from public.traffic_reports where id = '30300000-0000-0000-0000-0000000000e9')
+               and test.rc('30300000-0000-0000-0000-0000000000d8') = 2 and test.rc('30300000-0000-0000-0000-0000000000d9') = 2
+               and test.rc('30300000-0000-0000-0000-0000000000e8') = 2 and test.rc('30300000-0000-0000-0000-0000000000e9') = 2,
+               'reports 50 m apart in neighbouring latitude cells count each other (north and south of the equator)');
 select test.ok(test.rc('30300000-0000-0000-0000-0000000000e1') = 2 and test.rc('30300000-0000-0000-0000-0000000000e4') = 2,
                'the window: 1h59m ago and 4 minutes ahead count; exactly 2h and 2h01s ago do not');
 select test.ok(not test.seen('30300000-0000-0000-0000-0000000000e2') and not test.seen('30300000-0000-0000-0000-0000000000e3'),
@@ -282,21 +310,42 @@ create temp table filed (id uuid, user_id uuid, reporter_count integer) on commi
 grant all on filed to authenticated;
 with x as (insert into public.traffic_reports (kind, latitude, longitude) values ('Hazard', 40, -73) returning id, user_id, reporter_count)
 insert into filed select * from x;
-select test.ok((select user_id = '00000000-0000-0000-0000-0000000030d7' and reporter_count is null and id is not null from filed),
-               'the insert path is 0027''s: server-made id, the caller as reporter, and no count echoed back');
+select test.ok((select user_id = '00000000-0000-0000-0000-0000000030d7' and id is not null from filed)
+               and test.filed_by('00000000-0000-0000-0000-0000000030d7') = 1,
+               'the insert path is 0027''s: one row filed, a server-made id, the caller as reporter');
+select test.ok((select reporter_count from filed) = 3,
+               'INSERT ... RETURNING carries the new report''s real count, its filer included (d1, d2, d7)');
 select test.ok(test.rc((select id from filed)) = 3 and test.rc('30300000-0000-0000-0000-0000000000a1') = 3,
-               'a new report counts for itself and its neighbours on the next read (a1: d1, d2, d7)');
+               'the new report counts for its neighbours too (a1: d1, d2, d7)');
 with x as (insert into public.traffic_reports (kind, latitude, longitude, reporter_count) values ('Hazard', 40, -73, 99) returning reporter_count)
-select test.ok((select reporter_count from x) = 99, 'a reporter_count sent with an insert is only echoed back to the sender');
+select test.ok((select reporter_count from x) = 3, 'a reporter_count sent with an insert is ignored: RETURNING gives the real count (d7 counts once)');
 select test.ok((select count(*) = 2 and bool_and(reporter_count = 3) from public.traffic_reports
                  where user_id = '00000000-0000-0000-0000-0000000030d7'),
-               '... it is not stored: both of d7''s reports read 3, and d7 counts once');
+               'both of d7''s reports read 3: one driver counts once');
+select test.as_('00000000-0000-0000-0000-0000000030d6');
+select test.err($$insert into public.traffic_reports (kind, latitude, longitude) values ('Hazard', 95, -73)$$, '22023',
+                'the insert trigger''s checks still run first (an out-of-range latitude is refused)');
+select test.as_('00000000-0000-0000-0000-0000000030d7');
 delete from public.traffic_reports where user_id = '00000000-0000-0000-0000-0000000030d7';
 select test.ok(test.rc('30300000-0000-0000-0000-0000000000a1') = 2, 'withdrawn reports (deleted through the view) no longer count');
 select test.as_('00000000-0000-0000-0000-0000000030d1');
 delete from public.traffic_reports where id = '30300000-0000-0000-0000-0000000000a2';
 select test.ok(test.seen('30300000-0000-0000-0000-0000000000a2') and test.rc('30300000-0000-0000-0000-0000000000a1') = 2,
                'a driver cannot withdraw someone else''s report (a1 still 2)');
+
+-- Blocked in Moderation: a blocked driver's reports confirm nothing (they stay visible, as before), at once.
+select test.ok(test.rc('30300000-0000-0000-0000-0000000000b8') = 2, 'before the block, d1 and d2 confirm each other');
+select test.as_('postgres');
+insert into public.blocked_reporters (user_id, reason) values ('00000000-0000-0000-0000-0000000030d2', 'spoofing');
+select test.as_('00000000-0000-0000-0000-0000000030d7');
+select test.ok(test.rc('30300000-0000-0000-0000-0000000000b8') = 1 and test.seen('30300000-0000-0000-0000-0000000000b9')
+               and test.rc('30300000-0000-0000-0000-0000000000b9') = 1,
+               'once d2 is blocked, d2 confirms nothing: d1''s report counts 1, and d2''s (still shown) counts only d1');
+select test.ok(test.rc('30300000-0000-0000-0000-0000000000a1') = 1, '... everywhere (a1 drops to d1 alone)');
+select test.as_('postgres');
+delete from public.blocked_reporters where user_id = '00000000-0000-0000-0000-0000000030d2';
+select test.as_('00000000-0000-0000-0000-0000000030d7');
+select test.ok(test.rc('30300000-0000-0000-0000-0000000000b8') = 2, 'unblocked, d2 counts again');
 
 -- A row with no reporter (a legacy row; the column is NOT NULL today) is shown but adds nobody.
 select test.as_('postgres');
@@ -306,6 +355,29 @@ values ('30300000-0000-0000-0000-0000000000a9', null, 'Hazard', 40, -73, now() -
 select test.as_('00000000-0000-0000-0000-0000000030d7');
 select test.ok(test.rc('30300000-0000-0000-0000-0000000000a1') = 2 and test.rc('30300000-0000-0000-0000-0000000000a9') = 2,
                'a report with no reporter id is not counted (only non-null reporter ids are)');
+
+-- The plan: with a realistic spread of reports (5,000 over the last week, 2,000 of them active, none near the
+-- clusters above) and fresh statistics, each count is looked up through traffic_reports_kind_cell_idx, not the
+-- apps' created_at area index (which reads every active report of the kind for each row).
+select test.as_('postgres');
+insert into kova_private.traffic_reports (user_id, kind, latitude, longitude, created_at)
+select '00000000-0000-0000-0000-0000000030d3', (array['Accident', 'Hazard', 'Road Closed', 'Slow Traffic', 'Speed Trap'])[1 + i % 5],
+       30 + (i % 97) * 0.05, -100 + (i % 89) * 0.1, now() - case when i <= 2000 then make_interval(secs => i) else make_interval(hours => 2 + i % 160) end
+  from generate_series(1, 5000) i;
+analyze kova_private.traffic_reports;
+analyze public.blocked_reporters;
+create function test.plan(q text) returns text language plpgsql as $$
+declare line text; plan text := ''; begin
+    for line in execute 'explain (costs off) ' || q loop plan := plan || line || E'\n'; end loop;
+    return plan; end $$;
+grant execute on function test.plan(text) to authenticated;
+select test.as_('00000000-0000-0000-0000-0000000030d7');
+create temp table cell_plan on commit drop as
+select test.plan($$select reporter_count from public.traffic_reports
+                   where latitude between 30 and 35 and longitude between -100 and -95 and created_at > now() - interval '2 hours'$$) as p;
+select test.ok((select p ~ 'Index Scan on traffic_reports_kind_cell_idx|Index Scan using traffic_reports_kind_cell_idx'
+                       and p ~ 'Index Cond: \(\(kind = r\.kind\) AND \(floor\(\(latitude \* ''1000''::double precision\)\) = ANY' from cell_plan),
+               'reporter_count is looked up through traffic_reports_kind_cell_idx on kind and latitude cell (the view''s expression matches the index)');
 
 \o
 select n, msg from test.results where not ok order by n;

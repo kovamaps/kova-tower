@@ -14,11 +14,18 @@
 --     hidden row's own reporter_count is null. Non-admins never see hidden reports, so counting them would let a
 --     flagged (likely spoofed) report keep steering and would reveal that something hidden is there. A report an
 --     editor restores (hidden_at cleared) counts again; one an editor removes is deleted.
+--   - Reports by accounts in public.blocked_reporters (blocked in Moderation) confirm nothing: an editor who
+--     blocks a spoofer stops their reports steering at once, though they stay visible until they expire or are
+--     removed, as before. A blocked author's own row still counts the other reporters around it.
 --   - A null count means "no confirmation": iOS shows the report but never steers on it.
--- Distance is the haversine great-circle distance on a 6,371,008.8 m sphere (no PostGIS needed), with a
--- latitude band as a cheap prefilter; longitude is left to the haversine so the antimeridian and high latitudes
--- need no special case. The count is the same for every caller (admins too); only which rows are returned and
--- whether user_id is masked depend on the caller, exactly as in 0027.
+-- Distance is the haversine great-circle distance on a 6,371,008.8 m sphere (no PostGIS needed). Candidates are
+-- found through traffic_reports_kind_cell_idx: same kind, latitude in the row's 0.001-degree cell (111 m) or
+-- either neighbour (60 m is 0.00054 degrees, so no closer report is ever two cells away), then the window. The
+-- cells are an equality lookup, so the planner picks this index over the apps' (created_at, latitude, longitude)
+-- area index (measured: 3,000 rows read in a dense 20 km box over 600,000 reports, about 20 ms; a range on
+-- latitude was mis-estimated and took seconds). Longitude is left to the haversine, so the antimeridian and high
+-- latitudes need no special case. The count is the same for every caller (admins too); only which rows are
+-- returned and whether user_id is masked depend on the caller, exactly as in 0027.
 --
 -- Everything else is 0027's: same rows for each caller, same masked user_id, same ids, same INSTEAD OF insert
 -- and delete triggers (CREATE OR REPLACE VIEW keeps them), same grants (re-stated below, unchanged), same view
@@ -26,19 +33,25 @@
 -- whether nearby same-kind reports share an author (two reports 50 m apart with count 1 each came from one
 -- driver), and only for reports the caller can already see.
 --
--- Older apps: PostgREST's select=* now also returns reporter_count; clients that name their columns are
--- unaffected. iOS asks for reporter_count and falls back to the old column list where it is missing or refused.
--- An INSERT ... RETURNING through the view echoes whatever reporter_count the caller sent (null if none): the
--- insert trigger stores only kind and location, and the count is computed on read.
+-- Filing: 0027's insert trigger is unchanged and still does all the checking and the insert. A second INSTEAD OF
+-- trigger, traffic_reports_insert_count (it fires after it, by name), only reads the new row's reporter_count back
+-- through this view, so INSERT ... RETURNING gives the filer their report's real count (their own report counts),
+-- never a value the client sent.
 --
--- Apply after 0027 (and 0028/0029), as the database owner. Rerunnable, one transaction. A later 0027 re-run
--- keeps this view (0027 leaves a view that has reporter_count alone). Roll back with
+-- Clients: iOS asks for reporter_count and falls back to the old column list where it is missing or refused.
+-- Android and the web name their six columns (Android also ignores unknown keys); Tower reads select=* and
+-- ignores the extra column.
+--
+-- Apply after 0027 (and 0028/0029), as the database owner. Rerunnable, one transaction. The new index is built
+-- inside the transaction, blocking report inserts while it builds (well under a second at today's size). A later
+-- 0027 re-run rebuilds 0027's view without the count (it warns): re-run 0030 straight after it. Roll back with
 -- supabase/rollback/0030_traffic_reporter_count_rollback.sql, which must also run before any 0027 rollback.
 begin;
 
 do $$ begin
     if to_regclass('kova_private.traffic_reports') is null
        or (select relkind from pg_class where oid = to_regclass('public.traffic_reports')) is distinct from 'v'
+       or to_regclass('public.blocked_reporters') is null
        or to_regprocedure('public.is_admin()') is null
        or to_regprocedure('public.traffic_reports_insert()') is null
        or to_regprocedure('public.traffic_reports_delete()') is null then
@@ -46,9 +59,11 @@ do $$ begin
     end if;
 end $$;
 
--- The count looks up same-kind, unhidden reports in the last two hours for each row a caller reads.
-create index if not exists traffic_reports_kind_recent_idx
-    on kova_private.traffic_reports (kind, created_at) where hidden_at is null;
+-- Same kind, latitude cell, then time: what the count looks up for each row a caller reads. (An earlier
+-- revision of this branch built (kind, created_at), which the planner never used; dropped if present.)
+drop index if exists kova_private.traffic_reports_kind_recent_idx;
+create index if not exists traffic_reports_kind_cell_idx
+    on kova_private.traffic_reports (kind, (floor(latitude * 1000)), created_at) where hidden_at is null;
 
 -- 0027's view, word for word, plus reporter_count at the end (CREATE OR REPLACE VIEW can only append).
 create or replace view public.traffic_reports with (security_barrier = true) as
@@ -62,13 +77,13 @@ select r.id,
                     from kova_private.traffic_reports o
                    where o.kind = r.kind
                      and o.hidden_at is null
+                     and floor(o.latitude * 1000) = any (array[floor(r.latitude * 1000) - 1, floor(r.latitude * 1000), floor(r.latitude * 1000) + 1])
                      and o.created_at > now() - interval '2 hours' and o.created_at <= now() + interval '5 minutes'
-                     -- 60 m is 0.00054 degrees of latitude; the band is a little wider, the haversine decides.
-                     and o.latitude between r.latitude - 0.0006 and r.latitude + 0.0006
                      and 12742017.6 * asin(least(1.0, sqrt(
                              power(sin(radians(o.latitude - r.latitude) / 2), 2)
                              + cos(radians(r.latitude)) * cos(radians(o.latitude))
-                               * power(sin(radians(o.longitude - r.longitude) / 2), 2)))) <= 60)
+                               * power(sin(radians(o.longitude - r.longitude) / 2), 2)))) <= 60
+                     and not exists (select 1 from public.blocked_reporters b where b.user_id = o.user_id))
        end as reporter_count
 from kova_private.traffic_reports r
 where (select auth.uid()) is not null
@@ -79,8 +94,21 @@ where (select auth.uid()) is not null
 alter view public.traffic_reports set (security_invoker = false, security_barrier = true);
 alter view public.traffic_reports alter column id drop default;
 alter view public.traffic_reports alter column created_at drop default;
-comment on view public.traffic_reports is 'Traffic reports as each caller may see them (owner-run). Base table: kova_private.traffic_reports. Writes go through INSTEAD OF triggers. reporter_count (0030): distinct reporters of the same kind within 60 m in the active two-hour window, hidden reports excluded; null for an expired or hidden row.';
-comment on column public.traffic_reports.reporter_count is 'Distinct reporter ids (before masking) with an active, unhidden report of the same kind within 60 m, the row''s author included. Null when the row itself is expired or hidden.';
+comment on view public.traffic_reports is 'Traffic reports as each caller may see them (owner-run). Base table: kova_private.traffic_reports. Writes go through INSTEAD OF triggers. reporter_count (0030): distinct reporters of the same kind within 60 m in the active two-hour window, hidden reports and blocked reporters excluded; null for an expired or hidden row.';
+comment on column public.traffic_reports.reporter_count is 'Distinct reporter ids (before masking) with an active, unhidden report of the same kind within 60 m, the row''s author included, blocked reporters left out. Null when the row itself is expired or hidden.';
+
+-- After 0027's insert trigger has filed the report (and set new.id), read its count back through this view as the
+-- filer (invoker rights: the filer may read their own report), so RETURNING carries the real value.
+create or replace function kova_private.traffic_reports_insert_count()
+returns trigger language plpgsql set search_path = ''
+as $$ begin
+    new.reporter_count := (select v.reporter_count from public.traffic_reports v where v.id = new.id);
+    return new;
+end $$;
+revoke all on function kova_private.traffic_reports_insert_count() from public, anon, authenticated;
+drop trigger if exists traffic_reports_insert_count on public.traffic_reports;
+create trigger traffic_reports_insert_count instead of insert on public.traffic_reports
+    for each row execute function kova_private.traffic_reports_insert_count();
 
 -- Grants exactly as 0027 left them.
 revoke all on public.traffic_reports from public, anon, authenticated;
@@ -89,7 +117,8 @@ grant select on public.traffic_reports to anon;  -- signed-out reads stay an emp
 grant all on public.traffic_reports to service_role;
 
 -- What the apps rely on, checked before committing: the six columns in place and the count last, the view still
--- owner-run, a security barrier and masking, both write triggers, the grants, and no browser access to the base table.
+-- owner-run (by a role that can read the base table), a security barrier and masking, its write triggers, the
+-- grants, and no browser access to the base table.
 do $$
 declare cols text[]; opts text[];
 begin
@@ -103,12 +132,15 @@ begin
     if not ('security_barrier=true' = any (opts) and 'security_invoker=false' = any (opts)) then
         raise exception '0030: traffic_reports must stay an owner-run security barrier (options %)', opts;
     end if;
+    if not has_table_privilege((select relowner from pg_class where oid = 'public.traffic_reports'::regclass), 'kova_private.traffic_reports', 'select') then
+        raise exception '0030: the view''s owner cannot read kova_private.traffic_reports';
+    end if;
     if position('00000000-0000-0000-0000-000000000000' in pg_get_viewdef('public.traffic_reports'::regclass)) = 0 then
         raise exception '0030: traffic_reports must mask other reporters';
     end if;
-    if (select count(*) from pg_trigger where tgrelid = 'public.traffic_reports'::regclass and not tgisinternal
-          and tgname in ('traffic_reports_insert', 'traffic_reports_delete')) <> 2 then
-        raise exception '0030: traffic_reports lost an INSTEAD OF trigger';
+    if (select array_agg(tgname::text order by tgname) from pg_trigger where tgrelid = 'public.traffic_reports'::regclass and not tgisinternal)
+       is distinct from array['traffic_reports_delete', 'traffic_reports_insert', 'traffic_reports_insert_count'] then
+        raise exception '0030: traffic_reports triggers are not 0027''s two plus the count read-back';
     end if;
     -- has_table_privilege with a list is true if ANY of them is held, so each required one is asked on its own.
     if not (has_table_privilege('authenticated', 'public.traffic_reports', 'select')
@@ -119,7 +151,8 @@ begin
             and not has_table_privilege('anon', 'public.traffic_reports', 'insert, update, delete, truncate, references, trigger')
             and has_table_privilege('service_role', 'public.traffic_reports', 'select')
             and has_table_privilege('service_role', 'public.traffic_reports', 'insert')
-            and has_table_privilege('service_role', 'public.traffic_reports', 'delete')) then
+            and has_table_privilege('service_role', 'public.traffic_reports', 'delete')
+            and not exists (select 1 from pg_class c, aclexplode(c.relacl) a where c.oid = 'public.traffic_reports'::regclass and a.grantee = 0)) then
         raise exception '0030: traffic_reports grants differ from 0027''s';
     end if;
     if has_table_privilege('anon', 'kova_private.traffic_reports', 'select, insert, update, delete')

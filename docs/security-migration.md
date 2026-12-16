@@ -69,12 +69,17 @@ to undo it.
     finding S2): for an active, unhidden row, the distinct reporter ids (real ones, counted before masking) with
     an active, unhidden report of the same kind within 60 m, the row's author included; null for an expired or
     hidden row. Reports hidden for review do not count (a flagged report stops steering, and its presence is not
-    revealed); a restored one counts again; withdrawn ones are deleted. The rows, masking, ids, insert and delete
-    triggers, view options and grants are 0027's, unchanged (the migration checks them before it commits). iOS
-    falls back to the old column list where the column is missing, so the order against the iOS release does
-    not matter. After 0030, a 0027 re-run keeps 0030's view (it says so in a NOTICE); re-run 0030 after it if
-    0030 itself changed. To undo, run `supabase/rollback/0030_traffic_reporter_count_rollback.sql`; the 0027
-    rollback refuses to run until it has.
+    revealed); a restored one counts again; withdrawn ones are deleted. Accounts blocked in Moderation confirm
+    nothing from the moment they are blocked. The rows, masking, ids, 0027's insert and delete triggers, view
+    options and grants are unchanged (the migration checks them before it commits); a third INSTEAD OF trigger
+    only reads the new row's count back, so the filer's `INSERT … RETURNING` carries it. iOS falls back to the old
+    column list where the column is missing; Android and the web name their columns, so the order against app
+    releases does not matter. It builds `kova_private.traffic_reports_kind_cell_idx` inside its transaction,
+    which holds report inserts while it builds (well under a second at today's size).
+    **Re-running 0027 after 0030** rebuilds 0027's own view without the count (0027 was changed after it was
+    applied, only for this: before 0030 it does exactly what it did) and warns `re-run
+    0030_traffic_reporter_count.sql now`: re-run 0030 straight after, in the same sitting. To undo, run
+    `supabase/rollback/0030_traffic_reporter_count_rollback.sql`; the 0027 rollback refuses to run until it has.
 
 Release the iOS build with text-only fallback before applying 0027. Older iOS builds can drop the whole
 feedback report after eight retries when Storage refuses the screenshot. Updated iOS also sends proof
@@ -95,7 +100,7 @@ feature branches wrote a migration numbered 0026, and production has run both:
 | `0027_security_hardening.sql` | yes (2026-12-10; re-run after 0028, done the same day) | this page |
 | `0028_usage_hours.sql` | yes (2026-12-10) | Tower's "When people use the apps" heatmap: `kova_private.app_client_hours` (UTC hour, platform, install id; 90 days, pruned daily by pg_cron job `tower-usage-hours-prune`), a check-in trigger on `app_clients`, admin-only `admin_usage_heatmap(days, platform)`. Rollback: `supabase/rollback/0028_usage_hours_rollback.sql` |
 | `0029_drop_leftovers.sql` | yes (2026-12-10) | Drops two leftovers production still had after 0027: 0022's clear-by-time `admin_clear_error_group(text, text, timestamptz)` (0023 replaced and drops it; Tower calls the `bigint[]` version) and the hand-made tree import loader `tmp_import_tree_peaks(text, jsonb)`. No rollback: nothing calls them. |
-| `0030_traffic_reporter_count.sql` | no | `reporter_count` on `public.traffic_reports` (distinct same-kind reporters within 60 m in the two-hour window; hidden and expired reports excluded) for iOS report steering. 0027's rows, masking, triggers and grants unchanged. Rollback: `supabase/rollback/0030_traffic_reporter_count_rollback.sql` (before any 0027 rollback) |
+| `0030_traffic_reporter_count.sql` | no | `reporter_count` on `public.traffic_reports` (distinct same-kind reporters within 60 m in the two-hour window; hidden and expired reports and blocked reporters excluded) for iOS report steering, index `kova_private.traffic_reports_kind_cell_idx`. 0027's rows, masking, triggers and grants unchanged. Re-run it after any 0027 re-run. Rollback: `supabase/rollback/0030_traffic_reporter_count_rollback.sql` (before any 0027 rollback) |
 
 The order is 0026, then 0026b, then 0027 (file names in C-locale order). The two 0026 files define no
 function in common, and their registry updates only ever raise a build, so production's result is the same
