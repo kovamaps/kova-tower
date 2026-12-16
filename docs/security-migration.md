@@ -70,15 +70,25 @@ to undo it.
     an active, unhidden report of the same kind within 60 m, the row's author included; null for an expired or
     hidden row. Reports hidden for review do not count (a flagged report stops steering, and its presence is not
     revealed); a restored one counts again; withdrawn ones are deleted. Accounts blocked in Moderation confirm
-    nothing from the moment they are blocked. The rows, masking, ids, 0027's insert and delete triggers, view
+    nobody else's report from the moment they are blocked (their own rows still count them, so a count is never
+    0 and never reveals a block). The rows, masking, ids, 0027's insert and delete triggers, view
     options and grants are unchanged (the migration checks them before it commits); a third INSTEAD OF trigger
     only reads the new row's count back, so the filer's `INSERT … RETURNING` carries it. iOS falls back to the old
     column list where the column is missing; Android and the web name their columns, so the order against app
     releases does not matter. It builds `kova_private.traffic_reports_kind_cell_idx` inside its transaction,
-    which holds report inserts while it builds (well under a second at today's size).
+    which holds report inserts while it builds (well under a second at today's size). Before applying to
+    production, run `EXPLAIN ANALYZE` of an app's box read (`select * from public.traffic_reports where latitude
+    between … and longitude between … and created_at > now() - interval '2 hours'`, as a signed-in user) on
+    staging: the count's subplan should use `traffic_reports_kind_cell_idx` on kind and latitude cell (measured
+    locally on Postgres 18 only). Each row's count is its own lookup, so a cluster of n same-kind reports in one
+    0.001-degree latitude band costs about n² to read (5,000 in one band would pass the 8 s statement timeout;
+    reaching that takes hundreds of day-old accounts); see the migration header for the cap to add if it ever
+    matters.
     **Re-running 0027 after 0030** rebuilds 0027's own view without the count (0027 was changed after it was
     applied, only for this: before 0030 it does exactly what it did) and warns `re-run
-    0030_traffic_reporter_count.sql now`: re-run 0030 straight after, in the same sitting. To undo, run
+    0030_traffic_reporter_count.sql now`: re-run 0030 straight after, in the same sitting. Run both as the
+    database owner: the rebuilt view belongs to whoever runs 0027. 0030's function and index stay meanwhile
+    (unused, harmless). To undo, run
     `supabase/rollback/0030_traffic_reporter_count_rollback.sql`; the 0027 rollback refuses to run until it has.
 
 Release the iOS build with text-only fallback before applying 0027. Older iOS builds can drop the whole

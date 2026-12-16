@@ -62,6 +62,9 @@ begin
     if not has_table_privilege((select relowner from pg_class where oid = 'public.traffic_reports'::regclass), 'kova_private.traffic_reports', 'select') then
         raise exception '0030 rollback: run this as the database owner (the view''s owner cannot read kova_private.traffic_reports)';
     end if;
+    if position('00000000-0000-0000-0000-000000000000' in pg_get_viewdef('public.traffic_reports'::regclass)) = 0 then
+        raise exception '0030 rollback: traffic_reports must mask other reporters';
+    end if;
     if (select array_agg(tgname::text order by tgname) from pg_trigger where tgrelid = 'public.traffic_reports'::regclass and not tgisinternal)
        is distinct from array['traffic_reports_delete', 'traffic_reports_insert'] then
         raise exception '0030 rollback: traffic_reports triggers are not 0027''s';
@@ -73,6 +76,8 @@ begin
             and has_table_privilege('anon', 'public.traffic_reports', 'select')
             and not has_table_privilege('anon', 'public.traffic_reports', 'insert, update, delete, truncate, references, trigger')
             and has_table_privilege('service_role', 'public.traffic_reports', 'select')
+            and has_table_privilege('service_role', 'public.traffic_reports', 'insert')
+            and has_table_privilege('service_role', 'public.traffic_reports', 'delete')
             and not exists (select 1 from pg_class c, aclexplode(c.relacl) a where c.oid = 'public.traffic_reports'::regclass and a.grantee = 0)) then
         raise exception '0030 rollback: traffic_reports grants differ from 0027''s';
     end if;

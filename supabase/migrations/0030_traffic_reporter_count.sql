@@ -14,16 +14,20 @@
 --     hidden row's own reporter_count is null. Non-admins never see hidden reports, so counting them would let a
 --     flagged (likely spoofed) report keep steering and would reveal that something hidden is there. A report an
 --     editor restores (hidden_at cleared) counts again; one an editor removes is deleted.
---   - Reports by accounts in public.blocked_reporters (blocked in Moderation) confirm nothing: an editor who
---     blocks a spoofer stops their reports steering at once, though they stay visible until they expire or are
---     removed, as before. A blocked author's own row still counts the other reporters around it.
+--   - Reports by accounts in public.blocked_reporters (blocked in Moderation) confirm nobody else's: an editor who
+--     blocks a spoofer stops them confirming other reports at once, and their own reports (still visible until they
+--     expire or are removed, as before) count their author and need a real second reporter to reach 2. A blocked
+--     author still counts on their own row, so the count never reveals that an author is blocked (it is never 0).
 --   - A null count means "no confirmation": iOS shows the report but never steers on it.
 -- Distance is the haversine great-circle distance on a 6,371,008.8 m sphere (no PostGIS needed). Candidates are
 -- found through traffic_reports_kind_cell_idx: same kind, latitude in the row's 0.001-degree cell (111 m) or
 -- either neighbour (60 m is 0.00054 degrees, so no closer report is ever two cells away), then the window. The
 -- cells are an equality lookup, so the planner picks this index over the apps' (created_at, latitude, longitude)
--- area index (measured: 3,000 rows read in a dense 20 km box over 600,000 reports, about 20 ms; a range on
--- latitude was mis-estimated and took seconds). Longitude is left to the haversine, so the antimeridian and high
+-- area index (measured: 3,000 rows read in a dense 20 km box over 600,000 reports, about 40 ms; a range on
+-- latitude was mis-estimated and took seconds). Each row's count is its own lookup, so reading a cluster of n
+-- same-kind reports in one cell costs about n^2: 1,000 in a cell read in 0.35 s, 5,000 in 14 s (past Supabase's
+-- 8 s statement timeout). Packing that many takes hundreds of day-old accounts at 10 reports an hour each; if it
+-- ever matters, cap the candidates per row (the rate limit means 200 rows hold at least 10 distinct reporters). Longitude is left to the haversine, so the antimeridian and high
 -- latitudes need no special case. The count is the same for every caller (admins too); only which rows are
 -- returned and whether user_id is masked depend on the caller, exactly as in 0027.
 --
@@ -83,7 +87,7 @@ select r.id,
                              power(sin(radians(o.latitude - r.latitude) / 2), 2)
                              + cos(radians(r.latitude)) * cos(radians(o.latitude))
                                * power(sin(radians(o.longitude - r.longitude) / 2), 2)))) <= 60
-                     and not exists (select 1 from public.blocked_reporters b where b.user_id = o.user_id))
+                     and (o.user_id = r.user_id or not exists (select 1 from public.blocked_reporters b where b.user_id = o.user_id)))
        end as reporter_count
 from kova_private.traffic_reports r
 where (select auth.uid()) is not null
@@ -95,7 +99,7 @@ alter view public.traffic_reports set (security_invoker = false, security_barrie
 alter view public.traffic_reports alter column id drop default;
 alter view public.traffic_reports alter column created_at drop default;
 comment on view public.traffic_reports is 'Traffic reports as each caller may see them (owner-run). Base table: kova_private.traffic_reports. Writes go through INSTEAD OF triggers. reporter_count (0030): distinct reporters of the same kind within 60 m in the active two-hour window, hidden reports and blocked reporters excluded; null for an expired or hidden row.';
-comment on column public.traffic_reports.reporter_count is 'Distinct reporter ids (before masking) with an active, unhidden report of the same kind within 60 m, the row''s author included, blocked reporters left out. Null when the row itself is expired or hidden.';
+comment on column public.traffic_reports.reporter_count is 'Distinct reporter ids (before masking) with an active, unhidden report of the same kind within 60 m, the row''s author included; other blocked reporters left out. Null when the row itself is expired or hidden.';
 
 -- After 0027's insert trigger has filed the report (and set new.id), read its count back through this view as the
 -- filer (invoker rights: the filer may read their own report), so RETURNING carries the real value.
@@ -132,8 +136,9 @@ begin
     if not ('security_barrier=true' = any (opts) and 'security_invoker=false' = any (opts)) then
         raise exception '0030: traffic_reports must stay an owner-run security barrier (options %)', opts;
     end if;
-    if not has_table_privilege((select relowner from pg_class where oid = 'public.traffic_reports'::regclass), 'kova_private.traffic_reports', 'select') then
-        raise exception '0030: the view''s owner cannot read kova_private.traffic_reports';
+    if not (has_table_privilege((select relowner from pg_class where oid = 'public.traffic_reports'::regclass), 'kova_private.traffic_reports', 'select')
+            and has_table_privilege((select relowner from pg_class where oid = 'public.traffic_reports'::regclass), 'public.blocked_reporters', 'select')) then
+        raise exception '0030: the view''s owner cannot read kova_private.traffic_reports and public.blocked_reporters';
     end if;
     if position('00000000-0000-0000-0000-000000000000' in pg_get_viewdef('public.traffic_reports'::regclass)) = 0 then
         raise exception '0030: traffic_reports must mask other reporters';

@@ -181,6 +181,7 @@ select ('30300000-0000-0000-0000-0000000000f' || i)::uuid, '00000000-0000-0000-0
 insert into kova_private.traffic_reports (id, user_id, kind, latitude, longitude, created_at) values
     ('30300000-0000-0000-0000-0000000000b8', '00000000-0000-0000-0000-0000000030d1', 'Hazard', 45, -73, now() - interval '10 minutes'),
     ('30300000-0000-0000-0000-0000000000b9', '00000000-0000-0000-0000-0000000030d2', 'Hazard', 45, -73, now() - interval '10 minutes'),
+    ('30300000-0000-0000-0000-0000000000a8', '00000000-0000-0000-0000-0000000030d2', 'Accident', 47, -73, now() - interval '10 minutes'),
     ('30300000-0000-0000-0000-0000000000c8', '00000000-0000-0000-0000-0000000030d1', 'Slow Traffic', 89.9999, 0, now() - interval '10 minutes'),
     ('30300000-0000-0000-0000-0000000000c9', '00000000-0000-0000-0000-0000000030d2', 'Slow Traffic', 89.9999, 180, now() - interval '10 minutes'),
     ('30300000-0000-0000-0000-0000000000d8', '00000000-0000-0000-0000-0000000030d1', 'Hazard', 46.0009, -73, now() - interval '10 minutes'),
@@ -339,9 +340,14 @@ select test.as_('postgres');
 insert into public.blocked_reporters (user_id, reason) values ('00000000-0000-0000-0000-0000000030d2', 'spoofing');
 select test.as_('00000000-0000-0000-0000-0000000030d7');
 select test.ok(test.rc('30300000-0000-0000-0000-0000000000b8') = 1 and test.seen('30300000-0000-0000-0000-0000000000b9')
-               and test.rc('30300000-0000-0000-0000-0000000000b9') = 1,
-               'once d2 is blocked, d2 confirms nothing: d1''s report counts 1, and d2''s (still shown) counts only d1');
+               and test.rc('30300000-0000-0000-0000-0000000000b9') = 2,
+               'once d2 is blocked, d2 confirms nobody else: d1''s report counts 1; d2''s (still shown) counts d2 and the real second reporter d1');
 select test.ok(test.rc('30300000-0000-0000-0000-0000000000a1') = 1, '... everywhere (a1 drops to d1 alone)');
+select test.ok(test.rc('30300000-0000-0000-0000-0000000000a8') = 1,
+               'a blocked author alone still counts on their own row (1, never 0, so a block is not revealed)');
+select test.ok(test.rc('30300000-0000-0000-0000-0000000000c2') = 2 and test.rc('30300000-0000-0000-0000-0000000000c1') = 1,
+               '... and only there: across the antimeridian, d1''s report no longer counts blocked d2');
+select test.ok((select count(*) = 0 from public.traffic_reports where reporter_count = 0), 'no visible row ever reads 0');
 select test.as_('postgres');
 delete from public.blocked_reporters where user_id = '00000000-0000-0000-0000-0000000030d2';
 select test.as_('00000000-0000-0000-0000-0000000030d7');
