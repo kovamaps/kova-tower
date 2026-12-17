@@ -28,6 +28,13 @@
 -- Rerunnable. Re-apply 0027 afterwards with supabase/migrations/0027_security_hardening.sql.
 begin;
 
+-- 0030's reporter_count sits on 0027's view; 0008's view below cannot drop it. Roll 0030 back first.
+do $$ begin
+    if exists (select 1 from pg_attribute where attrelid = to_regclass('public.traffic_reports') and attname = 'reporter_count' and not attisdropped) then
+        raise exception 'Roll back 0030 first: supabase/rollback/0030_traffic_reporter_count_rollback.sql (public.traffic_reports still has reporter_count)';
+    end if;
+end $$;
+
 -- MFA off first, so every role helper answers as before 0027.
 update kova_private.settings set value = 'false' where key = 'require_admin_mfa';
 

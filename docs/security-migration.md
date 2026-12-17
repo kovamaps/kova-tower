@@ -64,6 +64,32 @@ to undo it.
     signature. On production that row still lists kova-web's service-role-only Google proxy helpers
     (`google_budget_fits`, `google_release_daily`, `google_reserve_daily`, `google_take_ip`) until they are
     added to 0027's reviewed service-role list.
+12. **0030 (traffic report confirmations) after 0029.** Not applied yet. It appends `reporter_count integer` to
+    `public.traffic_reports` for iOS report steering (kova-maps-ios `docs/REPORT_STEERING.md`, PR #95, audit
+    finding S2): for an active, unhidden row, the distinct reporter ids (real ones, counted before masking) with
+    an active, unhidden report of the same kind within 60 m, the row's author included; null for an expired or
+    hidden row. Reports hidden for review do not count (a flagged report stops steering, and its presence is not
+    revealed); a restored one counts again; withdrawn ones are deleted. Accounts blocked in Moderation confirm
+    nobody else's report from the moment they are blocked (their own rows still count them, so a count is never
+    0 and never reveals a block). The rows, masking, ids, 0027's insert and delete triggers, view
+    options and grants are unchanged (the migration checks them before it commits); a third INSTEAD OF trigger
+    only reads the new row's count back, so the filer's `INSERT … RETURNING` carries it. iOS falls back to the old
+    column list where the column is missing; Android and the web name their columns, so the order against app
+    releases does not matter. It builds `kova_private.traffic_reports_kind_cell_idx` inside its transaction,
+    which holds report inserts while it builds (well under a second at today's size). Before applying to
+    production, run `EXPLAIN ANALYZE` of an app's box read (`select * from public.traffic_reports where latitude
+    between … and longitude between … and created_at > now() - interval '2 hours'`, as a signed-in user) on
+    staging: the count's subplan should use `traffic_reports_kind_cell_idx` on kind and latitude cell (measured
+    locally on Postgres 18 only). Each row's count is its own lookup, so a cluster of n same-kind reports in one
+    0.001-degree latitude band costs about n² to read (5,000 in one band would pass the 8 s statement timeout;
+    reaching that takes hundreds of day-old accounts); see the migration header for the cap to add if it ever
+    matters.
+    **Re-running 0027 after 0030** rebuilds 0027's own view without the count (0027 was changed after it was
+    applied, only for this: before 0030 it does exactly what it did) and warns `re-run
+    0030_traffic_reporter_count.sql now`: re-run 0030 straight after, in the same sitting. Run both as the
+    database owner: the rebuilt view belongs to whoever runs 0027. 0030's function and index stay meanwhile
+    (unused, harmless). To undo, run
+    `supabase/rollback/0030_traffic_reporter_count_rollback.sql`; the 0027 rollback refuses to run until it has.
 
 Release the iOS build with text-only fallback before applying 0027. Older iOS builds can drop the whole
 feedback report after eight retries when Storage refuses the screenshot. Updated iOS also sends proof
@@ -84,6 +110,7 @@ feature branches wrote a migration numbered 0026, and production has run both:
 | `0027_security_hardening.sql` | yes (2026-12-10; re-run after 0028, done the same day) | this page |
 | `0028_usage_hours.sql` | yes (2026-12-10) | Tower's "When people use the apps" heatmap: `kova_private.app_client_hours` (UTC hour, platform, install id; 90 days, pruned daily by pg_cron job `tower-usage-hours-prune`), a check-in trigger on `app_clients`, admin-only `admin_usage_heatmap(days, platform)`. Rollback: `supabase/rollback/0028_usage_hours_rollback.sql` |
 | `0029_drop_leftovers.sql` | yes (2026-12-10) | Drops two leftovers production still had after 0027: 0022's clear-by-time `admin_clear_error_group(text, text, timestamptz)` (0023 replaced and drops it; Tower calls the `bigint[]` version) and the hand-made tree import loader `tmp_import_tree_peaks(text, jsonb)`. No rollback: nothing calls them. |
+| `0030_traffic_reporter_count.sql` | no | `reporter_count` on `public.traffic_reports` (distinct same-kind reporters within 60 m in the two-hour window; hidden and expired reports and blocked reporters excluded) for iOS report steering, index `kova_private.traffic_reports_kind_cell_idx`. 0027's rows, masking, triggers and grants unchanged. Re-run it after any 0027 re-run. Rollback: `supabase/rollback/0030_traffic_reporter_count_rollback.sql` (before any 0027 rollback) |
 
 The order is 0026, then 0026b, then 0027 (file names in C-locale order). The two 0026 files define no
 function in common, and their registry updates only ever raise a build, so production's result is the same

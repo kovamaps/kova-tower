@@ -563,7 +563,16 @@ grant usage on schema kova_private to service_role;
 -- Owner-run view: the rows a caller may see are decided here, not by the base table's policies.
 -- Signed out: nothing. Admins: everything with real reporter ids. Everyone else: their own reports, and
 -- other people's that are under two hours old and not hidden, with the reporter replaced by zeros.
+-- From 0030 on the view also ends in reporter_count, which CREATE OR REPLACE VIEW cannot drop. A re-run of this
+-- file then rebuilds its own view from scratch (dropped here, made again below with its options, comment,
+-- triggers and grants, in this transaction) rather than keep a definition it did not write. The count is gone
+-- until 0030 is re-run (the apps fall back without it), so re-run 0030 straight after.
 do $$ begin
+    if exists (select 1 from pg_attribute where attrelid = to_regclass('public.traffic_reports') and attname = 'reporter_count' and not attisdropped)
+       and (select relkind from pg_class where oid = to_regclass('public.traffic_reports')) = 'v' then
+        raise warning 'Rebuilt public.traffic_reports as 0027 defines it, without 0030''s reporter_count: re-run 0030_traffic_reporter_count.sql now';
+        drop view public.traffic_reports;
+    end if;
     if to_regclass('public.traffic_reports') is null then
         execute 'create view public.traffic_reports as select r.id, r.user_id, r.kind, r.latitude, r.longitude, r.created_at from kova_private.traffic_reports r';
     end if;
