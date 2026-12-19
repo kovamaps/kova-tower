@@ -9,7 +9,7 @@ const regionSwitch = (dataset, r) => html`<button type="button" class="sm ${r.en
 const state = on => on ? badge('Serving', 'ok') : badge('Off · hidden from apps', 'danger');
 
 // The nightly job publishes OpenStreetMap indoor plans to kovamaps.com/indoor from the waypoint-site repo.
-async function indoorPlans() {
+export async function indoorPlans() {
   const [files, commits] = await Promise.all([
     fetch('https://api.github.com/repos/xDaniel1/waypoint-site/contents/indoor').then(r => r.ok ? r.json() : null),
     fetch('https://api.github.com/repos/xDaniel1/waypoint-site/commits?path=indoor&per_page=1').then(r => r.ok ? r.json() : null),

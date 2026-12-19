@@ -37,7 +37,7 @@ const F = '55555555-5555-5555-5555-555555555555', R = '44444444-4444-4444-4444-4
 const PAGES = [
   ['home', 'default', []], ['activity', 'default', []], ['users', 'default', []], ['users', 'userProfile', [U]],
   ['feedback', 'default', []], ['feedback', 'feedbackDetail', [F]], ['reports', 'default', []],
-  ['venues', 'default', []], ['feeds', 'default', []], ['mapdata', 'default', []], ['errors', 'default', []],
+  ['venues', 'default', []], ['feeds', 'default', []], ['mapdata', 'default', []], ['health', 'default', []], ['errors', 'default', []],
   ['moderation', 'default', []], ['admins', 'default', []], ['search', 'default', []], ['controls', 'default', []],
   ['system', 'default', []], ['messages', 'default', []],
 ];

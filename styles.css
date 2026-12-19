@@ -303,3 +303,8 @@ tbody tr{transition:background .1s}tbody tr:hover td{background:color-mix(in srg
 body.role-viewer main [data-resolve]{pointer-events:none;opacity:.4}
 body:not(.role-owner) .owner-only{display:none!important}
 .mfa-qr{display:block;width:180px;height:180px;margin:8px 0;background:#fff;border-radius:10px;padding:8px}
+
+/* Data health */
+.tile.health-fail strong{color:var(--danger)}.tile.health-warn strong{color:var(--warn)}.tile.health-ok strong{color:var(--ok)}
+.cov-grid{display:grid;gap:14px 22px;grid-template-columns:repeat(auto-fill,minmax(220px,1fr))}.cov-grid .eyebrow{margin:0 0 6px}
+.meter{height:8px;border-radius:99px;background:var(--line);overflow:hidden;margin-bottom:4px}.meter span{display:block;height:100%;background:linear-gradient(90deg,var(--accent-2),var(--accent-deep))}
