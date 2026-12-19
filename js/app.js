@@ -13,7 +13,7 @@ const lazy = (file, name = 'default') => async ctx => (await import(`./pages/${f
 const home = lazy('home'), activity = lazy('activity'), users = lazy('users'), userProfile = lazy('users', 'userProfile');
 const feedback = lazy('feedback'), feedbackDetail = lazy('feedback', 'feedbackDetail'), reports = lazy('reports'), reportDetail = lazy('reports', 'reportDetail');
 const venues = lazy('venues'), venueDetail = lazy('venues', 'venueDetail'), feeds = lazy('feeds'), feedDetail = lazy('feeds', 'feedDetail');
-const mapDataPage = lazy('mapdata'), errorsPage = lazy('errors'), moderationPage = lazy('moderation');
+const mapDataPage = lazy('mapdata'), healthPage = lazy('health'), errorsPage = lazy('errors'), moderationPage = lazy('moderation');
 const admins = lazy('admins'), search = lazy('search'), controls = lazy('controls'), system = lazy('system'), messagesPage = lazy('messages');
 
 const routes = [
@@ -26,6 +26,7 @@ const routes = [
   [/^\/reports$/, reports, 'Reports'],
   [/^\/reports\/([^/]+)$/, reportDetail, 'Report'],
   [/^\/map-data$/, mapDataPage, 'Map data'],
+  [/^\/health$/, healthPage, 'Data health'],
   [/^\/errors$/, errorsPage, 'Errors'],
   [/^\/moderation$/, moderationPage, 'Moderation', 'editor'],  // reporter ids and hidden report locations: editors and owners
   [/^\/venues$/, venues, 'Venues'],
@@ -43,7 +44,7 @@ const NAV = [
   ['/', 'Home', 'home'], ['/activity', 'Activity', 'activity'],
   ['group', 'Records'],
   ['/users', 'Users', 'users'], ['/feedback', 'Feedback', 'feedback', 'feedback_new'], ['/reports', 'Reports', 'reports'], ['/moderation', 'Moderation', 'flag', null, 'editor'],
-  ['/map-data', 'Map data', 'map'], ['/venues', 'Venues', 'venues'], ['/feeds', 'Incident feeds', 'feeds'],
+  ['/health', 'Data health', 'pulse'], ['/map-data', 'Map data', 'map'], ['/venues', 'Venues', 'venues'], ['/feeds', 'Incident feeds', 'feeds'],
   ['group', 'Console'],
   ['/messages', 'Messages', 'message'], ['/controls', 'App controls', 'controls'], ['/system', 'System', 'system'], ['/errors', 'Errors', 'bug'], ['/admins', 'Admins', 'admins'],
 ];
