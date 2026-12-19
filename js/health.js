@@ -80,7 +80,7 @@ export function buildChecks(src, now = Date.now()) {
   else {
     for (const f of src.feeds) {
       const https = /^https:\/\//i.test(f.url || '');
-      out.push(check(A3, `${f.state} · ${f.name}`, !f.enabled ? 'warn' : !https ? 'warn' : 'ok',
+      out.push(check(A3, `${f.state} · ${f.name}`, !f.enabled || !https || !f.terms_url ? 'warn' : 'ok',
         `${f.format || 'wzdx'}${f.enabled ? '' : ' · disabled, skipped by the apps'}${https ? '' : ' · not https'}${f.terms_url ? '' : ' · no terms URL'}`,
         { updated: f.updated_at, to: '/feeds/' + encodeURIComponent(f.url) }));
     }
@@ -98,7 +98,9 @@ export function buildChecks(src, now = Date.now()) {
   if (bad(src.mapData)) out.push(errCheck(A4, 'Map data', src.mapData?.error));
   else {
     const md = src.mapData;
-    for (const r of md.speed_limit_sources || []) out.push(check(A4, `Speed limits · ${r.source}`, importStatus(r, now), `${+r.segments || 0} segments in ${r.region}${r.enabled ? '' : ' · switched off'} · ${ageText(r.updated_at, now)}`, { updated: r.updated_at, to: '/map-data' }));
+    const regionOff = new Set((md.speed_limits || []).filter(r => !r.enabled).map(r => r.region));
+    for (const r of md.speed_limit_sources || []) { const off = regionOff.has(r.region);
+      out.push(check(A4, `Speed limits · ${r.source}`, off ? 'warn' : importStatus(r, now), `${+r.segments || 0} segments in ${r.region}${r.enabled ? '' : ' · switched off'}${off ? ` · region ${r.region} switched off` : ''} · ${ageText(r.updated_at, now)}`, { updated: r.updated_at, to: '/map-data' })); }
     if (!(md.speed_limit_sources || []).length) for (const r of md.speed_limits || []) out.push(check(A4, `Speed limits · ${r.region}`, importStatus(r, now), `${+r.segments || 0} segments · ${ageText(r.updated_at, now)}`, { updated: r.updated_at, to: '/map-data' }));
     for (const r of md.transit || []) out.push(check(A4, `Transit · ${r.region}`, importStatus(r, now), `${+r.stops || 0} stops, ${+r.agencies || 0} agencies${r.enabled ? '' : ' · switched off'} · ${ageText(r.updated_at, now)}`, { updated: r.updated_at, to: '/map-data' }));
   }
@@ -118,8 +120,9 @@ export function buildChecks(src, now = Date.now()) {
     if (t.error) out.push(errCheck(A4, 'Lane tiles', t.error));
     else {
       const L = t.lanes || {}, fu = Date.parse(L.fresh_until);
-      out.push(check(A4, 'Lane tiles', !L.generation ? 'warn' : Number.isFinite(fu) && fu < now ? 'fail' : 'ok',
-        L.generation ? `${L.tile_count ?? '?'} tiles · fresh until ${String(L.fresh_until || '?').slice(0, 10)}` : 'No manifest', { updated: L.built || null, to: '/map-data' }));
+      const upstream = !L.generation && L.status != null ? `Manifest unreachable (${L.status ? 'HTTP ' + L.status : L.error || 'network error'})` : null;
+      out.push(check(A4, 'Lane tiles', upstream ? 'fail' : !L.generation ? 'warn' : !Number.isFinite(fu) ? 'warn' : fu < now ? 'fail' : 'ok',
+        upstream || (L.generation ? `${L.tile_count ?? '?'} tiles · ${Number.isFinite(fu) ? 'fresh until ' + String(L.fresh_until).slice(0, 10) : 'no valid fresh-until date'}` : 'No manifest'), { updated: L.built || null, to: '/map-data' }));
     }
   }
   if (src.digest) {

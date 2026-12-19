@@ -32,10 +32,9 @@ export default async function health(ctx) {
   if (!ctx.alive()) return;
   const checks = sortChecks(buildChecks(src, now)), s = summarize(checks);
   const problems = s.fail + s.warn;
-  const venues = Array.isArray(src.venues) ? src.venues : [], feeds = Array.isArray(src.feeds) ? src.feeds : [], cams = Array.isArray(src.cameras) ? src.cameras : [];
-  const states = new Set(feeds.filter(f => f.enabled).map(f => f.state));
-  const liveVen = venues.filter(v => v.enabled), planned = liveVen.filter(v => (v.sources || []).includes('mapbox'));
-  const camTotal = cams.reduce((n, r) => n + (+r.cameras || 0), 0), camOn = cams.filter(r => r.enabled).length;
+  const venues = Array.isArray(src.venues) ? src.venues : null, feeds = Array.isArray(src.feeds) ? src.feeds : null, cams = Array.isArray(src.cameras) ? src.cameras : null;
+  const na = html`<span class="small muted">unavailable</span>`, m = (list, f) => list ? f(list) : na;
+  const liveVen = (venues || []).filter(v => v.enabled), planned = liveVen.filter(v => (v.sources || []).includes('mapbox'));
   const cov = src.coverage && !src.coverage.error ? src.coverage : null;
   const gaps = cov ? gapDays(cov.daily, 14, now) : [];
 
@@ -49,10 +48,10 @@ export default async function health(ctx) {
 
     <section class="card" style="margin-top:18px"><div class="card-head"><h2>Coverage</h2><span class="muted small">How much of each source we collect</span></div>
       <div class="cov-grid">
-        <div><h3 class="eyebrow">Venues on</h3>${meter(liveVen.length, venues.length)}</div>
-        <div><h3 class="eyebrow">Live venues with Mapbox floor plans</h3>${meter(planned.length, liveVen.length)}</div>
-        <div><h3 class="eyebrow">Camera sources on</h3>${meter(camOn, cams.length)}<span class="small muted"> · ${fmtNum(camTotal)} cameras</span></div>
-        <div><h3 class="eyebrow">States with a work-zone feed</h3>${meter(states.size, US_STATES)}</div>
+        <div><h3 class="eyebrow">Venues on</h3>${m(venues, v => meter(liveVen.length, v.length))}</div>
+        <div><h3 class="eyebrow">Live venues with Mapbox floor plans</h3>${m(venues, () => meter(planned.length, liveVen.length))}</div>
+        <div><h3 class="eyebrow">Camera sources on</h3>${m(cams, c => html`${meter(c.filter(r => r.enabled).length, c.length)}<span class="small muted"> · ${fmtNum(c.reduce((n, r) => n + (+r.cameras || 0), 0))} cameras</span>`)}</div>
+        <div><h3 class="eyebrow">States with a work-zone feed</h3>${m(feeds, f => meter(new Set(f.filter(x => x.enabled).map(x => x.state)).size, US_STATES))}</div>
         <div><h3 class="eyebrow">Days with drive reports (last 14)</h3>${cov ? meter(14 - gaps.length, 14) : html`<span class="small muted">unavailable</span>`}</div>
       </div>
       ${cov && (cov.daily || []).length ? html`<div style="margin-top:14px">${barChart('Drive miles reported per day', cov.daily)}</div>` : ''}
@@ -62,9 +61,9 @@ export default async function health(ctx) {
     <section class="card" style="margin-top:18px"><div class="card-head"><h2>Checks</h2><div class="row">
         <label class="inline small" style="margin:0"><input type="checkbox" data-problems ${raw(problems ? 'checked' : '')}> Problems only</label>
         <button type="button" class="ghost sm" data-export>Export CSV</button></div></div>
-      ${problems ? '' : html`<p class="alert" style="margin:0 0 10px">${badge('All clear', 'ok')} Every source that answered looks healthy.</p>`}
+      ${problems || s.unknown ? '' : html`<p class="alert" style="margin:0 0 10px">${badge('All clear', 'ok')} Every source that answered looks healthy.</p>`}
       <div data-groups></div>
-      <p class="muted small" style="margin:10px 0 0">Imports (speed limits, transit, cameras) are flagged after ${180} days without a refresh and failing after a year; drive coverage after 2 and 7 days without a report; the digest after 30 and 54 hours. Tower records no per-fetch status for work-zone feeds (the apps pull them directly), so a feed is checked for being on, https and having terms. Generated ${fmtDate(now)}.</p>
+      <p class="muted small" style="margin:10px 0 0">Imports (speed limits, transit, cameras) are flagged after ${180} days without a refresh and failing after a year; drive coverage after 2 and 7 days without a report; the digest after 30 and 54 hours. Tower records no per-fetch status for work-zone feeds (the apps pull them directly), so a feed is checked for being on, https and having terms. Drive days come from daily miles rounded to 0.1, so a day with only a few hundred feet of reports reads as empty. Generated ${fmtDate(now)}.</p>
     </section>`.s;
 
   const groups = qs('[data-groups]', ctx.el), only = qs('[data-problems]', ctx.el);

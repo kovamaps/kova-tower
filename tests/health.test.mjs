@@ -51,6 +51,10 @@ ok(find(buildChecks({ digest: [{ at: ago(0.1), outcome: 'not_sent' }] }, NOW), '
 const up = buildChecks({ cameras: { error: Object.assign(new Error('x'), { needsUpgrade: true }) }, venues: { error: new Error('denied') } }, NOW);
 ok(up.every(c => c.status === 'unknown') && /Needs a migration/.test(find(up, 'Camera sources').detail) && /Unavailable: denied/.test(find(up, 'Venue list').detail), 'errors become unknown checks, missing migrations named');
 
+ok(find(buildChecks({ feeds: [{ state: 'MN', name: 'A', url: 'https://a', enabled: true }] }, NOW), 'MN · A').status === 'warn', 'feed without terms warns');
+ok(find(buildChecks({ mapData: { speed_limits: [{ region: 'FL', enabled: false }], speed_limit_sources: [{ source: 'fdot', region: 'FL', enabled: true, updated_at: ago(1) }] } }, NOW), 'Speed limits · fdot').status === 'warn', 'source in a switched-off region warns');
+ok(find(buildChecks({ tiles: { lanes: { status: 503 } } }, NOW), 'Lane tiles').status === 'fail' && /HTTP 503/.test(find(buildChecks({ tiles: { lanes: { status: 503 } } }, NOW), 'Lane tiles').detail), 'unreachable lane manifest fails with the reason');
+ok(find(buildChecks({ tiles: { lanes: { generation: 'g' } } }, NOW), 'Lane tiles').status === 'warn', 'manifest without fresh-until warns');
 const s = summarize(cs);
 ok(s.ok + s.warn + s.fail + s.unknown === cs.length, 'summary adds up');
 ok(sortChecks(cs)[0].status === 'fail' && sortChecks(cs).at(-1).status === 'ok', 'sorted worst first');
