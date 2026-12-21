@@ -84,7 +84,7 @@ export const actionText = a => ({
   feed_added: 'Feed added', feed_updated: 'Feed updated', feed_deleted: 'Feed deleted',
   user_disabled: 'Account disabled', user_enabled: 'Account enabled', user_deleted: 'Account deleted', user_signed_out: 'Signed out everywhere', admin_granted: 'Admin access granted', admin_revoked: 'Admin access revoked',
   message_sent: 'Message sent', message_updated: 'Message updated', message_withdrawn: 'Message withdrawn', message_deleted: 'Message deleted', admin_role_changed: 'Admin role changed',
-  client_errors_cleared: 'Error reports cleared', data_region_enabled: 'Data region turned on', data_region_disabled: 'Data region turned off', feedback_deleted: 'Feedback deleted', report_deleted: 'Report deleted', reports_purged: 'Old reports purged', config_changed: 'App control changed', config_added: 'App control added', config_removed: 'App control removed',
+  client_errors_cleared: 'Error reports cleared', data_region_enabled: 'Data region turned on', data_region_disabled: 'Data region turned off', feedback_deleted: 'Feedback deleted', report_deleted: 'Report deleted', reports_purged: 'Old reports purged', config_changed: 'App control changed', config_added: 'App control added', config_removed: 'App control removed', config_rolled_back: 'App control rolled back',
 }[a] || a || 'Event');
 export function detailText(d) {
   if (!d || typeof d !== 'object') return raw('');

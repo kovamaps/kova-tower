@@ -1,4 +1,5 @@
-// Controls page test (jsdom): an older render's slow reader check never overwrites the newer render's badges.
+// Controls page test (jsdom): an older render's slow reader check never overwrites the newer render's badges, and
+// Config v2 rows get the database's checks before saving.
 import { JSDOM } from 'jsdom';
 import { mkdtempSync, mkdirSync, copyFileSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -11,7 +12,7 @@ const tmp = mkdtempSync(join(tmpdir(), 'tower-controls-'));
 process.on('exit', () => rmSync(tmp, { recursive: true, force: true }));
 mkdirSync(join(tmp, 'js', 'pages'), { recursive: true });
 writeFileSync(join(tmp, 'package.json'), '{"type":"module"}');
-for (const f of ['util.js', 'records.js', 'icons.js']) copyFileSync(join(root, 'js', f), join(tmp, 'js', f));
+for (const f of ['util.js', 'records.js', 'icons.js', 'config-v2.js']) copyFileSync(join(root, 'js', f), join(tmp, 'js', f));
 copyFileSync(join(root, 'js', 'pages', 'controls.js'), join(tmp, 'js', 'pages', 'controls.js'));
 copyFileSync(join(here, 'stubs-controls', 'api.js'), join(tmp, 'js', 'api.js'));
 copyFileSync(join(here, 'stubs-controls', 'app.js'), join(tmp, 'js', 'app.js'));
@@ -37,3 +38,24 @@ await tick(5);
 ok(!badge('map_trees'), 'older render did not bring back a badge');
 ok(badge('flat_turns')?.textContent === 'No app reads this yet', 'older render did not remove the newer flat_turns badge');
 ok(document.querySelector('[data-reader="features.map_trees"]')?.textContent.startsWith('Last seen reading this'), 'newer reader text kept');
+
+// Config v2 (migration 0031): Tower refuses what the database would, before the round trip.
+const fails = [];
+const ctx2 = { ...ctx, fail: e => fails.push(e.message) };
+await controls(ctx2); await tick(5);
+ok(['rules_v2', 'min_build', 'latest_build'].every(k => document.querySelector(`.control[data-key="${k}"]`)), 'v2 rows have cards');
+ok([...document.querySelectorAll('.control')].map(c => c.dataset.key).slice(-3).join() === 'rules_v2,min_build,latest_build', 'v2 cards come after the v1 controls');
+const submit = async (key, json) => {
+  const card = document.querySelector(`.control[data-key="${key}"]`);
+  card.querySelector('textarea[name=json]').value = json;
+  card.querySelector('[data-form]').dispatchEvent(new window.Event('submit', { cancelable: true }));
+  await tick(5);
+};
+await submit('rules_v2', '{"schema":1,"rules":[{"key":"features.nope","value":false}]}');
+ok(fails.at(-1)?.includes('features.nope is not a switch') && api.ctl.saved.length === 0, 'a rule naming an unknown feature is refused before saving');
+await submit('rules_v2', '{"schema":1,"rules":[{"key":"features.map_trees","max_build":57,"value":false}]}');
+ok(fails.at(-1)?.includes('need a platform') && api.ctl.saved.length === 0, 'build bounds without a platform are refused before saving');
+await submit('min_build', '{"ios":91}');
+ok(fails.at(-1)?.includes('above latest_build.ios (90)') && api.ctl.saved.length === 0, 'min_build above latest_build is refused before saving');
+await submit('rules_v2', '{"schema":1,"rules":[{"key":"features.map_trees","platform":"web","max_build":57,"value":false}]}');
+ok(api.ctl.saved.length === 1 && api.ctl.saved[0][0] === 'rules_v2' && api.ctl.saved[0][1].rules[0].max_build === 57, 'a valid rule is saved');

@@ -2255,6 +2255,8 @@ as $$ values
     ('public.admin_clear_error_group(text,text,bigint[])', 'authenticated'),
     ('public.admin_client_errors(integer,text,text)', 'authenticated'),
     ('public.admin_config_readers()', 'authenticated'),
+    -- 0031's config rollback (skipped until 0031 creates it; 0031 grants it then).
+    ('public.admin_config_rollback(bigint,text,bigint)', 'authenticated'),
     ('public.admin_coverage(integer)', 'authenticated'),
     ('public.admin_delete_feedback(uuid[])', 'authenticated'),
     ('public.admin_delete_user(uuid)', 'authenticated'),

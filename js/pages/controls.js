@@ -4,6 +4,7 @@ import { html, raw, qs, qsa, rel, badge, upgradeCard, versionLess, announcementL
 import * as api from '../api.js';
 import { state } from '../app.js';
 import { annotations, auditList } from '../records.js';
+import { V2_KEYS, v2Error, buildPairError } from '../config-v2.js';
 
 // opts: type, placeholder, maxlength, pattern, title, min, step, required. Every attribute value is escaped.
 const field = (label, name, value, opts = {}) => html`<label>${label}<input name="${name}" type="${opts.type || 'text'}" value="${value ?? ''}"${opts.maxlength ? html` maxlength="${opts.maxlength}"` : ''}${opts.pattern ? html` pattern="${opts.pattern}"` : ''}${opts.title ? html` title="${opts.title}"` : ''}${opts.min != null ? html` min="${opts.min}"` : ''}${opts.step != null ? html` step="${opts.step}"` : ''}${raw(opts.required ? ' required' : '')} placeholder="${opts.placeholder || ''}"></label>`;
@@ -71,7 +72,7 @@ const SINCE = {
 };
 const PLATFORMS = [['ios', 'iOS'], ['android', 'Android'], ['web', 'Web']];
 const REL = [['ios', 'iOS', 'build'], ['android', 'Android', 'versionCode'], ['web', 'Web app', 'build'], ['site', 'Site']];
-const ORDER = ['maintenance', 'released_versions', 'min_version', 'latest_version', 'features', 'platform_overrides', 'announcement', 'google'];
+const ORDER = ['maintenance', 'released_versions', 'min_version', 'latest_version', 'features', 'platform_overrides', 'announcement', 'google', ...V2_KEYS];
 const SECTIONS = {
   google: {
     title: 'Google spend guard', blurb: 'Caps Google Maps Platform calls per device per day (iOS; GoogleCallGate). Place cards now load all ten photos when they open, so photo calls will rise: watch the photo budget. Usage is counted on each device only; Tower has no usage view yet.',
@@ -215,6 +216,8 @@ export default async function controls(ctx) {
       try {
         const f = new FormData(form);
         const value = s ? s.read(f, rows.find(r => r.key === key)?.value || {}) : JSON.parse(f.get('json'));
+        // Config v2 rows (migration 0031): the database's checks, run first so the message comes before the round trip.
+        if (V2_KEYS.includes(key)) { const cur = k => rows.find(r => r.key === k)?.value; const err = v2Error(key, value, cur('features')) || (key === 'min_build' ? buildPairError(value, cur('latest_build')) : key === 'latest_build' ? buildPairError(cur('min_build'), value) : null); if (err) throw new Error(err); }
         if (key === 'min_version') { const cur = rows.find(r => r.key === 'latest_version')?.value || {}; const bad = ['ios', 'android', 'web'].filter(p => value[p] && cur[p] && versionLess(cur[p], value[p])); if (bad.length && !confirm(`The minimum for ${bad.join(', ')} is above the latest released version. Every user on that platform would be blocked. Save anyway?`)) return; }
         if (key === 'released_versions') { const cur = rows.find(r => r.key === key)?.value || {}; const down = ['ios', 'android', 'web'].filter(p => cur[p]?.build && value[p].build && Number(value[p].build) < Number(cur[p].build)); if (down.length) throw new Error(`Build numbers only go up: ${down.map(p => `${p} is ${cur[p].build}`).join(', ')}.`); }
         if (key === 'platform_overrides') { const on = PLATFORMS.filter(([p]) => value[p].maintenance.enabled && rows.find(r => r.key === key)?.value?.[p]?.maintenance?.enabled !== true).map(([, l]) => l); if (on.length && !confirm(`Turn on maintenance for ${on.join(', ')}? Those users lose network features until you turn it off.`)) return; }

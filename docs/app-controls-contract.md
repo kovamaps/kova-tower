@@ -28,6 +28,10 @@ Returns an array of `{ "key": string, "value": object }`. Decode each key on its
 | `google` | `{ "enabled": bool, "daily_budget": int, "daily_photo_budget": int }`: Google Maps Platform spend guard, per device per day (iOS, `GoogleCallGate`). `enabled: false` means no Google calls. Missing or invalid budgets fall back to the app defaults. |
 | `platform_overrides` | `{ "ios" \| "android" \| "web": { "features": { <feature key>: false, … }, "maintenance": { "enabled": bool, "message": string }, "announcement": { same shape as announcement } } }` (added in migration 0012; optional to adopt) |
 | `announcement` | `{ "enabled": bool, "title": string, "body": string, "level": "info" \| "warning" \| "critical", "url": url \| null, "starts_at": ISO-8601 \| null, "ends_at": ISO-8601 \| null }` |
+| `rules_v2` | `{ "schema": 1, "rules": [ … ] }`: targeted kill switches and new-behaviour switches (migration 0031; see 1b) |
+| `endpoints` | `{ "<endpoint name>": "https://…" \| null }`: endpoint overrides, allowlisted hosts only (migration 0031; see 1b) |
+| `min_build` | `{ "ios": int \| null, "android": int \| null, "message": string }`: forced update by build number (migration 0031; see 1b) |
+| `latest_build` | `{ "ios": int \| null, "android": int \| null, "message": string }`: update nudge by build number (migration 0031; see 1b) |
 
 ### Version rules
 
@@ -84,6 +88,154 @@ Optional, for apps that adopt it; apps that ignore the key keep working with the
 - The banner is dismissible. Key the dismissal on title, body and `starts_at`, so editing the text shows it again.
 - Hide it behind the update-required and maintenance screens.
 
+## 1b. Config v2 (migration 0031, not applied yet)
+
+Four more `app_config` rows let Tower target one platform, a build range, a channel or a share of installs, steer apps to another endpoint, and gate by build number, without new per-build keys (such as `carplay`, `carplay_safe`, `carplay_b17`) and without new server endpoints. Builds that do not read them change nothing: every v1 row above stays exactly as it is, and unknown keys have always been ignored.
+
+| key | value | seeded (inert) |
+|---|---|---|
+| `rules_v2` | `{ "schema": 1, "rules": [ <rule>, … ] }` | `{ "schema": 1, "rules": [] }` |
+| `endpoints` | `{ "<endpoint name>": "https://…" \| null, … }` | `{}` |
+| `min_build` | `{ "ios": int \| null, "android": int \| null, "message": string }` | both `null` |
+| `latest_build` | `{ "ios": int \| null, "android": int \| null, "message": string }` | both `null` |
+
+Fetching, caching and fail-safe are unchanged: the same `GET /app_config?select=key,value` at launch and on return to the foreground (at most every 30 s), the last good copy cached and used before the network answers, and normal behaviour on any failure. Decode each v2 key on its own: one malformed row never affects another, or any v1 row. Secrets stay server-side behind the `google` Edge Function; config never carries keys (rule values are booleans, endpoint URLs cannot have a query string).
+
+**What an app needs to evaluate v2:**
+
+- `platform`: `ios`, `android` or `web`.
+- `build`: the build number as a whole number: iOS `CFBundleVersion`, Android `versionCode`, web the deploy workflow's run number. Anything that is not only digits (a local `dev` build, an empty value) is **unknown**: build-targeted rules never match it and build gates never apply to it.
+- `channel`: the value it sends as `channel` to `report_client` (`production`, `beta`, `test`, `dev`); missing means `production`.
+- `rollout id`: a random UUID made on first use, kept on the device and **never sent anywhere** (it is not the install id, so it exists even when "Share install count" is off). Web: `localStorage`, or a fresh one per page load where storage is unavailable.
+
+### Two kinds of switch
+
+| kind | rule key | default (no rule, no row, any failure) | how it combines |
+|---|---|---|---|
+| **Kill switch** for an existing feature | `features.<name>`, where `<name>` is a key of the v1 `features` row | **on** (as today: a missing key means on) | Runs only if v1 `features[name]` is not `false` **and** `platform_overrides[platform].features[name]` is not `false` **and** the first matching rule for `features.<name>` does not say `false`. A rule can only switch a feature off for the installs it matches (or, saying `true`, exempt them from later rules); it can never turn on what a v1 switch turned off. |
+| **New behaviour** | `enable.<name>`, from the list below | **off** | On only if the first matching rule for `enable.<name>` says `true`. Not mentioned in the v1 `features` row, so builds that predate it never see it. |
+
+Kill switches: every v1 feature key (`indoor_maps`, `traffic_reports`, `feedback`, `incident_feeds`, `sync`, `speed_limits`, `traffic_coloring`, `transit`, `voice_guidance`, `carplay`, `carplay_safe`, `carplay_b17`, `android_auto`, `place_labels`, `flat_turns`, `rural_detail`, `map_trees`, `route_road_matching`, `toll_traffic_cameras`) and any key added to `features` later. A v2 build keeps reading the v1 key it already reads (iOS b17+ reads `carplay_b17`); Tower targets single builds with a rule on that same key, so no new per-build keys are needed.
+
+New-behaviour switches (Tower refuses any other `enable.` name; adding one is a Tower migration plus a line here):
+
+| rule key | when on | when off |
+|---|---|---|
+| `enable.steer_confirmed_reports` | Routing may steer around a traffic report only when its `reporter_count` (Tower migration 0030) is 2 or more. A report without the column, or with `null`, is shown and never steered on. | Today's behaviour. |
+| `enable.google_proxy_fallback` | When the `google_proxy` endpoint answers 404, 5xx or times out, the app retries once on its built-in endpoint (if `endpoints` moved it) and then degrades quietly to its no-Google behaviour (for example, results without Google data) instead of showing an error. | Today's behaviour. |
+
+**Never key behaviour on server schema.** Whether a column, table or function exists (for example `traffic_reports.reporter_count`) must never turn behaviour on: applying a migration must not change what an app does. Only a switch turns new behaviour on; a missing column or function may only keep it off (fail safe).
+
+### `rules_v2`
+
+```json
+{ "schema": 1,
+  "rules": [
+    { "key": "features.carplay_b17", "platform": "ios", "min_build": 88, "max_build": 88, "value": false, "note": "b88 crashes in the car" },
+    { "key": "enable.steer_confirmed_reports", "platform": "ios", "min_build": 90, "channel": "beta", "value": true },
+    { "key": "enable.steer_confirmed_reports", "platform": "ios", "min_build": 90, "rollout_percent": 10, "value": true } ] }
+```
+
+| field | type | absent or `null` | meaning |
+|---|---|---|---|
+| `key` | string, `features.<name>` or `enable.<name>` (`[a-z][a-z0-9_]{0,59}` after the dot) | required | The switch this rule decides. |
+| `value` | boolean | required | What the switch is for matching installs. |
+| `platform` | `"ios"` \| `"android"` \| `"web"` \| `"*"` | any platform (same as `"*"`) | Exact, lowercase. |
+| `channel` | `"production"` \| `"beta"` \| `"test"` \| `"dev"` \| `"*"` | any channel (same as `"*"`) | Compared with the app's channel (missing means `production`). |
+| `min_build` | whole number 0–2147483647 | no lower bound | Matches builds `>= min_build`. Needs a specific `platform` (build numbers differ per platform). |
+| `max_build` | whole number 0–2147483647, `>= min_build` | no upper bound | Matches builds `<= max_build`. Needs a specific `platform`. |
+| `rollout_percent` | whole number 0–100 | 100 | Matches only installs whose bucket for this key is below it. 0 matches nobody (a rule kept but parked). |
+| `note` | string, at most 200 characters | none | For people in Tower. Apps ignore it. |
+
+Whole numbers are written without a decimal point or sign (`88`, not `88.0` or `"88"`).
+
+**Evaluation (every app, identically):**
+
+1. If `rules_v2` is missing, not an object, `schema` is not exactly `1`, or `rules` is not a list: there are **no rules** (kill switches follow v1 only, every new behaviour is off).
+2. Go through `rules` **in order**. A rule is **unusable** if it is not an object, has a field not in the table above, or any field breaks its row (wrong type, unknown enum, out of range, `min_build > max_build`, build bounds without a specific platform). Skip unusable rules. If an unusable rule's `key` is a string starting with `enable.`, that new-behaviour switch is **off for this app, whatever other rules say** (a rule this build cannot read might have been the one keeping it off here). An unusable `features.` rule is just skipped (the feature stays on, as with every other failure).
+3. A usable rule **matches** when platform, channel and build bounds all fit (an unknown build matches only rules without `min_build` and `max_build`) and, if `rollout_percent < 100`, `bucket(rollout id, key) < rollout_percent`.
+4. **First match wins**, per key: the first matching rule for a key decides it; later rules for that key are ignored. Put specific rules first and broad ones after.
+5. A rule for a switch this build does not implement is ignored (but still counts for step 2's `enable.` rule).
+
+Server-side, Tower also refuses a `features.<name>` that is not a key of the `features` row and an `enable.<name>` not in the list above, so apps never see those; an app treats them like any other key it does not implement.
+
+**Rollout bucket**, stable per install and per key: `bucket = uint32_big_endian(first 4 bytes of SHA-256(UTF-8("<rollout id, lowercase>:<rule key>"))) mod 100`. Keying on the rule's `key` (not the rule) means raising a rollout from 10 to 50 keeps the first 10% in, and different switches get independent cohorts. Test vectors:
+
+| rollout id | key | bucket |
+|---|---|---|
+| `3f2b8c1e-4d5a-4b6c-9e7f-0a1b2c3d4e5f` | `enable.steer_confirmed_reports` | 64 |
+| `3F2B8C1E-4D5A-4B6C-9E7F-0A1B2C3D4E5F` (lowercased first) | `enable.steer_confirmed_reports` | 64 |
+| `3f2b8c1e-4d5a-4b6c-9e7f-0a1b2c3d4e5f` | `features.carplay_b17` | 80 |
+| `00000000-0000-4000-8000-000000000000` | `enable.google_proxy_fallback` | 34 |
+
+With the example above: an iOS build 88 install has CarPlay off (rule 1), everyone else keeps it. Confirmed-report steering is on for every iOS beta build 90+ (rule 2), and for production iOS 90+ installs whose bucket is below 10 (rule 3); that install with bucket 64 stays off. Android and web stay off (no rule matches).
+
+### `endpoints`
+
+```json
+{ "google_proxy": "https://fbumdslhguoytlhlrkyr.supabase.co/functions/v1/google-v2", "mta_proxy": null }
+```
+
+| endpoint name | what it is |
+|---|---|
+| `google_proxy` | Kova's Google Maps Platform proxy (the `google` Edge Function, which holds the key server-side). |
+| `mta_proxy` | Kova's MTA realtime proxy. |
+
+- A name maps to a URL, or `null` / absent for the app's built-in endpoint. Names not in this table are ignored by apps and refused by Tower.
+- **Allowlist, compiled into every app:** a URL is used only if the whole string matches `^https://(fbumdslhguoytlhlrkyr\.supabase\.co)(/[A-Za-z0-9._~/-]*)?$`: https, exactly an allowed host (lowercase), no port, no user info, no query string, no fragment, a plain path. Match the raw string with this pattern rather than a URL parser, so every platform decides the same way. Anything else (another host, `http`, an unknown name, a number) is **ignored** and the built-in endpoint is used, so a bad or hijacked config cannot send traffic elsewhere. Tower refuses the same values before saving. Adding a host is an app release plus a Tower migration.
+- The app joins its own request path to the configured base exactly as it does with its built-in one. Endpoint overrides apply from the next request; nothing is retried in a loop.
+
+### `min_build` / `latest_build` (build-number update gates)
+
+```json
+min_build:    { "ios": 85, "android": 4, "message": "This version of Kova Maps is no longer supported. Please update." }
+latest_build: { "ios": 92, "android": 6, "message": "A new version of Kova Maps is available." }
+```
+
+- Builds are compared as whole numbers on `ios` (`CFBundleVersion`) and `android` (`versionCode`). Web has no build gate (it already loads the latest on reload; `min_version`/`latest_version` still apply there).
+- **Forced update:** if the app's build is below `min_build[platform]`, show the full-screen, non-dismissible "Update required" screen (as for `min_version`) with `min_build.message` (empty: `min_version.message`) and a button to `latest_version.store_urls[platform]` (missing: the app's own store link).
+- **Nudge:** otherwise, if the build is below `latest_build[platform]`, show the dismissible "Update available" nudge with `latest_build.message` (empty: `latest_version.message`). Remember the dismissal per `latest_build[platform]` value.
+- **Never blocks by mistake:** a missing, `null` or non-integer value, an unknown app build, or `min_build` above `latest_build` on that platform (Tower refuses that pair; if it ever arrives, ignore `min_build`) never blocks.
+- **Never during active navigation**, on the phone or the car screen: a gate that becomes due mid-trip waits until the trip ends (or the next launch / foreground without a trip).
+- **v1 still works:** old builds keep using `min_version`/`latest_version` (marketing version). A v2 build checks both: forced if either the v1 minimum or `min_build` says so; nudged if either latest says so. Forced update wins over maintenance, which wins over the nudge, as before.
+
+### Revision history and rollback (Tower; apps never read these)
+
+- Every change to any `app_config` value (v1 or v2, by Tower, a rollback, a migration or the service role) writes one row to `public.app_config_revisions`: `id`, `key`, `op` (`added` / `changed` / `removed`), `previous_value`, `new_value`, `changed_by` (the admin, or null for a migration), `changed_at`, and `rollback_of` (the revision a rollback used). A save that leaves the value unchanged adds nothing. The table is append-only (written only by the trigger on `app_config`; no edits, no deletes) and readable by Tower admins only, through RLS.
+- It sits beside Tower's audit log: the audit log keeps its `config_added` / `config_changed` / `config_removed` rows (same actor, same transaction time as the revision), a rollback adds `config_rolled_back` with `{ revision, rolled_back, restore }`, and the revision table is what carries the previous value and what rollback restores from.
+- **Checks before saving** (the database refuses with code `22023` and a message Tower shows; Tower runs the same checks first, `js/config-v2.js`): each v2 row's shape and types as above, `rollout_percent` 0–100, `min_build <= max_build` in a rule, build bounds only with a specific platform, at most 200 rules and 64 KB, `features.` keys present in the `features` row, known `enable.` and endpoint names, allowlisted endpoint URLs, build gates 1–2147483647, and `min_build <= latest_build` per platform (checked against the other row under a lock, so two concurrent saves cannot each pass alone). v1 rows keep their own rules (unchanged).
+- **One-click rollback:** `POST /rpc/admin_config_rollback` with `{ "revision_id": 42, "restore": "previous", "expected_latest": 57 }`, editors and owners only (same rule as saving). `restore: "previous"` (default) undoes that revision; `"new"` returns to the value it saved. The restored value passes the same checks, and the rollback is itself recorded as a new revision (and audit row). `expected_latest` (optional) is the newest revision id of that key Tower showed; if another save came in since, nothing changes (`40001`). A rollback never deletes a control (restoring the empty side of an add or remove is refused).
+
+### Reporting (`config_keys`)
+
+A v2 build adds the v2 rows it reads (`rules_v2`, `endpoints`, `min_build`, `latest_build`) and each new-behaviour switch it implements (`enable.steer_confirmed_reports`, …) to `config_keys`, next to its `features.<name>` entries (at most 64 in all).
+
+### Example: the whole response, and what three installs do
+
+```json
+[
+  { "key": "features", "value": { "carplay_b17": true, "transit": true, "traffic_reports": true } },
+  { "key": "platform_overrides", "value": { "android": { "features": { "transit": false } } } },
+  { "key": "min_version", "value": { "ios": "1.0", "android": "1.0", "web": "0.1", "message": "Please update Kova Maps to keep using it." } },
+  { "key": "latest_version", "value": { "ios": "1.0.0", "android": "1.0.0", "web": "1.0.9", "message": "A new version is available.", "store_urls": { "ios": "…", "android": "…" } } },
+  { "key": "rules_v2", "value": { "schema": 1, "rules": [
+      { "key": "features.carplay_b17", "platform": "ios", "min_build": 88, "max_build": 88, "value": false },
+      { "key": "enable.google_proxy_fallback", "platform": "ios", "min_build": 88, "value": true },
+      { "key": "enable.steer_confirmed_reports", "rollout_percent": 50, "value": true } ] } },
+  { "key": "endpoints", "value": { "google_proxy": "https://fbumdslhguoytlhlrkyr.supabase.co/functions/v1/google-v2", "mta_proxy": "https://evil.example/mta" } },
+  { "key": "min_build", "value": { "ios": 85, "android": null, "message": "" } },
+  { "key": "latest_build", "value": { "ios": 92, "android": 6, "message": "Kova Maps 92 is out." } }
+]
+```
+
+| install | result |
+|---|---|
+| iOS build 88, production, rollout id `3f2b8c1e-…-0a1b2c3d4e5f` | CarPlay off (rule 1); Google fallback on (rule 2); confirmed-report steering off (bucket 64, not below 50); Google requests go to `…/google-v2`; MTA requests stay on the built-in endpoint (host not allowed); transit on; "Update available" nudge with "Kova Maps 92 is out." (88 < 92), no forced update (88 ≥ 85). |
+| iOS build 84 | Forced "Update required" with `min_version.message` (`min_build.message` is empty). If it is mid-trip, after the trip. |
+| Android build 6, beta | CarPlay rules do not apply; transit requests off (v1 platform override); Google fallback off (rule 2 is iOS only); steering decided by its own bucket; no gate (no `min_build`, 6 is not below 6). |
+
+`js/config-v2.js` (`evaluate`) is a reference implementation of this section, and `tests/config-v2.test.mjs` runs it on these rules and vectors.
+
 ## 2. Messages: `GET /app_messages?select=id,title,body,level,url,created_at&limit=20`
 
 Row-level security already returns only live messages: those sent to everyone, plus those sent to the signed-in user. Withdrawn, scheduled and expired messages never come back.
@@ -139,6 +291,7 @@ Replaces the once-per-launch `report_client` call, so Tower's usage chart counts
 - On failure, keep the last cached config. With no cache, use the defaults: maintenance off, no minimum, no latest, every feature on, no announcement.
 - Never block the app on the config request. Render immediately with the cache or the defaults, and apply new values when they arrive.
 - Only a successfully parsed `true` for `maintenance.enabled`, a valid minimum version above the running one, or an explicit `false` switch may take anything away.
+- Config v2 (1b) follows the same rule: a malformed or unknown `rules_v2` means no rules, an unusable rule is skipped (and keeps the new-behaviour switch it names off), an endpoint off the allowlist means the built-in endpoint, and only a valid build gate above the running build may block. New behaviour is only ever turned on by a matching rule, never by a default, a failure or the server's schema.
 
 ## 4. Map data the apps read (no app change needed for Tower's switches)
 
@@ -178,6 +331,8 @@ Tells Tower how well our map data covers real drives. Send once at the end of a 
 | Web 1.0.2 (deploy build 41) | ✅ | ✅ speed_limits, traffic_coloring, transit, voice_guidance | ✅ | ✅ (skips automated browsers) | ❌ (please add; CI runs are marked as test in Tower by hand until then) | ❌ |
 | Android 1.0.0 (1–2) | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
 | Android 1.0.0 build 3+ (next release; branch `android/kova-android`) | ✅ | ✅ indoor_maps, traffic_reports, sync, transit, speed_limits, traffic_coloring, voice_guidance, `android_auto` (no `feedback` or `incident_feeds`: Android has neither) | ✅ | ✅ (channel, config_keys) | ✅ | ❌ |
+
+Config v2 (`rules_v2`, `endpoints`, `min_build`, `latest_build`, migration 0031): no build reads it yet. iOS (I1) and Android (A1) readers are to be built against section 1b; until then the seeded rows are inert.
 
 Android differs from the iOS rules:
 - **Requests, not drawing.** Turning off `transit` or `indoor_maps`, or a maintenance window, stops network requests only. The bundled New York subway map, bundled floor plans and anything already downloaded keep drawing.
