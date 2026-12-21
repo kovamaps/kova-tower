@@ -10,7 +10,7 @@ const ok = (c, m) => { if (c) passed++; else { failed++; console.log('FAIL ' + m
 // 1. Shape checks: the same cases supabase/tests/0031_app_config_v2_test.sql runs through the database.
 const fx = JSON.parse(readFileSync(new URL('../supabase/tests/fixtures/config_v2_cases.json', import.meta.url)));
 for (const c of fx.cases) {
-  const err = v2Error(c.key, c.value, fx.features);
+  const err = v2Error(c.key, c.value, fx.features, c.previous ?? null);
   ok((err === null) === c.valid, `${c.key}: ${c.note} (${c.valid ? 'valid' : 'invalid'}; got ${err ?? 'valid'})`);
 }
 ok(v2Error('rules_v2', { schema: 1, rules: Array.from({ length: 200 }, () => ({ key: 'features.carplay', value: false })) }, fx.features) === null, '200 rules are allowed');

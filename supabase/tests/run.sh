@@ -27,7 +27,8 @@
 # byte), re-applies it and rolls it back before 0027's. In tower_then_ios: 0030, then the full iOS schema over it,
 # its tests and the 0027 tests, then its rollback before 0027's.
 # 0031 (Config v2) after the 0030 re-apply: v1 rows and app_config's grants and policies unchanged, its tests (with
-# the shared shape cases of fixtures/config_v2_cases.json), a re-run that keeps edited rows, the non-superuser probe,
+# the shared shape cases of fixtures/config_v2_cases.json), the two-session build-gate race, a re-run that keeps
+# edited rows, the non-superuser probe,
 # 0027 re-run over it (rollback RPC still granted, nothing reported) and 0030 again, the tests again; its rollback
 # refusing while a v2 row is in use, then discarding on request, re-runnable, and a re-apply; rolled back again
 # before 0027's rollback.
@@ -126,6 +127,8 @@ block_0031() {
         || { echo "FAIL: 0031's seeded rows are not each recorded as added"; exit 1; }
     echo "ok - 0031 adds the four v2 rows (recorded in the history) and leaves every v1 row, grant, policy and trigger exactly as it was"
     run_quiet_notices "0031 tests" "$here/0031_app_config_v2_test.sql"
+    echo "== build gates saved at once (two sessions)"
+    bash "$here/0031_build_gate_race_test.sh"
     # Re-running keeps rows someone edited (insert-if-absent) and writes no history.
     q1 "update public.app_config set value = '{\"schema\": 1, \"rules\": [{\"key\": \"enable.google_proxy_fallback\", \"value\": true}]}' where key = 'rules_v2'" >/dev/null
     revs="$(q1 "select count(*) from public.app_config_revisions")"

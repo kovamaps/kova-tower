@@ -125,13 +125,16 @@ select test.err($$select public.admin_config_rollback(1)$$, '42501', 'anon canno
 -- 3. Shape checks: the shared cases (same as Tower's js/config-v2.js), straight through the checker
 -- =====================================================================================================
 select test.as_('postgres');
-create temp table cases as select (c->>'key') as key, c->'value' as value, (c->>'valid')::boolean as valid, c->>'note' as note
+create temp table cases as select (c->>'key') as key, c->'value' as value, c->'previous' as previous, (c->>'valid')::boolean as valid, c->>'note' as note
                             from jsonb_array_elements((:'v2cases')::jsonb->'cases') c;
 select test.ok((select count(*) from cases) >= 100, 'the shared cases were loaded');
-select test.ok(kova_private.app_config_v2_error(c.key, c.value, (:'v2cases')::jsonb->'features') is null = c.valid,
+select test.ok(kova_private.app_config_v2_error(c.key, c.value, (:'v2cases')::jsonb->'features', c.previous) is null = c.valid,
                format('%s: %s (%s; got %s)', c.key, c.note, case when c.valid then 'valid' else 'invalid' end,
-                      coalesce(kova_private.app_config_v2_error(c.key, c.value, (:'v2cases')::jsonb->'features'), 'valid')))
+                      coalesce(kova_private.app_config_v2_error(c.key, c.value, (:'v2cases')::jsonb->'features', c.previous), 'valid')))
   from cases c;
+select test.ok(kova_private.app_config_v2_error('rules_v2', '{"schema": 1.0, "rules": []}', '{}') = 'rules_v2.schema must be 1'
+               and kova_private.app_config_v2_error('rules_v2', '{"schema": "1", "rules": []}', '{}') = 'rules_v2.schema must be 1',
+               'schema must be the integer 1 exactly (not 1.0, which strict decoders refuse)');
 select test.ok(kova_private.app_config_v2_error('rules_v2', jsonb_build_object('schema', 1, 'rules',
                    (select jsonb_agg('{"key": "features.carplay", "value": false}'::jsonb) from generate_series(1, 200))), '{"carplay": true}') is null,
                '200 rules are allowed');
@@ -155,8 +158,10 @@ select test.ok(test.rows($$update public.app_config set value = '{"schema": 1, "
 select test.ok((test.last_rev('rules_v2')).op = 'changed' and (test.last_rev('rules_v2')).previous_value = '{"schema": 1, "rules": []}'
                and (test.last_rev('rules_v2')).new_value->'rules'->0->>'note' = 'b88'
                and (test.last_rev('rules_v2')).changed_by = '00000000-0000-0000-0000-000000003102'
+               and (test.last_rev('rules_v2')).changed_via = 'authenticated'
                and (test.last_rev('rules_v2')).changed_at = now() and (test.last_rev('rules_v2')).rollback_of is null,
-               'the save wrote a revision: who, when, previous and new value');
+               'the save wrote a revision: who (account and role), when, previous and new value');
+select (test.last_rev('rules_v2')).id as first_save \gset
 select test.as_('postgres');
 select test.ok(exists (select 1 from public.admin_audit_log where action = 'config_changed' and target_type = 'config' and target_id = 'rules_v2'
                         and actor = '00000000-0000-0000-0000-000000003102' and at = now()), 'the audit log still records the save (same actor and time)');
@@ -176,6 +181,19 @@ select test.ok((test.last_rev('rules_v2')).id = :rules_rev and (select descripti
 select test.rows($$update public.app_config set value = value where key = 'endpoints'$$);
 select test.ok(test.revisions('endpoints') = :endpoint_revs, 'saving an unchanged value adds no revision');
 select test.err($$update public.app_config set key = 'rules_v3' where key = 'rules_v2'$$, '22023', 'a control''s key cannot be changed');
+-- Removing a feature switch a stored rule names does not make rules_v2 unsaveable: stored rules are kept,
+-- a new rule naming it is refused.
+select test.as_('postgres');
+update public.app_config set value = value || '{"zz_gone": true}' where key = 'features';
+select test.as_('00000000-0000-0000-0000-000000003102');
+select test.ok(test.rows($$update public.app_config set value = jsonb_set(value, '{rules}', value->'rules' || '[{"key": "features.zz_gone", "value": false}]') where key = 'rules_v2'$$) = 1, 'a rule on zz_gone is saved');
+select test.ok(test.rows($$update public.app_config set value = value - 'zz_gone' where key = 'features'$$) = 1, 'zz_gone is removed from features (v1 saves never consult rules)');
+select test.ok(test.rows($$update public.app_config set value = jsonb_set(value, '{rules,0,note}', '"b88 crash"') where key = 'rules_v2'$$) = 1,
+               'rules_v2 stays saveable: the stored zz_gone rule is kept while another rule changes');
+select test.err($$update public.app_config set value = jsonb_set(value, '{rules}', value->'rules' || '[{"key": "features.zz_gone", "platform": "ios", "value": false}]') where key = 'rules_v2'$$,
+                '22023', 'a new rule naming the removed switch is refused', 'zz_gone is not a switch');
+select test.ok(test.rows($$update public.app_config set value = jsonb_set(value, '{rules}', (value->'rules') - 1) where key = 'rules_v2'$$) = 1
+               and test.rows($$update public.app_config set value = jsonb_set(value, '{rules,0,note}', '"b88"') where key = 'rules_v2'$$) = 1, 'back to the one b88 rule');
 -- v1 rows: recorded in the history, never checked by 0031.
 select test.ok(test.rows($$update public.app_config set value = value || '{"transit": false}' where key = 'features'$$) = 1
                and (test.last_rev('features')).previous_value->'transit' = 'true' and (test.last_rev('features')).new_value->'transit' = 'false',
@@ -195,6 +213,9 @@ select test.ok((select count(*) from public.app_config_revisions) = 0, 'a signed
 select test.err($$select public.admin_config_rollback((test.last_rev('rules_v2')).id)$$, '42501', 'a signed-in non-admin cannot roll back');
 select test.as_('service_role');
 select test.ok((select count(*) from public.app_config_revisions) > 0, 'the service role reads the history');
+update public.app_config set value = value || '{"message": "From the service role"}' where key = 'latest_build';
+select test.ok((test.last_rev('latest_build')).changed_by is null and (test.last_rev('latest_build')).changed_via = 'service_role',
+               'a service-role write is recorded as such');
 select test.err($$insert into public.app_config_revisions (key, op, new_value) values ('x', 'added', '{}')$$, '42501', 'the service role cannot write history');
 
 -- =====================================================================================================
@@ -216,7 +237,7 @@ select test.ok(test.rows($$update public.app_config set value = value || '{"ios"
 -- 6. Rollback
 -- =====================================================================================================
 select test.as_('postgres');
-create temp table r_ as select (test.last_rev('rules_v2')).id as first_save,
+create temp table r_ as select :first_save::bigint as first_save, (test.last_rev('rules_v2')).id as latest,
                                 (select min(id) from public.app_config_revisions where key = 'rules_v2' and op = 'added') as added;
 grant select on r_ to authenticated;
 select test.as_('00000000-0000-0000-0000-000000003102');
@@ -226,7 +247,9 @@ select test.err($$select public.admin_config_rollback((select first_save from r_
 select test.err($$select public.admin_config_rollback((select first_save from r_), 'previous', (select first_save from r_) - 1)$$, '40001',
                 'a stale expected_latest is refused', 'reload and try again');
 select test.ok(test.value('rules_v2')->'rules'->0->>'note' = 'b88', '... and changes nothing');
-select test.ok((public.admin_config_rollback((select first_save from r_), 'previous', (select first_save from r_)))::jsonb->'value' = '{"schema": 1, "rules": []}',
+select test.err($$select public.admin_config_rollback((select first_save from r_), 'previous', (select first_save from r_))$$, '40001',
+                'expected_latest naming an older revision of the key is refused');
+select test.ok((public.admin_config_rollback((select first_save from r_), 'previous', (select latest from r_)))::jsonb->'value' = '{"schema": 1, "rules": []}',
                'an editor rolls back the save (expected_latest current)');
 select test.ok(test.value('rules_v2') = '{"schema": 1, "rules": []}', 'rules_v2 is back to no rules');
 select test.ok((test.last_rev('rules_v2')).rollback_of = (select first_save from r_) and (test.last_rev('rules_v2')).op = 'changed'
@@ -249,8 +272,9 @@ select test.ok(test.value('min_build')->'ios' = '90', '... and changes nothing')
 -- A removed row comes back.
 select test.as_('postgres');
 delete from public.app_config where key = 'endpoints';
-select test.ok((test.last_rev('endpoints')).op = 'removed' and (test.last_rev('endpoints')).changed_by is null and (test.last_rev('endpoints')).new_value is null,
-               'a removal by the owner (a migration) is recorded, with no account');
+select test.ok((test.last_rev('endpoints')).op = 'removed' and (test.last_rev('endpoints')).changed_by is null and (test.last_rev('endpoints')).new_value is null
+               and (test.last_rev('endpoints')).changed_via = session_user::text,
+               'a removal by the owner (a migration) is recorded, with no account and the database login');
 select test.as_('00000000-0000-0000-0000-000000003101');  -- owner
 select test.ok((public.admin_config_rollback((test.last_rev('endpoints')).id))::jsonb->'value' = '{}' and test.value('endpoints') = '{}',
                'an owner rolls back a removal: the row is back');

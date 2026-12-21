@@ -21,6 +21,12 @@ const intIn = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
 const extra = (o, allowed) => Object.keys(o).filter(k => !allowed.includes(k)).sort();
 // String length in characters (code points), as Postgres char_length counts them.
 const chars = s => [...s].length;
+// JSON as Postgres prints jsonb (a space after each ':' and ','), for the 64 KB limit measured the same way.
+const jsonbText = v => (Array.isArray(v) ? `[${v.map(jsonbText).join(', ')}]`
+  : isObj(v) ? `{${Object.entries(v).map(([k, x]) => `${JSON.stringify(k)}: ${jsonbText(x)}`).join(', ')}}` : JSON.stringify(v));
+// Equality as jsonb compares (object key order does not matter).
+const same = (a, b) => (Array.isArray(a) ? Array.isArray(b) && a.length === b.length && a.every((x, i) => same(x, b[i]))
+  : isObj(a) ? isObj(b) && Object.keys(a).length === Object.keys(b).length && Object.keys(a).every(k => Object.hasOwn(b, k) && same(a[k], b[k])) : a === b);
 
 // The checks one rule must pass, without the features-row membership (the server adds that; an app ignores a
 // "features.<name>" it does not honour). Null when usable, else the reason.
@@ -41,8 +47,9 @@ export function ruleError(r) {
   return null;
 }
 
-// Null when (key, value) is a valid v2 row, else the reason. features: the current features row's value.
-export function v2Error(key, value, features) {
+// Null when (key, value) is a valid v2 row, else the reason. features: the current features row's value;
+// previous: the value being replaced (its rules are not re-checked against features).
+export function v2Error(key, value, features, previous = null) {
   if (key === 'rules_v2') {
     if (!isObj(value)) return 'rules_v2 must be an object: {"schema": 1, "rules": [...]}';
     const x = extra(value, ['schema', 'rules']);
@@ -50,12 +57,13 @@ export function v2Error(key, value, features) {
     if (value.schema !== 1) return 'rules_v2.schema must be 1';
     if (!Array.isArray(value.rules)) return 'rules_v2.rules must be a list';
     if (value.rules.length > 200) return 'rules_v2 holds at most 200 rules';
-    if (new TextEncoder().encode(JSON.stringify(value)).length > 65536) return 'rules_v2 must be at most 64 KB';
+    if (new TextEncoder().encode(jsonbText(value)).length > 65536) return 'rules_v2 must be at most 64 KB';
     for (const [i, r] of value.rules.entries()) {
       const e = ruleError(r);
       if (e) return `Rule ${i + 1}: ${e}`;
       const [ns, name] = r.key.split('.');
-      if (ns === 'features' && !(isObj(features) && Object.hasOwn(features, name))) return `Rule ${i + 1}: ${r.key} is not a switch in the features control`;
+      const kept = isObj(previous) && Array.isArray(previous.rules) && previous.rules.some(o => same(o, r));
+      if (ns === 'features' && !kept && !(isObj(features) && Object.hasOwn(features, name))) return `Rule ${i + 1}: ${r.key} is not a switch in the features control`;
       if (ns === 'enable' && !NEW_SWITCHES.includes(name)) return `Rule ${i + 1}: ${r.key} is not a known new-behaviour switch (known: ${NEW_SWITCHES.join(', ')})`;
     }
     return null;

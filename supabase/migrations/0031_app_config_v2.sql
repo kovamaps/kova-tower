@@ -4,8 +4,9 @@
 -- rows that only v2 builds read (older builds ignore unknown keys, as the contract has always said), a revision
 -- history of every config write with one-call rollback, and server-side checks of the new rows' shape:
 --
---   1. public.app_config_revisions: one row per change to an app_config value (who, when, key, previous value,
---      new value, and which revision a rollback undid). Written only by a trigger on app_config, for every
+--   1. public.app_config_revisions: one row per change to an app_config value (who: the admin's account id and
+--      the API role or database login it came through; when; key; previous value; new value; and which revision
+--      a rollback undid). Written only by a trigger on app_config, for every
 --      writer (Tower's saves, admin_config_rollback, migrations run as the owner, the service role), so the
 --      history has no gaps. A write that leaves the value unchanged (a description edit, a Save with nothing
 --      changed) adds no row. Append-only: inserts only from that trigger, no updates except Postgres nulling
@@ -13,16 +14,21 @@
 --      public anyway) read it through RLS; anon and signed-in non-admins read nothing. Tower's audit log keeps
 --      its config_added / config_changed / config_removed rows as before; a rollback adds config_rolled_back.
 --   2. Validation of the four v2 rows (rules_v2, endpoints, min_build, latest_build) in a BEFORE trigger, with
---      errcode 22023 and a message Tower shows as is. v1 rows are never checked here (their behaviour is
---      exactly as before), and a write that leaves a v2 value unchanged is not re-checked. min_build may not be
---      above latest_build on the same platform, checked against the other row under a transaction lock so two
---      concurrent saves cannot each pass alone.
+--      errcode 22023 and a message Tower shows as is. v1 rows' values are never checked here (their behaviour is
+--      exactly as before); the one thing the trigger refuses on every row is changing a key (Tower never does,
+--      and a rename would slip a row past these checks). A write that leaves a v2 value unchanged is not
+--      re-checked, and a rule already stored is not re-checked against the features row (so removing a feature
+--      switch from features never makes rules_v2 unsaveable). min_build may not be above latest_build on the
+--      same platform, checked against the other row under a transaction lock so two concurrent saves cannot each
+--      pass alone (supabase/tests/0031_build_gate_race_test.sh).
 --   3. public.admin_config_rollback(revision_id, restore, expected_latest): editors and owners (the same
 --      admin_can_write() check as the "Admins write app config" policy). Puts a key back to the value before
 --      ('previous', the default) or after ('new') a revision. The restored value goes through the same checks,
 --      and the rollback is itself recorded as a new revision (rollback_of = the revision it used) plus a
 --      config_rolled_back audit row. expected_latest, when given, refuses (40001) if the key changed since Tower
---      showed it.
+--      showed it. It restores any key, v1 included, with no confirmation of its own: Tower must ask the same
+--      questions before calling it as before saving that key (maintenance on, a minimum above the latest
+--      release). A key restored after it was removed comes back without its description.
 --   4. The four v2 rows, inserted only if absent and inert: no rules, no endpoint overrides, no build gates.
 --      Nothing changes for any app until someone edits them in Tower.
 --
@@ -53,6 +59,8 @@ create table if not exists public.app_config_revisions (
     previous_value jsonb,
     new_value jsonb,
     changed_by uuid references auth.users (id) on delete set null,
+    -- The JWT role (authenticated, service_role) or, with no JWT, the database login (a migration, the SQL editor).
+    changed_via text not null default session_user,
     changed_at timestamptz not null default now(),
     rollback_of bigint references public.app_config_revisions (id),
     constraint app_config_revisions_values check (
@@ -83,8 +91,8 @@ as $$
 begin
     if tg_op = 'INSERT' and pg_trigger_depth() > 1 then return new; end if;
     if tg_op = 'UPDATE' and new.changed_by is null
-       and (new.id, new.key, new.op, new.previous_value, new.new_value, new.changed_at, new.rollback_of)
-           is not distinct from (old.id, old.key, old.op, old.previous_value, old.new_value, old.changed_at, old.rollback_of) then
+       and (new.id, new.key, new.op, new.previous_value, new.new_value, new.changed_via, new.changed_at, new.rollback_of)
+           is not distinct from (old.id, old.key, old.op, old.previous_value, old.new_value, old.changed_via, old.changed_at, old.rollback_of) then
         return new;
     end if;
     raise exception 'Config revisions are append-only (written by the app_config trigger)' using errcode = '42501';
@@ -104,10 +112,10 @@ begin
     if rb ~ '^[0-9]{1,18}$' then
         select r.id into rb_id from public.app_config_revisions r where r.id = rb::bigint and r.key = k;
     end if;
-    insert into public.app_config_revisions (key, op, previous_value, new_value, changed_by, rollback_of)
+    insert into public.app_config_revisions (key, op, previous_value, new_value, changed_by, changed_via, rollback_of)
     values (k, case tg_op when 'INSERT' then 'added' when 'UPDATE' then 'changed' else 'removed' end,
             case when tg_op <> 'INSERT' then old.value end, case when tg_op <> 'DELETE' then new.value end,
-            auth.uid(), rb_id);
+            auth.uid(), coalesce(nullif(auth.role(), ''), session_user::text), rb_id);
     return null;
 end $$;
 drop trigger if exists app_config_revision on public.app_config;
@@ -139,8 +147,10 @@ returns boolean language sql immutable set search_path = ''
 as $$ select case when jsonb_typeof(v) = 'number' and v::text ~ '^[0-9]{1,10}$' then (v::text)::bigint between lo and hi else false end $$;
 
 -- Null when (key, value) is a valid v2 row, else the reason. features is the current value of the features row
--- (a rule's "features.<name>" must name one of its switches). Keys other than the four v2 ones are always valid.
-create or replace function kova_private.app_config_v2_error(cfg_key text, val jsonb, features jsonb)
+-- (a new rule's "features.<name>" must name one of its switches); previous is the value being replaced, whose
+-- rules are not re-checked against features. Keys other than the four v2 ones are always valid.
+drop function if exists kova_private.app_config_v2_error(text, jsonb, jsonb);
+create or replace function kova_private.app_config_v2_error(cfg_key text, val jsonb, features jsonb, previous jsonb default null)
 returns text language plpgsql immutable set search_path = ''
 as $$
 declare
@@ -151,9 +161,10 @@ begin
         if jsonb_typeof(val) is distinct from 'object' then return 'rules_v2 must be an object: {"schema": 1, "rules": [...]}'; end if;
         select string_agg(x, ', ' order by x) into extra from jsonb_object_keys(val) x where x not in ('schema', 'rules');
         if extra is not null then return format('rules_v2 has unknown fields: %s', extra); end if;
-        if val->'schema' is distinct from '1'::jsonb then return 'rules_v2.schema must be 1'; end if;
+        if jsonb_typeof(val->'schema') is distinct from 'number' or val->>'schema' <> '1' then return 'rules_v2.schema must be 1'; end if;
         if jsonb_typeof(val->'rules') is distinct from 'array' then return 'rules_v2.rules must be a list'; end if;
         if jsonb_array_length(val->'rules') > 200 then return 'rules_v2 holds at most 200 rules'; end if;
+        -- Measured as Postgres prints jsonb (a space after each ':' and ','); js/config-v2.js counts the same way.
         if octet_length(val::text) > 65536 then return 'rules_v2 must be at most 64 KB'; end if;
         for r in select e from jsonb_array_elements(val->'rules') e loop
             i := i + 1;
@@ -166,7 +177,8 @@ begin
             end if;
             sw := split_part(r->>'key', '.', 2);
             if starts_with(r->>'key', 'features.') then
-                if jsonb_typeof(features) is distinct from 'object' or not (features ? sw) then
+                if (jsonb_typeof(features) is distinct from 'object' or not (features ? sw))
+                   and not (jsonb_typeof(previous->'rules') = 'array' and exists (select 1 from jsonb_array_elements(previous->'rules') o where o = r)) then
                     return format('Rule %s: %s is not a switch in the features control', i, r->>'key');
                 end if;
             elsif not (sw = any (kova_private.config_v2_new_switches())) then
@@ -257,7 +269,8 @@ begin
     end if;
     if new.key not in ('rules_v2', 'endpoints', 'min_build', 'latest_build') then return new; end if;
     if tg_op = 'UPDATE' and new.value is not distinct from old.value then return new; end if;
-    err := kova_private.app_config_v2_error(new.key, new.value, (select c.value from public.app_config c where c.key = 'features'));
+    err := kova_private.app_config_v2_error(new.key, new.value, (select c.value from public.app_config c where c.key = 'features'),
+                                            case when tg_op = 'UPDATE' then old.value end);
     if err is not null then raise exception '%', err using errcode = '22023'; end if;
     if new.key in ('min_build', 'latest_build') then
         -- Serialise build-gate saves; each statement below takes a fresh snapshot (READ COMMITTED, PostgREST's
@@ -328,7 +341,7 @@ do $$ declare f text; begin
     foreach f in array array['kova_private.app_config_revisions_append_only()', 'kova_private.app_config_revision()',
                              'kova_private.config_v2_new_switches()', 'kova_private.config_v2_endpoint_names()',
                              'kova_private.config_v2_endpoint_pattern()', 'kova_private.config_v2_int_ok(jsonb,bigint,bigint)',
-                             'kova_private.app_config_v2_error(text,jsonb,jsonb)', 'kova_private.app_config_build_pair_error(jsonb,jsonb)',
+                             'kova_private.app_config_v2_error(text,jsonb,jsonb,jsonb)', 'kova_private.app_config_build_pair_error(jsonb,jsonb)',
                              'kova_private.app_config_v2_check()'] loop
         execute format('revoke all on function %s from public, anon, authenticated', f);
     end loop;
@@ -339,7 +352,7 @@ end $$;
 -- ===========================================================================================
 insert into public.app_config (key, value, description) values
     ('rules_v2', '{"schema": 1, "rules": []}',
-     'Config v2: targeted rules (platform, build range, channel, rollout %) for feature kill switches and new-behaviour switches. Read by v2 builds only; empty changes nothing.'),
+     'Config v2: targeted rules (platform, build range, channel, rollout %) for feature kill switches and new-behaviour switches. Read by v2 builds only; empty changes nothing. Rule notes are public.'),
     ('endpoints', '{}',
      'Config v2: endpoint overrides (https, allowlisted hosts only). Empty means every app uses its built-in endpoints.'),
     ('min_build', '{"ios": null, "android": null, "message": "Please update Kova Maps to keep using it."}',
