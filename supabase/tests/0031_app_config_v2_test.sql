@@ -145,7 +145,8 @@ select test.ok(kova_private.app_config_v2_error('rules_v2', '{"schema": 1, "rule
                'without a features row no features.* rule passes');
 select test.ok(kova_private.app_config_build_pair_error('{"ios": 90}', '{"ios": 89}') ~ '^min_build.ios \(90\) is above latest_build.ios \(89\)'
                and kova_private.app_config_build_pair_error('{"ios": 90, "android": 3}', '{"ios": 90, "android": 4}') is null
-               and kova_private.app_config_build_pair_error('{"ios": 90}', '{"ios": null, "android": 2}') is null
+               and kova_private.app_config_build_pair_error('{"ios": 90}', '{"ios": null, "android": 2}') ~ '^min_build.ios \(90\) needs latest_build.ios'
+               and kova_private.app_config_build_pair_error('{"ios": null}', '{}') is null
                and kova_private.app_config_build_pair_error('{"android": 5}', '{"android": 4}') ~ 'android', 'build pair checks match Tower''s');
 
 -- =====================================================================================================
@@ -230,8 +231,10 @@ select test.err($$update public.app_config set value = value || '{"ios": 89}' wh
 select test.err($$update public.app_config set value = value || '{"android": 2}' where key = 'latest_build'$$, '22023', 'checked per platform (Android)');
 select test.err($$update public.app_config set value = value || '{"ios": "92"}' where key = 'latest_build'$$, '22023', 'a build number as text is refused');
 select test.err($$update public.app_config set value = value || '{"web": 5}' where key = 'min_build'$$, '22023', 'web has no build gate');
-select test.ok(test.rows($$update public.app_config set value = value || '{"ios": null}' where key = 'latest_build'$$) = 1, 'clearing latest_build is fine (no comparison then)');
-select test.ok(test.rows($$update public.app_config set value = value || '{"ios": 95}' where key = 'min_build'$$) = 1, 'with no latest_build any minimum is allowed');
+select test.err($$update public.app_config set value = value || '{"ios": null}' where key = 'latest_build'$$, '22023',
+                'clearing latest_build while a minimum is set is refused', 'needs latest_build.ios');
+select test.ok(test.rows($$update public.app_config set value = value || '{"ios": 95}' where key = 'latest_build'$$) = 1
+               and test.rows($$update public.app_config set value = value || '{"ios": 95}' where key = 'min_build'$$) = 1, 'raise latest_build, then min_build');
 
 -- =====================================================================================================
 -- 6. Rollback
@@ -296,11 +299,12 @@ select test.as_('postgres');
 select test.err($$insert into public.app_config_revisions (key, op, new_value) values ('rules_v2', 'added', '{}')$$, '42501', 'not even the owner inserts history directly');
 select test.err($$update public.app_config_revisions set new_value = '{}' where key = 'rules_v2'$$, '42501', 'history cannot be edited');
 select test.err($$delete from public.app_config_revisions where key = 'rules_v2'$$, '42501', 'history cannot be deleted');
-select test.ok(test.rows($$update public.app_config_revisions set changed_by = null where changed_by = '00000000-0000-0000-0000-000000003102'$$) > 0,
-               'only changed_by may be cleared (what deleting the account does)');
-delete from public.admin_users where user_id = '00000000-0000-0000-0000-000000003103';
-delete from auth.users where id = '00000000-0000-0000-0000-000000003104';
-select test.ok(true, 'deleting accounts works with history present');
+select test.err($$update public.app_config_revisions set changed_by = null where changed_by = '00000000-0000-0000-0000-000000003102'$$, '42501',
+               'not even changed_by can be edited');
+delete from public.admin_users where user_id = '00000000-0000-0000-0000-000000003102';
+delete from auth.users where id = '00000000-0000-0000-0000-000000003102';
+select test.ok((select count(*) from public.app_config_revisions where changed_by = '00000000-0000-0000-0000-000000003102') > 0,
+               'deleting an account that wrote revisions works, and its revisions still name it (as the audit log does)');
 select set_config('kova.config_rollback_of', (select min(id) from public.app_config_revisions where key = 'features')::text, true);
 update public.app_config set value = value || '{"ios": 91}' where key = 'latest_build';
 select test.ok((test.last_rev('latest_build')).rollback_of is null, 'a rollback marker naming another key''s revision is ignored');

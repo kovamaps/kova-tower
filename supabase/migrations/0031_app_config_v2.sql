@@ -9,8 +9,8 @@
 --      a rollback undid). Written only by a trigger on app_config, for every
 --      writer (Tower's saves, admin_config_rollback, migrations run as the owner, the service role), so the
 --      history has no gaps. A write that leaves the value unchanged (a description edit, a Save with nothing
---      changed) adds no row. Append-only: inserts only from that trigger, no updates except Postgres nulling
---      changed_by when the account is deleted, no deletes. Admins (any role, viewers included: every value is
+--      changed) adds no row. Append-only: inserts only from that trigger, no updates, no deletes. changed_by is
+--      a plain account id, like admin_audit_log.actor, so it survives the account's deletion. Admins (any role, viewers included: every value is
 --      public anyway) read it through RLS; anon and signed-in non-admins read nothing. Tower's audit log keeps
 --      its config_added / config_changed / config_removed rows as before; a rollback adds config_rolled_back.
 --   2. Validation of the four v2 rows (rules_v2, endpoints, min_build, latest_build) in a BEFORE trigger, with
@@ -19,8 +19,9 @@
 --      and a rename would slip a row past these checks). A write that leaves a v2 value unchanged is not
 --      re-checked, and a rule already stored is not re-checked against the features row (so removing a feature
 --      switch from features never makes rules_v2 unsaveable). min_build may not be above latest_build on the
---      same platform, checked against the other row under a transaction lock so two concurrent saves cannot each
---      pass alone (supabase/tests/0031_build_gate_race_test.sh).
+--      same platform, and a minimum needs a latest build on that platform (so a mistyped minimum is always compared
+--      with something), checked against the other row under a transaction lock so two concurrent saves cannot
+--      each pass alone (supabase/tests/0031_build_gate_race_test.sh).
 --   3. public.admin_config_rollback(revision_id, restore, expected_latest): editors and owners (the same
 --      admin_can_write() check as the "Admins write app config" policy). Puts a key back to the value before
 --      ('previous', the default) or after ('new') a revision. The restored value goes through the same checks,
@@ -58,7 +59,7 @@ create table if not exists public.app_config_revisions (
     op text not null check (op in ('added', 'changed', 'removed')),
     previous_value jsonb,
     new_value jsonb,
-    changed_by uuid references auth.users (id) on delete set null,
+    changed_by uuid,
     -- The JWT role (authenticated, service_role) or, with no JWT, the database login (a migration, the SQL editor).
     changed_via text not null default session_user,
     changed_at timestamptz not null default now(),
@@ -68,6 +69,9 @@ create table if not exists public.app_config_revisions (
                 when 'changed' then previous_value is not null and new_value is not null
                 else previous_value is not null and new_value is null end)
 );
+-- Earlier drafts of this file: changed_via added, changed_by no longer tied to auth.users.
+alter table public.app_config_revisions add column if not exists changed_via text not null default session_user;
+alter table public.app_config_revisions drop constraint if exists app_config_revisions_changed_by_fkey;
 create index if not exists app_config_revisions_key_idx on public.app_config_revisions (key, id desc);
 comment on table public.app_config_revisions is
     'Every change to an app_config value (migration 0031). Written only by the app_config_revision trigger; append-only. Rollback: admin_config_rollback().';
@@ -83,18 +87,13 @@ create policy "Admins read config revisions" on public.app_config_revisions for 
     using ((select public.is_admin()));
 
 -- Append-only, also for the owner and the service role: rows come only from the trigger below (one level of
--- trigger nesting deeper than a direct insert). The one update allowed is the foreign key's ON DELETE SET NULL
--- clearing changed_by when an account is deleted. DROP TABLE and TRUNCATE (owner only) are not row operations.
+-- trigger nesting deeper than a direct insert); no updates or deletes. DROP TABLE and TRUNCATE (owner only) are
+-- not row operations.
 create or replace function kova_private.app_config_revisions_append_only()
 returns trigger language plpgsql set search_path = ''
 as $$
 begin
     if tg_op = 'INSERT' and pg_trigger_depth() > 1 then return new; end if;
-    if tg_op = 'UPDATE' and new.changed_by is null
-       and (new.id, new.key, new.op, new.previous_value, new.new_value, new.changed_via, new.changed_at, new.rollback_of)
-           is not distinct from (old.id, old.key, old.op, old.previous_value, old.new_value, old.changed_via, old.changed_at, old.rollback_of) then
-        return new;
-    end if;
     raise exception 'Config revisions are append-only (written by the app_config trigger)' using errcode = '42501';
 end $$;
 drop trigger if exists append_only on public.app_config_revisions;
@@ -244,16 +243,20 @@ begin
     return null;
 end $$;
 
--- Null unless min_build is above latest_build on a platform where both are set.
+-- Null unless, on some platform, min_build is set while latest_build is not, or min_build is above latest_build.
 create or replace function kova_private.app_config_build_pair_error(min_v jsonb, latest_v jsonb)
 returns text language plpgsql immutable set search_path = ''
 as $$
-declare p text;
+declare p text; lo boolean; hi boolean;
 begin
     foreach p in array array['ios', 'android'] loop
-        if kova_private.config_v2_int_ok(min_v->p, 1, 2147483647) and kova_private.config_v2_int_ok(latest_v->p, 1, 2147483647)
-           and (min_v->>p)::bigint > (latest_v->>p)::bigint then
-            return format('min_build.%s (%s) is above latest_build.%s (%s): raise latest_build first', p, min_v->>p, p, latest_v->>p);
+        lo := kova_private.config_v2_int_ok(min_v->p, 1, 2147483647);
+        hi := kova_private.config_v2_int_ok(latest_v->p, 1, 2147483647);
+        if lo and not hi then
+            return format('min_build.%s (%s) needs latest_build.%s: set latest_build first, or clear min_build', p, min_v->>p, p);
+        end if;
+        if lo and hi and (min_v->>p)::bigint > (latest_v->>p)::bigint then
+            return format('min_build.%s (%s) is above latest_build.%s (%s): latest_build must be at least min_build', p, min_v->>p, p, latest_v->>p);
         end if;
     end loop;
     return null;

@@ -34,7 +34,8 @@
 # before 0027's rollback.
 #
 #   ONLY_0031=1 supabase/tests/run.sh   # targeted: stand-ins, every migration up to 0026b, 0027, 0030, then the
-#                                       # 0031 block only (skips the iOS-schema databases and the races)
+#                                       # 0031 block only (its own race included; skips the iOS-schema databases
+#                                       # and the 0027 races)
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 repo="$(cd "$here/../.." && pwd)"

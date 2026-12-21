@@ -57,5 +57,13 @@ await submit('rules_v2', '{"schema":1,"rules":[{"key":"features.map_trees","max_
 ok(fails.at(-1)?.includes('need a platform') && api.ctl.saved.length === 0, 'build bounds without a platform are refused before saving');
 await submit('min_build', '{"ios":91}');
 ok(fails.at(-1)?.includes('above latest_build.ios (90)') && api.ctl.saved.length === 0, 'min_build above latest_build is refused before saving');
+await submit('min_build', '{"android":3}');
+ok(fails.at(-1)?.includes('needs latest_build.android') && api.ctl.saved.length === 0, 'a minimum without a latest build is refused before saving');
+const asked = []; globalThis.confirm = window.confirm = m => (asked.push(m), false);
+await submit('latest_build', '{"ios":95}');
+ok(asked.at(-1)?.includes('above the released build (90)') && api.ctl.saved.length === 0, 'a latest_build above the released build asks first (declined: not saved)');
+await submit('latest_build', '{"ios":90,"android":6}');
+ok(asked.length === 1 && api.ctl.saved.at(-1)?.[0] === 'latest_build', 'at the released build: saved without asking');
+api.ctl.saved.length = 0;
 await submit('rules_v2', '{"schema":1,"rules":[{"key":"features.map_trees","platform":"web","max_build":57,"value":false}]}');
 ok(api.ctl.saved.length === 1 && api.ctl.saved[0][0] === 'rules_v2' && api.ctl.saved[0][1].rules[0].max_build === 57, 'a valid rule is saved');

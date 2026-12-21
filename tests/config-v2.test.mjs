@@ -18,7 +18,8 @@ ok(/at most 200/.test(v2Error('rules_v2', { schema: 1, rules: Array.from({ lengt
 ok(/features control/.test(v2Error('rules_v2', { schema: 1, rules: [{ key: 'features.carplay', value: false }] }, null)), 'without a features row no features.* rule passes');
 ok(buildPairError({ ios: 90 }, { ios: 89 })?.startsWith('min_build.ios (90) is above latest_build.ios (89)'), 'min above latest is refused');
 ok(buildPairError({ ios: 90, android: 3 }, { ios: 90, android: 4 }) === null, 'min equal to latest is fine');
-ok(buildPairError({ ios: 90 }, { ios: null, android: 2 }) === null, 'no latest on that platform: nothing to compare');
+ok(buildPairError({ ios: 90 }, { ios: null, android: 2 })?.startsWith('min_build.ios (90) needs latest_build.ios'), 'a minimum needs a latest build on that platform');
+ok(buildPairError({ ios: null }, { ios: null, android: 2 }) === null && buildPairError({}, {}) === null, 'no minimum: nothing to compare');
 ok(buildPairError({ android: 5 }, { android: 4 })?.includes('android'), 'checked per platform');
 
 // 2. Lists the database and the contract share.
@@ -105,7 +106,8 @@ ok(!(await evaluate(gates({ ios: 88 }, { ios: 92 }), ios(null))).gate.force, 'an
 ok(!(await evaluate(gates({ ios: '88' }, { ios: 92 }), ios(10))).gate.force, 'a build number written as text never blocks');
 e = await evaluate(gates({ ios: 95 }, { ios: 92 }), ios(90));
 ok(!e.gate.force && e.gate.nudge, 'min above latest: the minimum is ignored, the nudge stays');
-ok(!(await evaluate(gates({ android: 5 }, {}), ios(1))).gate.force, 'gates are per platform');
+ok(!(await evaluate(gates({ android: 5 }, { android: 6 }), ios(1))).gate.force, 'gates are per platform');
+ok(!(await evaluate(gates({ ios: 88 }, {}), ios(10))).gate.force, 'a minimum without a latest build never blocks');
 ok(!(await evaluate(gates({ ios: 88 }, {}), { platform: 'web', build: 1, rolloutId: ID })).gate.force, 'web has no build gates');
 
 console.log(`config-v2: ${passed} passed, ${failed} failed`);

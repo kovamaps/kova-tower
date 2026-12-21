@@ -88,8 +88,9 @@ export function v2Error(key, value, features, previous = null) {
 
 export function buildPairError(min, latest) {
   for (const p of ['ios', 'android']) {
-    const lo = min?.[p], hi = latest?.[p];
-    if (intIn(lo, 1, INT_MAX) && intIn(hi, 1, INT_MAX) && lo > hi) return `min_build.${p} (${lo}) is above latest_build.${p} (${hi}): raise latest_build first`;
+    const lo = min?.[p], hi = latest?.[p], hasLo = intIn(lo, 1, INT_MAX), hasHi = intIn(hi, 1, INT_MAX);
+    if (hasLo && !hasHi) return `min_build.${p} (${lo}) needs latest_build.${p}: set latest_build first, or clear min_build`;
+    if (hasLo && hasHi && lo > hi) return `min_build.${p} (${lo}) is above latest_build.${p} (${hi}): latest_build must be at least min_build`;
   }
   return null;
 }
@@ -145,7 +146,7 @@ export async function evaluate(rows, app) {
   const minB = isObj(cfg.min_build) ? cfg.min_build : {}, latB = isObj(cfg.latest_build) ? cfg.latest_build : {};
   let lo = null, hi = null;
   if (platform === 'ios' || platform === 'android') { lo = intOr(minB[platform]); hi = intOr(latB[platform]); }
-  if (lo !== null && hi !== null && lo > hi) lo = null; // an inconsistent pair never blocks
+  if (lo !== null && (hi === null || lo > hi)) lo = null; // a minimum without a latest build at least as high never blocks
   const force = build !== null && lo !== null && build < lo;
   const nudge = !force && build !== null && hi !== null && build < hi;
   const text = v => (typeof v === 'string' && v.trim() ? v : null);

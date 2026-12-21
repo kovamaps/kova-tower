@@ -5,7 +5,8 @@ const rows = [{ key: 'features', value: { flat_turns: true, map_trees: true }, .
   // Config v2 rows (migration 0031), for the pre-save checks.
   { key: 'rules_v2', value: { schema: 1, rules: [] }, ...at },
   { key: 'min_build', value: { ios: null, android: null, message: '' }, ...at },
-  { key: 'latest_build', value: { ios: 90, android: null, message: '' }, ...at }];
+  { key: 'latest_build', value: { ios: 90, android: null, message: '' }, ...at },
+  { key: 'released_versions', value: { ios: { version: '1.0.0', build: '90' }, android: { version: '1.0.0', build: '6' } }, ...at }];
 export const client = () => ({ supabaseUrl: 'https://x.supabase.co' });
 export async function config() { return rows; }
 export async function liveBuilds() { return [{ platform: 'web', version: '1.0.8', build: '57', n: 3, beta: 0, no_keys: 0, reports_keys: true, car_keys: [] }]; }
