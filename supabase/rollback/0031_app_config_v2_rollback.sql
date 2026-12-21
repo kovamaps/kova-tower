@@ -35,6 +35,7 @@ drop table if exists public.app_config_revisions;
 drop function if exists kova_private.app_config_revisions_append_only();
 drop function if exists kova_private.app_config_revision();
 drop function if exists kova_private.app_config_v2_check();
+drop function if exists kova_private.app_config_build_pair_error(jsonb, jsonb, text);
 drop function if exists kova_private.app_config_build_pair_error(jsonb, jsonb);
 drop function if exists kova_private.app_config_v2_error(text, jsonb, jsonb, jsonb);
 drop function if exists kova_private.app_config_v2_error(text, jsonb, jsonb);

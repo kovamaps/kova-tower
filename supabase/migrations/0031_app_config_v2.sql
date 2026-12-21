@@ -19,7 +19,8 @@
 --      and a rename would slip a row past these checks). A write that leaves a v2 value unchanged is not
 --      re-checked, and a rule already stored is not re-checked against the features row (so removing a feature
 --      switch from features never makes rules_v2 unsaveable). min_build may not be above latest_build on the
---      same platform, and a minimum needs a latest build on that platform (so a mistyped minimum is always compared
+--      same platform, and a minimum needs a latest build on that platform (so latest_build cannot be cleared or
+--      deleted under one, and the v2 rows cannot be deleted through the API at all) (so a mistyped minimum is always compared
 --      with something), checked against the other row under a transaction lock so two concurrent saves cannot
 --      each pass alone (supabase/tests/0031_build_gate_race_test.sh).
 --   3. public.admin_config_rollback(revision_id, restore, expected_latest): editors and owners (the same
@@ -244,7 +245,9 @@ begin
 end $$;
 
 -- Null unless, on some platform, min_build is set while latest_build is not, or min_build is above latest_build.
-create or replace function kova_private.app_config_build_pair_error(min_v jsonb, latest_v jsonb)
+-- saving: the row being written ('min_build' or 'latest_build'), for a message that says what to do.
+drop function if exists kova_private.app_config_build_pair_error(jsonb, jsonb);
+create or replace function kova_private.app_config_build_pair_error(min_v jsonb, latest_v jsonb, saving text default 'min_build')
 returns text language plpgsql immutable set search_path = ''
 as $$
 declare p text; lo boolean; hi boolean;
@@ -253,10 +256,12 @@ begin
         lo := kova_private.config_v2_int_ok(min_v->p, 1, 2147483647);
         hi := kova_private.config_v2_int_ok(latest_v->p, 1, 2147483647);
         if lo and not hi then
-            return format('min_build.%s (%s) needs latest_build.%s: set latest_build first, or clear min_build', p, min_v->>p, p);
+            return format('min_build.%s (%s) needs latest_build.%s: %s', p, min_v->>p, p,
+                          case when saving = 'latest_build' then 'clear min_build first' else 'set latest_build first' end);
         end if;
         if lo and hi and (min_v->>p)::bigint > (latest_v->>p)::bigint then
-            return format('min_build.%s (%s) is above latest_build.%s (%s): latest_build must be at least min_build', p, min_v->>p, p, latest_v->>p);
+            return format('min_build.%s (%s) is above latest_build.%s (%s): %s', p, min_v->>p, p, latest_v->>p,
+                          case when saving = 'latest_build' then 'lower min_build first' else 'raise latest_build first' end);
         end if;
     end loop;
     return null;
@@ -267,6 +272,20 @@ returns trigger language plpgsql security definer set search_path = ''
 as $$
 declare err text;
 begin
+    -- Deletes: the v2 rows are never deleted through the API (Tower sets them to their inert value instead; a
+    -- deleted kill rule would turn a feature back on), and latest_build never while a minimum depends on it.
+    -- The database owner may delete the others (the rollback file drops this trigger first anyway).
+    if tg_op = 'DELETE' then
+        if old.key in ('rules_v2', 'endpoints', 'min_build', 'latest_build') and coalesce(auth.role(), '') <> '' then
+            raise exception 'Config v2 controls are not deleted (set % to its inert value instead)', old.key using errcode = '42501';
+        end if;
+        if old.key = 'latest_build' then
+            perform pg_advisory_xact_lock(hashtextextended('kova:app_config:build_gates', 0));
+            err := kova_private.app_config_build_pair_error((select c.value from public.app_config c where c.key = 'min_build'), '{}', 'latest_build');
+            if err is not null then raise exception '%', err using errcode = '22023'; end if;
+        end if;
+        return old;
+    end if;
     if tg_op = 'UPDATE' and new.key is distinct from old.key then
         raise exception 'An app control''s key cannot be changed (% to %)', old.key, new.key using errcode = '22023';
     end if;
@@ -280,14 +299,14 @@ begin
         -- default), so it sees the other row as committed by whoever held the lock before.
         perform pg_advisory_xact_lock(hashtextextended('kova:app_config:build_gates', 0));
         err := case new.key
-            when 'min_build' then kova_private.app_config_build_pair_error(new.value, (select c.value from public.app_config c where c.key = 'latest_build'))
-            else kova_private.app_config_build_pair_error((select c.value from public.app_config c where c.key = 'min_build'), new.value) end;
+            when 'min_build' then kova_private.app_config_build_pair_error(new.value, (select c.value from public.app_config c where c.key = 'latest_build'), 'min_build')
+            else kova_private.app_config_build_pair_error((select c.value from public.app_config c where c.key = 'min_build'), new.value, 'latest_build') end;
         if err is not null then raise exception '%', err using errcode = '22023'; end if;
     end if;
     return new;
 end $$;
 drop trigger if exists app_config_v2_check on public.app_config;
-create trigger app_config_v2_check before insert or update on public.app_config
+create trigger app_config_v2_check before insert or update or delete on public.app_config
     for each row execute function kova_private.app_config_v2_check();
 
 -- ===========================================================================================
@@ -344,7 +363,7 @@ do $$ declare f text; begin
     foreach f in array array['kova_private.app_config_revisions_append_only()', 'kova_private.app_config_revision()',
                              'kova_private.config_v2_new_switches()', 'kova_private.config_v2_endpoint_names()',
                              'kova_private.config_v2_endpoint_pattern()', 'kova_private.config_v2_int_ok(jsonb,bigint,bigint)',
-                             'kova_private.app_config_v2_error(text,jsonb,jsonb,jsonb)', 'kova_private.app_config_build_pair_error(jsonb,jsonb)',
+                             'kova_private.app_config_v2_error(text,jsonb,jsonb,jsonb)', 'kova_private.app_config_build_pair_error(jsonb,jsonb,text)',
                              'kova_private.app_config_v2_check()'] loop
         execute format('revoke all on function %s from public, anon, authenticated', f);
     end loop;
@@ -353,7 +372,10 @@ end $$;
 -- ===========================================================================================
 -- 4. The v2 rows, inert: no rules, no endpoint overrides, no build gates. Existing rows are kept.
 -- ===========================================================================================
-insert into public.app_config (key, value, description) values
+-- Only keys that are missing are offered to the insert: a BEFORE INSERT trigger runs even for rows ON CONFLICT
+-- would skip, and the inert seed must never be checked against gates someone has since set.
+insert into public.app_config (key, value, description)
+select v.key, v.value::jsonb, v.description from (values
     ('rules_v2', '{"schema": 1, "rules": []}',
      'Config v2: targeted rules (platform, build range, channel, rollout %) for feature kill switches and new-behaviour switches. Read by v2 builds only; empty changes nothing. Rule notes are public.'),
     ('endpoints', '{}',
@@ -362,6 +384,8 @@ insert into public.app_config (key, value, description) values
      'Config v2: builds below these build numbers (iOS CFBundleVersion, Android versionCode) must update. null: no minimum.'),
     ('latest_build', '{"ios": null, "android": null, "message": "A new version of Kova Maps is available."}',
      'Config v2: builds below these build numbers are offered the update (dismissible). null: no nudge.')
+) v(key, value, description)
+where not exists (select 1 from public.app_config c where c.key = v.key)
 on conflict (key) do nothing;
 
 notify pgrst, 'reload schema';

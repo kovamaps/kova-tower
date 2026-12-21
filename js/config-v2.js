@@ -86,11 +86,13 @@ export function v2Error(key, value, features, previous = null) {
   return null;
 }
 
-export function buildPairError(min, latest) {
+// saving: the row being written ('min_build' or 'latest_build'), for a message that says what to do.
+export function buildPairError(min, latest, saving = 'min_build') {
+  const L = saving === 'latest_build';
   for (const p of ['ios', 'android']) {
     const lo = min?.[p], hi = latest?.[p], hasLo = intIn(lo, 1, INT_MAX), hasHi = intIn(hi, 1, INT_MAX);
-    if (hasLo && !hasHi) return `min_build.${p} (${lo}) needs latest_build.${p}: set latest_build first, or clear min_build`;
-    if (hasLo && hasHi && lo > hi) return `min_build.${p} (${lo}) is above latest_build.${p} (${hi}): latest_build must be at least min_build`;
+    if (hasLo && !hasHi) return `min_build.${p} (${lo}) needs latest_build.${p}: ${L ? 'clear min_build first' : 'set latest_build first'}`;
+    if (hasLo && hasHi && lo > hi) return `min_build.${p} (${lo}) is above latest_build.${p} (${hi}): ${L ? 'lower min_build first' : 'raise latest_build first'}`;
   }
   return null;
 }

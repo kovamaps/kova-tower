@@ -20,6 +20,8 @@ ok(buildPairError({ ios: 90 }, { ios: 89 })?.startsWith('min_build.ios (90) is a
 ok(buildPairError({ ios: 90, android: 3 }, { ios: 90, android: 4 }) === null, 'min equal to latest is fine');
 ok(buildPairError({ ios: 90 }, { ios: null, android: 2 })?.startsWith('min_build.ios (90) needs latest_build.ios'), 'a minimum needs a latest build on that platform');
 ok(buildPairError({ ios: null }, { ios: null, android: 2 }) === null && buildPairError({}, {}) === null, 'no minimum: nothing to compare');
+ok(buildPairError({ ios: 90 }, { ios: 89 }, 'latest_build')?.endsWith('lower min_build first') && buildPairError({ ios: 90 }, {}, 'latest_build')?.endsWith('clear min_build first')
+   && buildPairError({ ios: 90 }, {})?.endsWith('set latest_build first') && buildPairError({ ios: 90 }, { ios: 89 })?.endsWith('raise latest_build first'), 'messages say what to do for the row being saved');
 ok(buildPairError({ android: 5 }, { android: 4 })?.includes('android'), 'checked per platform');
 
 // 2. Lists the database and the contract share.

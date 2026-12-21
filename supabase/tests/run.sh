@@ -131,13 +131,24 @@ block_0031() {
     echo "== build gates saved at once (two sessions)"
     bash "$here/0031_build_gate_race_test.sh"
     # Re-running keeps rows someone edited (insert-if-absent) and writes no history.
-    q1 "update public.app_config set value = '{\"schema\": 1, \"rules\": [{\"key\": \"enable.google_proxy_fallback\", \"value\": true}]}' where key = 'rules_v2'" >/dev/null
+    # Build gates and an endpoint set too: the seed must not be checked against them (a BEFORE INSERT trigger runs
+    # even for rows ON CONFLICT skips).
+    q1 "update public.app_config set value = '{\"schema\": 1, \"rules\": [{\"key\": \"enable.google_proxy_fallback\", \"value\": true}]}' where key = 'rules_v2';
+        update public.app_config set value = '{\"google_proxy\": \"https://fbumdslhguoytlhlrkyr.supabase.co/functions/v1/google-v2\"}' where key = 'endpoints';
+        update public.app_config set value = '{\"ios\": 92, \"android\": 6}' where key = 'latest_build';
+        update public.app_config set value = '{\"ios\": 85, \"android\": 5}' where key = 'min_build';" >/dev/null
     revs="$(q1 "select count(*) from public.app_config_revisions")"
     run_quiet_notices "0031 (second run)" "$repo/supabase/migrations/0031_app_config_v2.sql"
     [ "$(q1 "select value->'rules'->0->>'key' from public.app_config where key = 'rules_v2'")" = enable.google_proxy_fallback ] \
+      && [ "$(q1 "select string_agg(key || '=' || value::text, ' ' order by key) from public.app_config where key in ('min_build', 'latest_build', 'endpoints')")" \
+           = 'endpoints={"google_proxy": "https://fbumdslhguoytlhlrkyr.supabase.co/functions/v1/google-v2"} latest_build={"ios": 92, "android": 6} min_build={"ios": 85, "android": 5}' ] \
       && [ "$(q1 "select count(*) from public.app_config_revisions")" = "$revs" ] && [ "$(v1_state)" = "$v1" ] \
         || { echo "FAIL: re-running 0031 changed an existing row or wrote history"; exit 1; }
-    echo "ok - re-running 0031 keeps edited v2 rows and writes no history"
+    echo "ok - re-running 0031 keeps edited v2 rows (rules, an endpoint, build gates) and writes no history"
+    # Inert gates again for what follows (minimum first).
+    q1 "update public.app_config set value = '{\"ios\": null, \"android\": null}' where key = 'min_build';
+        update public.app_config set value = '{\"ios\": null, \"android\": null}' where key = 'latest_build';
+        update public.app_config set value = '{}' where key = 'endpoints';" >/dev/null
     hosted_role "0031"
     # 0027 re-run over 0031: the rollback RPC stays granted (0027's reviewed list names it) and nothing is reported.
     run_quiet_notices "0027 over 0031" "$repo/supabase/migrations/0027_security_hardening.sql"

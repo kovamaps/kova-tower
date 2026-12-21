@@ -147,6 +147,9 @@ select test.ok(kova_private.app_config_build_pair_error('{"ios": 90}', '{"ios": 
                and kova_private.app_config_build_pair_error('{"ios": 90, "android": 3}', '{"ios": 90, "android": 4}') is null
                and kova_private.app_config_build_pair_error('{"ios": 90}', '{"ios": null, "android": 2}') ~ '^min_build.ios \(90\) needs latest_build.ios'
                and kova_private.app_config_build_pair_error('{"ios": null}', '{}') is null
+               and kova_private.app_config_build_pair_error('{"ios": 90}', '{"ios": 89}', 'latest_build') ~ 'lower min_build first$'
+               and kova_private.app_config_build_pair_error('{"ios": 90}', '{}', 'latest_build') ~ 'clear min_build first$'
+               and kova_private.app_config_build_pair_error('{"ios": 90}', '{}') ~ 'set latest_build first$'
                and kova_private.app_config_build_pair_error('{"android": 5}', '{"android": 4}') ~ 'android', 'build pair checks match Tower''s');
 
 -- =====================================================================================================
@@ -235,6 +238,17 @@ select test.err($$update public.app_config set value = value || '{"ios": null}' 
                 'clearing latest_build while a minimum is set is refused', 'needs latest_build.ios');
 select test.ok(test.rows($$update public.app_config set value = value || '{"ios": 95}' where key = 'latest_build'$$) = 1
                and test.rows($$update public.app_config set value = value || '{"ios": 95}' where key = 'min_build'$$) = 1, 'raise latest_build, then min_build');
+-- Deletes: never through the API for the v2 rows; latest_build never under a minimum, not even by the owner.
+select test.err($$delete from public.app_config where key = 'rules_v2'$$, '42501', 'an editor cannot delete a v2 row', 'not deleted');
+select test.err($$delete from public.app_config where key = 'latest_build'$$, '42501', 'nor latest_build');
+select test.as_('postgres');
+insert into public.app_config (key, value) values ('zz_v1_probe', '{}');
+select test.err($$delete from public.app_config where key = 'latest_build'$$, '22023', 'the owner cannot delete latest_build while a minimum needs it', 'clear min_build first');
+select test.ok(test.value('latest_build')->'ios' = '95', '... and it stays');
+select test.as_('service_role');
+select test.err($$delete from public.app_config where key = 'endpoints'$$, '42501', 'the service role cannot delete a v2 row');
+select test.as_('00000000-0000-0000-0000-000000003102');
+select test.ok(test.rows($$delete from public.app_config where key = 'zz_v1_probe'$$) = 1, 'v1 rows can still be deleted by an editor, as before');
 
 -- =====================================================================================================
 -- 6. Rollback
