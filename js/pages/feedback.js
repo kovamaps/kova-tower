@@ -1,6 +1,6 @@
 // Feedback inbox and the per-item record page.
 'use strict';
-import { html, raw, qs, qsa, fmtDate, rel, href, badge, isEmail, kindLabel, statusTone, upgradeCard, empty, downloadCSV, cap } from '../util.js';
+import { html, raw, qs, qsa, fmtDate, stamp, rel, href, badge, isEmail, kindLabel, statusTone, upgradeCard, empty, downloadCSV, cap } from '../util.js';
 import * as api from '../api.js';
 import { annotations, auditList, tagChips } from '../records.js';
 
@@ -58,7 +58,7 @@ export async function feedbackDetail(ctx) {
     <p class="breadcrumb"><a href="#/feedback">Feedback</a> / ${id.slice(0, 8)}</p>
     <div class="grid two">
       <section class="card">
-        <div class="card-head"><div class="row">${badge(kindLabel[r.kind] || r.kind)}<span class="muted">${fmtDate(r.created_at)}</span></div>
+        <div class="card-head"><div class="row">${badge(kindLabel[r.kind] || r.kind)}<span class="muted">${stamp(r.created_at)}</span></div>
           <label class="inline">Status <select data-status>${['new', 'seen', 'done'].map(s => html`<option value="${s}" ${raw(s === r.status ? 'selected' : '')}>${cap(s)}</option>`)}</select></label></div>
         <p class="message">${r.message}</p>
         <dl class="kv">

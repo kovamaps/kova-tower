@@ -41,7 +41,9 @@ export const safeURL = value => { try { const u = new URL(value); return ['https
 /** https only, for images and anything loaded without a click (avatars come from sign-in providers). */
 export const safeImageURL = value => { const s = safeURL(value); return s && s.startsWith('https:') ? s : null; };
 export const extLink = (url, label) => { const safe = safeURL(url); return safe ? html`<a href="${safe}" target="_blank" rel="noopener noreferrer">${label}</a>` : html`${label}`; };
-export const mapsLink = (lat, lon) => extLink('https://maps.apple.com/?ll=' + encodeURIComponent(lat + ',' + lon), (+lat).toFixed(5) + ', ' + (+lon).toFixed(5));
+/** A full date and time in the mono face, for record details and table cells. */
+export const stamp = value => html`<span class="mono">${fmtDate(value)}</span>`;
+export const mapsLink = (lat, lon) => extLink('https://maps.apple.com/?ll=' + encodeURIComponent(lat + ',' + lon), html`<span class="mono">${(+lat).toFixed(5) + ', ' + (+lon).toFixed(5)}</span>`);
 export const isEmail = v => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(v || '').trim());
 
 export const initials = (name, email) => {
@@ -100,7 +102,7 @@ export function barChart(label, days) {
   if (!Array.isArray(days) || !days.length) return raw('');
   const max = Math.max(1, ...days.map(d => +d.n)), total = days.reduce((a, d) => a + +d.n, 0);
   const fmt = d => new Date(d + 'T00:00:00').toLocaleDateString(undefined, {month: 'short', day: 'numeric'});
-  const bars = days.map((d, i) => { const h = +d.n > 0 ? Math.max(2, +d.n / max * 100) : 0; return html`<g><title>${fmt(d.day)}: ${fmtNum(d.n)}</title><rect class="hit" x="${i}" y="0" width="1" height="100"/><rect class="bar" x="${i}" y="${(100 - h).toFixed(1)}" width="1" height="${h.toFixed(1)}"/></g>`; });
+  const bars = days.map((d, i) => { const h = +d.n > 0 ? Math.max(2, +d.n / max * 100) : 0; return html`<g><title>${fmt(d.day)}: ${fmtNum(d.n)}</title><rect class="hit" x="${i}" y="0" width="1" height="100"/><rect class="bar" x="${i + .07}" y="${(100 - h).toFixed(1)}" width=".86" height="${h.toFixed(1)}"/></g>`; });
   return html`<div class="chart"><div class="chart-head"><h3>${label}</h3><span>${fmtNum(total)} total, peak ${fmtNum(max)}</span></div>
     <svg viewBox="0 0 ${days.length} 100" preserveAspectRatio="none" role="img" aria-label="${label}, ${total} total">${bars}</svg>
     <div class="axis" aria-hidden="true"><span>${fmt(days[0].day)}</span><span>${fmt(days[days.length - 1].day)}</span></div>

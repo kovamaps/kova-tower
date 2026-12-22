@@ -3,6 +3,7 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
 import { switchEligible as e, announcementReach as r, parseInstant as p } from '../js/util.js';
 import { installCohort as ic } from '../js/util.js';
 import { readersOf } from '../js/util.js';
+import { readFileSync } from 'node:fs';
 const placeLabels = { web: '1.0.3' }, carplay = { ios: 7, iosTo: 14 };
 ok(!e({ platform: 'android', version: '1.0.8', build: '1' }, placeLabels), 'android row never eligible for a web switch');
 ok(e({ platform: 'web', version: '1.0.8' }, placeLabels), 'web 1.0.8 eligible for web 1.0.3+');
@@ -41,5 +42,10 @@ ok(readersOf('android', { build: '2', n: 5 }) === 0, 'Android build 2 without ke
   ok(String(table(['A"><i>', 'B', 'C', 'D'], [[1, 2, 3, 4], [1, 2, 3, 4]])).includes('&lt;i&gt;') && !String(table(['x', 'B"><i>', 'C', 'D'], [[1, 2, 3, 4]])).includes('<i>'), 'headers and labels are escaped');
   const c = String(barChart('Sign-ups', [{ day: '2026-01-01', n: 0 }, { day: '2026-01-02', n: 4 }]));
   ok((c.match(/class="bar"/g) || []).length === 2 && c.includes('height="0.0"') && c.includes('height="100.0"') && c.includes('Show as table') && c.includes('aria-label="Sign-ups, 4 total"'), 'bar chart: a bar per day, peak full height, table view and name');
+  const tiny = String(barChart('Reports', [{ day: '2026-01-01', n: 1 }, { day: '2026-01-02', n: 1000 }]));
+  const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
+  ok(tiny.includes('height="2.0"') && !/\.chart rect\{[^}]*stroke/.test(css), 'bar chart: a small count next to a big one keeps a visible bar');
+  ok(/@media \(forced-colors:active\)\{[^}]*\[data-enabled\][^}]*appearance:auto/.test(css), 'switches fall back to native checkboxes in forced colors');
+  ok(css.includes('.form-grid:has([type=datetime-local])'), 'date and time fields get a wider column, so the time is not cut off');
   ok(cap('map_data') === 'Map data' && cap(null) === '', 'cap');
 }

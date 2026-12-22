@@ -11,7 +11,7 @@
 :root{
   color-scheme:light dark;
   --bg:light-dark(#f7f8f9,#0d0f12);--panel:light-dark(#fff,#14171b);--panel-2:light-dark(#f3f4f6,#1b1f25);
-  --line:light-dark(#e6e8ec,#252a31);--line-strong:light-dark(#cfd4dc,#39414c);
+  --line:light-dark(#e6e8ec,#252a31);--line-strong:light-dark(#cfd4dc,#39414c);--off:light-dark(#858d9a,#6a7482);
   --text:light-dark(#14171c,#e7eaee);--text-2:light-dark(#3f4651,#b9c0ca);--muted:light-dark(#626a77,#8d96a3);
   --accent:light-dark(#2a62d0,#8fb3ff);--accent-hover:light-dark(#214fad,#a9c5ff);--accent-ink:light-dark(#fff,#0b1730);--accent-soft:light-dark(#eaf0fc,#1a2439);
   --ok:light-dark(#1a7046,#7fcfa3);--ok-soft:light-dark(#e6f4ec,#142a20);
@@ -31,7 +31,7 @@
 /* ---- Base ---------------------------------------------------------------------------------- */
 *{box-sizing:border-box}
 html,body{margin:0;height:100%}
-html{-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent;overscroll-behavior-y:none}
+html{-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent;overscroll-behavior-y:none;scroll-padding:calc(var(--bar) + 56px) 0 var(--s6)}
 body{background:var(--bg);color:var(--text);font:400 var(--fs-3)/1.5 var(--sans);font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}
 :where(h1,h2,h3,h4,p,dl,dd,ul,ol){margin:0}
 h1,h2,h3,h4{font-weight:600;line-height:1.35;letter-spacing:-.01em}
@@ -72,10 +72,11 @@ label>:is(input,select,textarea){color:var(--text);font-size:var(--fs-3);font-we
 label.inline{flex-direction:row;align-items:center;gap:var(--s2)}label.inline>select{width:auto}
 input[type=checkbox]{flex:none;width:16px;height:16px;margin:0;padding:0;accent-color:var(--accent);cursor:pointer}
 /* On/off settings are switches; picking rows stays a checkbox. */
-:is(label.switch>input,[data-toggle],[data-enabled],[data-digest])[type=checkbox]{appearance:none;-webkit-appearance:none;position:relative;width:32px;height:18px;border:0;border-radius:99px;background:var(--line-strong);transition:background .15s}
+:is(label.switch>input,[data-toggle],[data-enabled],[data-digest])[type=checkbox]{appearance:none;-webkit-appearance:none;position:relative;width:32px;height:18px;border:0;border-radius:99px;background:var(--off);transition:background .15s}
 :is(label.switch>input,[data-toggle],[data-enabled],[data-digest])[type=checkbox]::after{content:"";position:absolute;inset:2px auto 2px 2px;width:14px;border-radius:50%;background:#fff;transition:transform .15s}
 :is(label.switch>input,[data-toggle],[data-enabled],[data-digest])[type=checkbox]:checked{background:light-dark(var(--accent),#4a7be0)}
 :is(label.switch>input,[data-toggle],[data-enabled],[data-digest])[type=checkbox]:checked::after{transform:translateX(14px)}
+@media (forced-colors:active){:is(label.switch>input,[data-toggle],[data-enabled],[data-digest])[type=checkbox]{appearance:auto;-webkit-appearance:auto;width:16px;height:16px}:is(label.switch>input,[data-toggle],[data-enabled],[data-digest])[type=checkbox]::after{content:none}}
 input[type=checkbox]:disabled{opacity:.5;cursor:not-allowed}
 
 /* ---- Shell --------------------------------------------------------------------------------- */
@@ -150,6 +151,8 @@ main:focus-visible{outline:none}
 .toolbar{display:flex;gap:var(--s3);flex-wrap:wrap;align-items:flex-end}
 .toolbar label{flex:1 1 min(300px,70%)}.toolbar label.narrow{flex:0 1 180px}.toolbar .spacer,.bulkbar .spacer{flex:1}
 .form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:var(--s3);align-items:end}
+/* A date with a time needs the room, or the time is cut off */
+.form-grid:has([type=datetime-local]){grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr))}
 .footnote{color:var(--muted);font-size:var(--fs-2);max-width:96ch}
 .card-foot{display:flex;gap:var(--s2) var(--s3);flex-wrap:wrap;align-items:center;margin-top:var(--s5);padding-top:var(--s4);border-top:1px solid var(--line)}
 .paging{display:flex;align-items:center;gap:var(--s3)}.paging:not(:has(>:not([hidden]):not(:empty))){display:none}
@@ -210,7 +213,7 @@ a.chip:hover{text-decoration:none;background:var(--panel-2);color:var(--text)}
 .kv{display:grid;grid-template-columns:minmax(96px,max-content) minmax(0,1fr);gap:var(--s2) var(--s5)}.kv dt{color:var(--muted)}.kv dd select{max-width:280px;margin-block:var(--s1)}.kv dd button{max-width:100%;height:auto;min-height:28px;white-space:normal}.kv dd{overflow-wrap:anywhere}
 .kv.figures dd{text-align:right;font-family:var(--mono);font-size:var(--fs-2);letter-spacing:-.03em}.kv.figures{gap:6px var(--s4)}
 .avatar{flex:none;width:48px;height:48px;border-radius:var(--r3);background:var(--panel-2);color:var(--text-2);display:grid;place-items:center;font-weight:500;font-size:var(--fs-4);overflow:hidden}.avatar img{width:100%;height:100%;object-fit:cover}
-.profile-head{display:grid;grid-template-columns:auto 1fr;gap:var(--s4);align-items:center}.profile-head h2{font-size:var(--fs-5);letter-spacing:-.02em}
+.profile-head{display:grid;grid-template-columns:auto minmax(0,1fr);gap:var(--s4);align-items:center}.profile-head h2{overflow-wrap:anywhere;font-size:var(--fs-5);letter-spacing:-.02em}
 .profile-head .who{min-width:0}.profile-head .who p{display:flex;flex-wrap:wrap;align-items:center;gap:0 var(--s3);overflow-wrap:anywhere}.profile-head .actions{grid-column:1/-1}
 .timeline{list-style:none;padding:0}
 .timeline .day{padding:var(--s5) 0 var(--s2);font-size:var(--fs-2);font-weight:600}.timeline .day:first-child{padding-top:0}
@@ -255,11 +258,11 @@ details.collapse>summary+*{margin-top:var(--s3)}
 .alerts .alert:not(.alert-danger){padding-block:2px;padding-left:18px;background:none;color:var(--text)}.alerts .alert:not(.alert-danger)::before{left:2px;top:10px}
 .all-clear{display:flex;align-items:center;gap:var(--s2);color:var(--ok);font-weight:500}.all-clear .dot{width:7px;height:7px;border-radius:50%;background:currentColor}
 
-/* ---- Charts: one series, one color; gaps are strokes so they stay 2px at any width --------------- */
+/* ---- Charts: one series, one color. Bars carry no stroke, so the smallest value still shows ------- */
 .charts{display:grid;gap:var(--s6);grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr))}
 .chart{min-width:0}.chart-head{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:0 var(--s3);margin-bottom:var(--s3)}.chart-head h3{font-weight:500}.chart-head span,.axis,.heat-legend{font-size:var(--fs-1);color:var(--muted)}
 .chart svg{display:block;width:100%;height:96px;border-bottom:1px solid var(--line-strong)}
-.chart rect{fill:var(--chart);stroke:var(--panel);stroke-width:2;vector-effect:non-scaling-stroke}.chart rect.hit{fill:transparent;stroke:none}.chart g:hover .bar{fill:var(--text)}
+.chart rect{fill:var(--chart)}.chart rect.hit{fill:transparent}.chart g:hover .bar{fill:var(--text)}
 .axis{display:flex;justify-content:space-between;margin-top:6px;font-family:var(--mono);letter-spacing:-.03em}
 :is(.chart,.heat) details{margin-top:var(--s2);font-size:var(--fs-2)}:is(.chart,.heat) summary{color:var(--muted);width:fit-content}:is(.chart,.heat) summary:hover{color:var(--text)}
 :is(.chart,.heat) .scroll{margin:var(--s2) 0 0;max-height:280px;border:1px solid var(--line);border-radius:var(--r2)}
@@ -295,6 +298,7 @@ fieldset{min-width:0}
 :is(p,.small,dd,.message) a:not(.btn,.chip,.feedback-item){text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:1px}
 .breadcrumb a,.card-head a.small,.feedback-item,a.tile,a.btn,a.chip{text-decoration:none!important}
 :where(.timeline .what,.note .meta,td) a:not(.btn,.chip){color:var(--text);text-decoration:underline;text-decoration-color:var(--line-strong);text-underline-offset:3px;text-decoration-thickness:1px}:is(.timeline .what,.note .meta,td) a:not(.btn,.chip):hover{color:var(--accent);text-decoration-color:currentColor}
+td .small a:not(.btn,.chip,:hover){text-decoration-color:var(--line-strong)}
 td a.row-link:not(.btn,.chip){text-decoration:none}td a.row-link:not(.btn,.chip):hover{text-decoration:underline}
 
 /* ---- Roles: the database decides; the page only shows what each role can use -------------------------- */
@@ -309,7 +313,7 @@ body:not(.role-owner) .owner-only{display:none!important}
   .sidebar-head{padding-top:env(safe-area-inset-top)}#close-menu{display:inline-flex}#nav a{height:37px}
   #topbar{padding:env(safe-area-inset-top) var(--s2) 0;gap:0}#topbar button.icon{width:40px;height:40px;flex:none}
   main{padding-block:var(--s4) var(--s8)}
-  body.authed main{padding-bottom:calc(84px + env(safe-area-inset-bottom))}#notice{bottom:calc(76px + env(safe-area-inset-bottom))}
+  html{scroll-padding-bottom:calc(72px + env(safe-area-inset-bottom))}body.authed main{padding-bottom:calc(84px + env(safe-area-inset-bottom))}#notice{bottom:calc(76px + env(safe-area-inset-bottom))}
   body.authed #tabbar:not([hidden]){display:grid;grid-template-columns:repeat(5,1fr);position:fixed;inset:auto 0 0;z-index:8;background:var(--panel);border-top:1px solid var(--line);padding:4px 4px calc(4px + env(safe-area-inset-bottom))}
   #tabbar :is(a,button){position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;height:50px;padding:0;border:0;background:none;color:var(--muted);font-size:var(--fs-1);font-weight:500;line-height:1.2;text-decoration:none}
   #tabbar a[aria-current=page]{color:var(--accent)}#tabbar svg.i{width:21px;height:21px}
@@ -337,7 +341,7 @@ body:not(.role-owner) .owner-only{display:none!important}
   .stacks tr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px var(--s3);padding:14px var(--pad)}.stacks tbody tr:first-child{border-top:0}
   .stacks td{display:block;padding:0!important;text-align:left!important;min-width:0;white-space:normal!important}
   .stacks td:is(:first-child,:last-child:not([data-label])){grid-column:1/-1}.stacks td:empty{display:none}
-  :is(.w2 td:nth-child(2),.w3 td:nth-child(3),.w4 td:nth-child(4),.w5 td:nth-child(5),.w6 td:nth-child(6),.w7 td:nth-child(7),.w8 td:nth-child(8)){grid-column:span 2}
+  :is(.w2 td:nth-child(2),.w3 td:nth-child(3),.w4 td:nth-child(4),.w5 td:nth-child(5),.w6 td:nth-child(6),.w7 td:nth-child(7),.w8 td:nth-child(8)),.stacks td:has(>.srcbar){grid-column:span 2}
   .stacks td:last-child>button.ghost:first-child{margin-left:-10px}.stacks td>select{margin:0}
   .stacks td[data-label]::before{content:attr(data-label);display:block;font:400 var(--fs-1)/1.5 var(--sans);letter-spacing:0;color:var(--muted)}
   .stacks td button.sm{margin:0}
@@ -345,5 +349,10 @@ body:not(.role-owner) .owner-only{display:none!important}
 @media (display-mode:standalone){
   #topbar,#tabbar,#sidebar nav,.tile{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
   #tabbar :is(a,button):active{opacity:.6}
+}
+/* Forced colors drop backgrounds; keep them where the background is the data, and outline what it selects */
+@media (forced-colors:active){
+  :is(.meter,.srcbar,.legend .key,.heat-swatch),:is(.meter,.srcbar) span,.alert::before{forced-color-adjust:none}
+  #nav a[aria-current=page],.seg button[aria-pressed=true]{outline:2px solid;outline-offset:-2px}
 }
 @media (prefers-reduced-motion:reduce){*,::before,::after{transition:none!important;animation:none!important}}

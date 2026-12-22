@@ -1,6 +1,6 @@
 // Indoor venues: list with inline enable toggles, an add form, and a record page with editing.
 'use strict';
-import { html, raw, qs, qsa, fmtDate, rel, href, table, mapsLink, badge, upgradeCard, downloadCSV } from '../util.js';
+import { html, raw, qs, qsa, fmtDate, stamp, rel, href, table, mapsLink, badge, upgradeCard, downloadCSV } from '../util.js';
 import * as api from '../api.js';
 import { annotations, auditList, tagChips } from '../records.js';
 
@@ -58,7 +58,7 @@ export async function venueDetail(ctx) {
     <p class="breadcrumb"><a href="#/venues">Venues</a> / ${v.short_name}</p>
     <div class="grid two">
       <section class="card"><div class="card-head"><h2>${v.name}</h2><label class="inline"><input type="checkbox" data-enabled ${raw(v.enabled ? 'checked' : '')}> Enabled</label></div>
-        <dl class="kv"><dt>Location</dt><dd>${mapsLink(v.latitude, v.longitude)}</dd><dt>Updated</dt><dd>${fmtDate(v.updated_at)}</dd></dl>
+        <dl class="kv"><dt>Location</dt><dd>${mapsLink(v.latitude, v.longitude)}</dd><dt>Updated</dt><dd>${stamp(v.updated_at)}</dd></dl>
         <h3>Edit</h3>
         <form data-edit class="stack">${fields(v)}<div class="row"><button class="primary">Save changes</button><span class="muted small">The short name is the key and cannot change.</span></div></form></section>
       <div class="stack"><section class="card" data-annotations></section><section class="card"><h2>Admin history</h2><div data-audit></div></section></div>

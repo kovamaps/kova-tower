@@ -9,6 +9,7 @@ Tower uses the shared Kova version (semantic version plus a build number that on
 - Tables: `table()` in `js/util.js` aligns columns by what they hold (numbers right, times and versions in mono). On a phone a table with more than three columns becomes labelled records instead of scrolling sideways, and keeps its table roles for screen readers. User, report, venue, feed and admin rows have a real link in the first cell, so they open from the keyboard.
 - Charts: bars and the usage heatmap fill their column and their labels stay 12px at any width (they shrank to about 5px on a phone). Hover text, "Show as table" and the accessible names stay.
 - Settings that save on or off (App controls, venues, feeds, digest, notifications) are drawn as switches; picking rows stays a checkbox. Native controls and scrollbars follow the theme button, and so does the browser's toolbar color.
+- Accessibility: switches are native checkboxes again in forced-colors mode, and keyboard focus scrolls clear of the top bar and the phone tab bar.
 - Fixed on the way: tag chips on a feedback row were links inside a link, which broke the row apart; checkboxes in App controls shrank to dots; feedback events showed the feed icon and report, error and map-data events a plain dot; the phone search box was squashed (it is now an icon that opens over the bar); the Admins table was cut off beside the digest card; keyboard focus drew long lines around the page.
 
 ## Unreleased · Data health page (no migration)

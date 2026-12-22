@@ -1,6 +1,6 @@
 // Traffic reports from the app, and a record page per report.
 'use strict';
-import { html, raw, qs, qsa, fmtDate, rel, href, table, mapsLink, badge, upgradeCard, downloadCSV } from '../util.js';
+import { html, raw, qs, qsa, fmtDate, stamp, rel, href, table, mapsLink, badge, upgradeCard, downloadCSV } from '../util.js';
 import * as api from '../api.js';
 import { annotations, auditList, tagChips } from '../records.js';
 
@@ -48,7 +48,7 @@ export async function reportDetail(ctx) {
     <p class="breadcrumb"><a href="#/reports">Reports</a> / ${id.slice(0, 8)}</p>
     <div class="grid two">
       <section class="card"><div class="card-head"><h2>${r.kind}</h2>${badge(rel(r.created_at))}</div>
-        <dl class="kv"><dt>Reported</dt><dd>${fmtDate(r.created_at)}</dd><dt>Location</dt><dd>${mapsLink(r.latitude, r.longitude)}</dd>
+        <dl class="kv"><dt>Reported</dt><dd>${stamp(r.created_at)}</dd><dt>Location</dt><dd>${mapsLink(r.latitude, r.longitude)}</dd>
         <dt>Reporter</dt><dd><a href="${href('/users/' + r.user_id)}">${label?.display_name || label?.email || r.user_id}</a></dd><dt>ID</dt><dd class="mono">${r.id}</dd></dl>
         <p class="muted small">Reports expire automatically in the app. Tag one to keep track of a pattern (e.g. <code>false-report</code>) before it is purged.</p>
         <div class="card-foot"><button type="button" class="danger sm" data-delete>Delete this report</button><span class="muted small">Removes the pin from every map. Audited.</span></div></section>

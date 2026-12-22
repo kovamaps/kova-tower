@@ -1,6 +1,6 @@
 // Work-zone incident feeds (WZDx) the app pulls from, keyed by URL.
 'use strict';
-import { html, raw, qs, qsa, fmtDate, rel, href, table, extLink, safeURL, badge, upgradeCard, downloadCSV } from '../util.js';
+import { html, raw, qs, qsa, fmtDate, stamp, rel, href, table, extLink, safeURL, badge, upgradeCard, downloadCSV } from '../util.js';
 import * as api from '../api.js';
 import { annotations, auditList, tagChips } from '../records.js';
 
@@ -54,7 +54,7 @@ export async function feedDetail(ctx) {
     <p class="breadcrumb"><a href="#/feeds">Incident feeds</a> / ${f.state}</p>
     <div class="grid two">
       <section class="card"><div class="card-head"><h2>${f.name}</h2><label class="inline"><input type="checkbox" data-enabled ${raw(f.enabled ? 'checked' : '')}> Enabled</label></div>
-        <dl class="kv"><dt>Feed</dt><dd>${extLink(f.url, f.url)}</dd><dt>Terms</dt><dd>${f.terms_url ? extLink(f.terms_url, f.terms_url) : '—'}</dd><dt>Updated</dt><dd>${fmtDate(f.updated_at)}</dd></dl>
+        <dl class="kv"><dt>Feed</dt><dd>${extLink(f.url, f.url)}</dd><dt>Terms</dt><dd>${f.terms_url ? extLink(f.terms_url, f.terms_url) : '—'}</dd><dt>Updated</dt><dd>${stamp(f.updated_at)}</dd></dl>
         <h3>Edit</h3>
         <form data-edit class="stack">${fields(f)}<div class="row"><button class="primary">Save changes</button><span class="muted small">The URL is the key and cannot change.</span></div></form></section>
       <div class="stack"><section class="card" data-annotations></section><section class="card"><h2>Admin history</h2><div data-audit></div></section></div>

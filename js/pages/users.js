@@ -1,7 +1,7 @@
 // The user directory and per-user profile pages. Account actions call the admin_* functions,
 // which refuse to act on the signed-in admin's own account.
 'use strict';
-import { html, raw, qs, qsa, fmtDate, fmtNum, rel, href, badge, table, initials, mapsLink, kindLabel, statusTone, copy, upgradeCard, empty, downloadCSV, safeImageURL, cap } from '../util.js';
+import { html, raw, qs, qsa, fmtDate, stamp, fmtNum, rel, href, badge, table, initials, mapsLink, kindLabel, statusTone, copy, upgradeCard, empty, downloadCSV, safeImageURL, cap } from '../util.js';
 import { platformUsersCard } from '../platform-users.js';
 import { usageHeatmapCard, usageHeatmapBody, heatmapUpgradeCard, WINDOWS } from '../usage-heatmap.js';
 import * as api from '../api.js';
@@ -120,21 +120,21 @@ export async function userProfile(ctx) {
         panel.innerHTML = html`<div class="grid two"><div><h3>Account</h3><dl class="kv">
             <dt>Email</dt><dd>${u.email || '—'}</dd><dt>Phone</dt><dd>${u.phone || '—'}</dd>
             <dt>Sign-in providers</dt><dd>${(u.identities || []).length ? u.identities.map(i => html`${i.provider} <span class="muted small">(linked ${rel(i.created_at)})</span>`).reduce((a, b) => html`${a}<br>${b}`) : (u.provider || '—')}</dd>
-            <dt>Joined</dt><dd>${fmtDate(u.created_at)}</dd><dt>Last sign-in</dt><dd>${fmtDate(u.last_sign_in_at)}</dd><dt>Email confirmed</dt><dd>${u.email_confirmed_at ? fmtDate(u.email_confirmed_at) : 'No'}</dd>
+            <dt>Joined</dt><dd>${stamp(u.created_at)}</dd><dt>Last sign-in</dt><dd>${stamp(u.last_sign_in_at)}</dd><dt>Email confirmed</dt><dd>${u.email_confirmed_at ? stamp(u.email_confirmed_at) : 'No'}</dd>
             <dt>Status</dt><dd>${banned ? 'Disabled until ' + fmtDate(u.banned_until) : 'Active'}</dd></dl></div>
-          <div><h3>Sync</h3>${u.sync ? html`<dl class="kv"><dt>Last synced</dt><dd>${fmtDate(u.sync.updated_at)}</dd><dt>Favorites</dt><dd>${fmtNum(u.sync.favorites_count)}</dd><dt>Recent searches</dt><dd>${fmtNum(u.sync.recents_count)}</dd></dl>` : html`<p class="muted">This user has never synced from the app.</p>`}</div></div><h3>Apps and devices</h3><div data-devices><p class="loading">Loading…</p></div>`.s;
+          <div><h3>Sync</h3>${u.sync ? html`<dl class="kv"><dt>Last synced</dt><dd>${stamp(u.sync.updated_at)}</dd><dt>Favorites</dt><dd>${fmtNum(u.sync.favorites_count)}</dd><dt>Recent searches</dt><dd>${fmtNum(u.sync.recents_count)}</dd></dl>` : html`<p class="muted">This user has never synced from the app.</p>`}</div></div><h3>Apps and devices</h3><div data-devices><p class="loading">Loading…</p></div>`.s;
         api.userDevices(u.user_id).then(rows => { const host = panel.querySelector('[data-devices]'); if (!host) return; const P = { ios: 'iOS', android: 'Android', web: 'Web' };
-          host.innerHTML = table(['App', 'Version', 'Device', 'First seen', 'Last seen'], rows.map(r => [P[r.platform] || r.platform, html`${r.app_version}${r.build ? html` <span class="muted small">(${r.build})</span>` : ''}`, r.os_version || '—', fmtDate(r.first_seen), rel(r.last_seen)]), { emptyText: 'No app has checked in while signed in to this account yet.' }).s; })
+          host.innerHTML = table(['App', 'Version', 'Device', 'First seen', 'Last seen'], rows.map(r => [P[r.platform] || r.platform, html`${r.app_version}${r.build ? html` <span class="muted small">(${r.build})</span>` : ''}`, r.os_version || '—', stamp(r.first_seen), rel(r.last_seen)]), { emptyText: 'No app has checked in while signed in to this account yet.' }).s; })
           .catch(e => { const host = panel.querySelector('[data-devices]'); if (host) host.innerHTML = html`<p class="muted small">${e.message}</p>`.s; });
       } else if (which === 'places') {
         const s = await api.userSync(id); if (!ctx.alive()) return;
         const favs = Array.isArray(s?.favorites) ? s.favorites : [], recents = Array.isArray(s?.recents) ? s.recents : [];
         panel.innerHTML = html`<p class="muted small">Private user data. Shown here for support purposes only.</p>
           <h3>Favorites (${favs.length})</h3>${table(['Place', 'Address', 'Location'], favs.map(f => [html`${f.emoji ? f.emoji + ' ' : ''}${f.customTitle || f.title}${f.customTitle ? html` <span class="muted small">(${f.title})</span>` : ''}`, f.subtitle || '—', mapsLink(f.latitude, f.longitude)]), { emptyText: 'No favorites synced.' })}
-          <h3>Recent searches (${recents.length})</h3>${table(['Place', 'Address', 'When', 'Location'], recents.slice().sort((a, b) => new Date(b.date) - new Date(a.date)).map(r => [r.title, r.subtitle || '—', fmtDate(r.date), mapsLink(r.latitude, r.longitude)]), { emptyText: 'No recent searches synced.' })}`.s;
+          <h3>Recent searches (${recents.length})</h3>${table(['Place', 'Address', 'When', 'Location'], recents.slice().sort((a, b) => new Date(b.date) - new Date(a.date)).map(r => [r.title, r.subtitle || '—', stamp(r.date), mapsLink(r.latitude, r.longitude)]), { emptyText: 'No recent searches synced.' })}`.s;
       } else if (which === 'reports') {
         const rows = await api.userReports(id); if (!ctx.alive()) return;
-        panel.innerHTML = table(['Kind', 'When', 'Location', ''], rows.map(r => [r.kind, fmtDate(r.created_at), mapsLink(r.latitude, r.longitude), html`<a href="${href('/reports/' + r.id)}">Open</a>`]), { emptyText: 'No traffic reports from this user.' }).s;
+        panel.innerHTML = table(['Kind', 'When', 'Location', ''], rows.map(r => [r.kind, stamp(r.created_at), mapsLink(r.latitude, r.longitude), html`<a href="${href('/reports/' + r.id)}">Open</a>`]), { emptyText: 'No traffic reports from this user.' }).s;
       } else if (which === 'feedback') {
         const rows = await api.userFeedback(id); if (!ctx.alive()) return;
         panel.innerHTML = rows.length ? html`${rows.map(r => html`<a class="feedback-item" href="${href('/feedback/' + r.id)}"><div class="meta">${badge(kindLabel[r.kind] || r.kind)}${badge(cap(r.status), statusTone[r.status])}<span>${fmtDate(r.created_at)}</span></div><p class="text">${r.message}</p></a>`)}` : empty('No feedback from this user.').s;
@@ -177,5 +177,5 @@ async function legacyProfile(ctx, id) {
   const rows = await api.users({ offset: 0 }); const u = rows.find(r => r.user_id === id);
   if (!ctx.alive()) return;
   ctx.el.innerHTML = html`<p class="breadcrumb"><a href="#/users">Users</a> / ${u?.email || id}</p>
-    <section class="card"><h2>${u?.email || 'User'}</h2><dl class="kv"><dt>ID</dt><dd class="mono">${id}</dd>${u ? html`<dt>Provider</dt><dd>${u.provider || '—'}</dd><dt>Joined</dt><dd>${fmtDate(u.created_at)}</dd><dt>Last sign-in</dt><dd>${fmtDate(u.last_sign_in_at)}</dd><dt>Reports</dt><dd>${fmtNum(u.reports_count)}</dd>` : ''}</dl></section>${upgradeCard()}`.s;
+    <section class="card"><h2>${u?.email || 'User'}</h2><dl class="kv"><dt>ID</dt><dd class="mono">${id}</dd>${u ? html`<dt>Provider</dt><dd>${u.provider || '—'}</dd><dt>Joined</dt><dd>${stamp(u.created_at)}</dd><dt>Last sign-in</dt><dd>${stamp(u.last_sign_in_at)}</dd><dt>Reports</dt><dd>${fmtNum(u.reports_count)}</dd>` : ''}</dl></section>${upgradeCard()}`.s;
 }
