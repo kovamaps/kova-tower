@@ -21,7 +21,7 @@ function readForm(form) {
 
 export default async function feeds(ctx) {
   ctx.el.innerHTML = html`<section class="card">
-    <div class="card-head"><h2>Incident feeds</h2><div class="row"><button type="button" class="ghost sm" data-export>Export CSV</button><details class="collapse"><summary>Add feed</summary><form data-add class="stack" style="margin-top:10px">${fields()}<div class="row"><button class="primary">Add feed</button></div></form></details></div></div>
+    <div class="card-head"><h2>Incident feeds</h2><div class="row"><button type="button" class="ghost sm" data-export>Export CSV</button><details class="collapse"><summary>Add feed</summary><form data-add class="stack">${fields()}<div class="row"><button class="primary">Add feed</button></div></form></details></div></div>
     <p class="muted small">State DOT work-zone feeds. Disabled feeds stay listed but are skipped by the app.</p>
     <div data-list><p class="loading">Loading…</p></div></section>`.s;
   qs('[data-add]', ctx.el).onsubmit = async e => {
@@ -36,7 +36,7 @@ export default async function feeds(ctx) {
     let tags = {}; try { tags = await api.tagsFor('feed', rows.map(r => r.url)); } catch (e) { if (!e.needsUpgrade) throw e; }
     if (!ctx.alive()) return;
     list.innerHTML = table(['State', 'Name', 'Format', 'Feed', 'Terms', 'Updated', 'Enabled'], rows.map(r => [
-      html`<strong>${r.state}</strong>`, html`${r.name} <span class="chips">${tagChips(tags[r.url])}</span>`, r.format, extLink(r.url, 'Feed URL'), r.terms_url ? extLink(r.terms_url, 'Terms') : '—', html`<span title="${fmtDate(r.updated_at)}">${rel(r.updated_at)}</span>`,
+      html`<a class="row-link" href="${href('/feeds/' + encodeURIComponent(r.url))}">${r.state}</a>`, html`${r.name} <span class="chips">${tagChips(tags[r.url])}</span>`, r.format, extLink(r.url, 'Feed URL'), r.terms_url ? extLink(r.terms_url, 'Terms') : '—', html`<span title="${fmtDate(r.updated_at)}">${rel(r.updated_at)}</span>`,
       html`<input type="checkbox" data-toggle="${r.url}" aria-label="Enabled: ${r.name}" ${raw(r.enabled ? 'checked' : '')}>`,
     ]), { clickable: true, rowId: i => rows[i].url, emptyText: 'No feeds configured.' }).s;
     qsa('tr[data-id]', list).forEach(tr => tr.onclick = e => { if (e.target.closest('a,input,button')) return; location.hash = '/feeds/' + encodeURIComponent(tr.dataset.id); });
@@ -53,9 +53,9 @@ export async function feedDetail(ctx) {
   ctx.el.innerHTML = html`
     <p class="breadcrumb"><a href="#/feeds">Incident feeds</a> / ${f.state}</p>
     <div class="grid two">
-      <section class="card"><div class="card-head"><h2>${f.name}</h2><label class="inline" style="margin:0"><input type="checkbox" data-enabled ${raw(f.enabled ? 'checked' : '')}> Enabled</label></div>
+      <section class="card"><div class="card-head"><h2>${f.name}</h2><label class="inline"><input type="checkbox" data-enabled ${raw(f.enabled ? 'checked' : '')}> Enabled</label></div>
         <dl class="kv"><dt>Feed</dt><dd>${extLink(f.url, f.url)}</dd><dt>Terms</dt><dd>${f.terms_url ? extLink(f.terms_url, f.terms_url) : '—'}</dd><dt>Updated</dt><dd>${fmtDate(f.updated_at)}</dd></dl>
-        <h3 style="margin:16px 0 8px">Edit</h3>
+        <h3>Edit</h3>
         <form data-edit class="stack">${fields(f)}<div class="row"><button class="primary">Save changes</button><span class="muted small">The URL is the key and cannot change.</span></div></form></section>
       <div class="stack"><section class="card" data-annotations></section><section class="card"><h2>Admin history</h2><div data-audit></div></section></div>
     </div>`.s;

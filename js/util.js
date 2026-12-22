@@ -62,21 +62,48 @@ export const href = (path, query) => {
 export const go = (path, query) => { location.hash = href(path, query).slice(1); };
 
 export const badge = (text, tone = '') => html`<span class="badge ${tone}">${text}</span>`;
-export const empty = (text = 'Nothing here yet.') => html`<div class="empty"><span class="empty-mark" aria-hidden="true"></span><p>${text}</p></div>`;
-/** rows: arrays of cells (escaped unless built with html``). opts.rowId(i) puts an escaped data-id on row i. */
-export const table = (headers, rows, opts = {}) => rows.length
-  ? html`<div class="scroll"><table class="${opts.clickable ? 'clickable' : ''}"><thead><tr>${headers.map(h => html`<th scope="col">${h}</th>`)}</tr></thead><tbody>${rows.map((cells, i) => { const id = opts.rowId ? opts.rowId(i) : null; return html`<tr${id == null ? '' : html` data-id="${id}"`}>${cells.map(c => html`<td>${c}</td>`)}</tr>`; })}</tbody></table></div>`
-  : empty(opts.emptyText);
+export const empty = (text = 'Nothing here yet.') => html`<div class="empty"><p>${text}</p></div>`;
+/** Database words ("new", "map_data") as they read in the interface. */
+export const cap = s => { const t = String(s ?? '').replace(/_/g, ' '); return t.charAt(0).toUpperCase() + t.slice(1); };
 
-/** Compact single-series bar chart; data is [{day, n}]. One series, so no legend. */
+// Columns are laid out by what they hold: numbers right (rN), times, versions and coordinates in the mono face (mN), and
+// long text (wN), which gets two of the three columns in a phone record. Build numbers are names, not amounts.
+// The class sits on the table, so cells stay plain; styles.css maps rN/mN to the Nth column.
+const NUMERIC = /^[<≥~+−-]?\d[\d,]*(\.\d+)?\s?(%|mph|m|[KMGT]?B)?(\s*\([^)]*\))?$/;
+const TIMELIKE = /^(\d+(mo|[ywdhm]) (ago|from now)|just now|never|v?\d+(\.\d+){2,}(\s*[·(]?\s*\w+\)?)?)$/i;
+const COORDS = /^-?\d+\.\d+, -?\d+\.\d+$/;
+const cellText = c => part(c).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+const columnClasses = (headers, rows) => rows[0].map((_, i) => {
+  const texts = rows.map(r => cellText(r[i])).filter(t => t && !/^[—–]$/.test(t));
+  if (!texts.length) return '';
+  if (headers[i] === 'Build') return `m${i + 1}`;
+  if (texts.every(t => NUMERIC.test(t))) return `r${i + 1}`;
+  if (texts.every(t => TIMELIKE.test(t))) return `m${i + 1}`;
+  const wide = i && texts.some(t => t.length > 16) ? `w${i + 1}` : '';
+  return texts.every(t => COORDS.test(t)) ? `m${i + 1} ${wide}` : wide;
+});
+/** rows: arrays of cells (escaped unless built with html``). opts.rowId(i) puts an escaped data-id on row i.
+ *  Tables wider than three columns turn into labelled records on a phone ("stacks" in styles.css); the explicit
+ *  roles keep them tables for assistive technology when their display changes. */
+export function table(headers, rows, opts = {}) {
+  if (!rows.length) return empty(opts.emptyText);
+  const stacks = headers.length > 3;
+  const cls = [opts.clickable && 'clickable', stacks && 'stacks', ...columnClasses(headers, rows)].filter(Boolean).join(' ');
+  const td = (c, i) => stacks ? html`<td role="cell"${i && headers[i] ? html` data-label="${headers[i]}"` : ''}>${c}</td>` : html`<td>${c}</td>`;
+  const tr = (cells, i) => { const id = opts.rowId ? opts.rowId(i) : null; return html`<tr${stacks ? html` role="row"` : ''}${id == null ? '' : html` data-id="${id}"`}>${cells.map(td)}</tr>`; };
+  return html`<div class="scroll"><table class="${cls}"${stacks ? html` role="table"` : ''}><thead${stacks ? html` role="rowgroup"` : ''}><tr${stacks ? html` role="row"` : ''}>${headers.map(h => html`<th scope="col"${stacks ? html` role="columnheader"` : ''}>${h}</th>`)}</tr></thead><tbody${stacks ? html` role="rowgroup"` : ''}>${rows.map(tr)}</tbody></table></div>`;
+}
+
+/** Compact single-series bar chart; data is [{day, n}]. One series, so no legend. The SVG holds only bars and
+ *  stretches to its column; labels are HTML, so they keep their size at any width. */
 export function barChart(label, days) {
   if (!Array.isArray(days) || !days.length) return raw('');
   const max = Math.max(1, ...days.map(d => +d.n)), total = days.reduce((a, d) => a + +d.n, 0);
-  const w = 600, h = 100, pad = 2, bw = w / days.length;
   const fmt = d => new Date(d + 'T00:00:00').toLocaleDateString(undefined, {month: 'short', day: 'numeric'});
-  const bars = days.map((d, i) => { const bh = Math.round(+d.n / max * (h - 14)); return html`<rect x="${(i * bw + pad).toFixed(1)}" y="${h - bh}" width="${(bw - pad * 2).toFixed(1)}" height="${bh}" rx="2"><title>${fmt(d.day)}: ${d.n}</title></rect>`; });
-  return html`<div class="chart"><div class="chart-head"><h3>${label}</h3><span class="muted small">${fmtNum(total)} total · peak ${fmtNum(max)}/day</span></div>
-    <svg viewBox="0 0 ${w} ${h + 14}" role="img" aria-label="${label}, ${total} total"><defs><linearGradient id="towerBar" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--accent-2)"/><stop offset="1" stop-color="var(--accent-deep)"/></linearGradient></defs><line x1="0" y1="${h}" x2="${w}" y2="${h}"/>${bars}<text class="axis" x="0" y="${h + 12}">${fmt(days[0].day)}</text><text class="axis" x="${w}" y="${h + 12}" text-anchor="end">${fmt(days[days.length - 1].day)}</text></svg>
+  const bars = days.map((d, i) => { const h = +d.n > 0 ? Math.max(2, +d.n / max * 100) : 0; return html`<g><title>${fmt(d.day)}: ${fmtNum(d.n)}</title><rect class="hit" x="${i}" y="0" width="1" height="100"/><rect class="bar" x="${i}" y="${(100 - h).toFixed(1)}" width="1" height="${h.toFixed(1)}"/></g>`; });
+  return html`<div class="chart"><div class="chart-head"><h3>${label}</h3><span>${fmtNum(total)} total, peak ${fmtNum(max)}</span></div>
+    <svg viewBox="0 0 ${days.length} 100" preserveAspectRatio="none" role="img" aria-label="${label}, ${total} total">${bars}</svg>
+    <div class="axis" aria-hidden="true"><span>${fmt(days[0].day)}</span><span>${fmt(days[days.length - 1].day)}</span></div>
     <details><summary>Show as table</summary>${table(['Day', 'Count'], days.filter(d => +d.n).map(d => [d.day, d.n]), {emptyText: 'No activity in this window.'})}</details></div>`;
 }
 

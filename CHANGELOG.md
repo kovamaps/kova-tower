@@ -2,6 +2,15 @@
 
 Tower uses the shared Kova version (semantic version plus a build number that only goes up). Releases are tagged `tower-v<version>`. Database migrations in `supabase/migrations/` are numbered separately.
 
+## Unreleased · UI overhaul (no migration)
+
+- New look for every page, both themes, desktop, collapsed sidebar and phone. Same routes, data, controls and roles; no schema, RPC or migration change. `styles.css` is rewritten as one set of tokens: Geist for text and Geist Mono for numbers, versions, coordinates, IDs and times; six font sizes and three weights; a 4px spacing grid; flat panels with hairlines instead of gradients, shadows and boxes inside boxes.
+- The fonts are served from `fonts/` (SIL OFL 1.1, `fonts/OFL.txt`) and cached by the service worker, so Tower no longer loads anything from Google Fonts. The Content-Security-Policy drops `fonts.googleapis.com` and `fonts.gstatic.com`.
+- Tables: `table()` in `js/util.js` aligns columns by what they hold (numbers right, times and versions in mono). On a phone a table with more than three columns becomes labelled records instead of scrolling sideways, and keeps its table roles for screen readers. User, report, venue, feed and admin rows have a real link in the first cell, so they open from the keyboard.
+- Charts: bars and the usage heatmap fill their column and their labels stay 12px at any width (they shrank to about 5px on a phone). Hover text, "Show as table" and the accessible names stay.
+- Settings that save on or off (App controls, venues, feeds, digest, notifications) are drawn as switches; picking rows stays a checkbox. Native controls and scrollbars follow the theme button, and so does the browser's toolbar color.
+- Fixed on the way: tag chips on a feedback row were links inside a link, which broke the row apart; checkboxes in App controls shrank to dots; feedback events showed the feed icon and report, error and map-data events a plain dot; the phone search box was squashed (it is now an icon that opens over the bar); the Admins table was cut off beside the digest card; keyboard focus drew long lines around the page.
+
 ## Unreleased · Data health page (no migration)
 
 - New **Data health** page (`#/health`, in the sidebar under Records): one place to check that every feed and data-collection pipeline is running, with each source graded OK / Check / Failing / Unknown, worst first, a "Problems only" filter and CSV export. Areas: Venues & floors (per kind: venues on, Mapbox floor plans, airports without one, venues with no plan source; the nightly OpenStreetMap indoor-plan job's freshness), Speed cameras (per source: empty, switched off, or not refreshed in 180 days / a year), Traffic feeds (each work-zone feed on, https and with terms; states with an enabled feed; driver traffic reports in the last 24 hours) and Pipelines (speed-limit sources and transit regions by import age, drive-coverage reports by last day and empty days in the last 14, lane tiles past fresh-until, the daily digest's last run).

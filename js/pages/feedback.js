@@ -1,6 +1,6 @@
 // Feedback inbox and the per-item record page.
 'use strict';
-import { html, raw, qs, qsa, fmtDate, rel, href, badge, isEmail, kindLabel, statusTone, upgradeCard, empty, downloadCSV } from '../util.js';
+import { html, raw, qs, qsa, fmtDate, rel, href, badge, isEmail, kindLabel, statusTone, upgradeCard, empty, downloadCSV, cap } from '../util.js';
 import * as api from '../api.js';
 import { annotations, auditList, tagChips } from '../records.js';
 
@@ -10,12 +10,12 @@ export default async function feedback(ctx) {
   const q = { kind: ctx.query.kind || '', status: ctx.query.status || '', search: ctx.query.q || '' };
   ctx.el.innerHTML = html`<section class="card">
     <form class="toolbar" data-filter>
-      <label>Search<input name="q" type="search" value="${q.search}" placeholder="Message contains…"></label><a class="chip" style="align-self:center" href="${href('/feedback', { q: '[indoor]', kind: 'map_data' })}" title="Indoor floor-plan problems reported from the iPhone app">Indoor reports</a>
+      <label>Search<input name="q" type="search" value="${q.search}" placeholder="Message contains…"></label>
       <label class="narrow">Kind<select name="kind"><option value="">All kinds</option>${KINDS.map(k => html`<option value="${k}" ${raw(k === q.kind ? 'selected' : '')}>${kindLabel[k]}</option>`)}</select></label>
-      <label class="narrow">Status<select name="status"><option value="">All statuses</option>${STATUSES.map(s => html`<option value="${s}" ${raw(s === q.status ? 'selected' : '')}>${s}</option>`)}</select></label>
-      <button type="submit">Apply</button><button type="button" class="ghost" data-export title="Download the loaded rows as CSV">Export CSV</button>
+      <label class="narrow">Status<select name="status"><option value="">All statuses</option>${STATUSES.map(s => html`<option value="${s}" ${raw(s === q.status ? 'selected' : '')}>${cap(s)}</option>`)}</select></label>
+      <button type="submit">Apply</button><a class="btn ghost" href="${href('/feedback', { q: '[indoor]', kind: 'map_data' })}" title="Indoor floor-plan problems reported from the iPhone app">Indoor reports</a><button type="button" class="ghost" data-export title="Download the loaded rows as CSV">Export CSV</button>
     </form>
-    <div class="bulkbar" data-bulk hidden><label class="inline" style="margin:0"><input type="checkbox" data-all> <span data-count>0 selected</span></label><span class="spacer"></span><button type="button" class="sm" data-mark="seen">Mark seen</button><button type="button" class="sm" data-mark="done">Mark done</button><button type="button" class="sm danger" data-bulkdel>Delete</button></div>
+    <div class="bulkbar" data-bulk hidden><label class="inline"><input type="checkbox" data-all> <span data-count>0 selected</span></label><span class="spacer"></span><button type="button" class="sm" data-mark="seen">Mark seen</button><button type="button" class="sm" data-mark="done">Mark done</button><button type="button" class="sm danger" data-bulkdel>Delete</button></div>
     <div data-list><p class="loading">Loading…</p></div>
     <div class="paging"><button data-more hidden>Load more</button><span class="muted small" data-status></span></div>
   </section>`.s;
@@ -32,8 +32,8 @@ export default async function feedback(ctx) {
     let tags = {}; try { tags = await api.tagsFor('feedback', rows.map(r => r.id)); } catch (e) { if (!e.needsUpgrade) throw e; }
     if (!ctx.alive()) return;
     list.innerHTML = rows.length ? html`${rows.map(r => { const d = r.diagnostics || {}; return html`<div class="selectable"><input type="checkbox" data-pick="${r.id}" aria-label="Select"><a class="feedback-item" href="${href('/feedback/' + r.id)}">
-      <div class="top">${badge(kindLabel[r.kind] || r.kind)}${r.kind === 'map_data' && (r.message || '').startsWith('[indoor]') ? badge('Indoor', 'tone-new') : ''}${badge(r.status, statusTone[r.status])}<span title="${fmtDate(r.created_at)}">${rel(r.created_at)}</span>${r.contact ? html`<span>· ${r.contact}</span>` : ''}${d.app_version || d.appVersion ? html`<span>· v${d.app_version || d.appVersion}</span>` : ''}${r.screenshot_path ? html`<span>· 📎 screenshot</span>` : ''}${tagChips(tags[r.id])}</div>
-      <p class="text">${r.message}</p>${r.admin_note ? html`<p class="muted small" style="margin:4px 0 0">Triage: ${r.admin_note}</p>` : ''}</a></div>`; })}` : empty('No feedback matches these filters.').s;
+      <div class="meta">${badge(kindLabel[r.kind] || r.kind)}${r.kind === 'map_data' && (r.message || '').startsWith('[indoor]') ? badge('Indoor', 'tone-new') : ''}${badge(cap(r.status), statusTone[r.status])}<span title="${fmtDate(r.created_at)}">${rel(r.created_at)}</span>${r.contact ? html`<span>${r.contact}</span>` : ''}${d.app_version || d.appVersion ? html`<span>v${d.app_version || d.appVersion}</span>` : ''}${r.screenshot_path ? html`<span>Screenshot</span>` : ''}</div>
+      <p class="text">${r.message}</p>${r.admin_note ? html`<p class="muted small">Triage: ${r.admin_note}</p>` : ''}</a>${tags[r.id]?.length ? html`<div class="chips">${tagChips(tags[r.id])}</div>` : ''}</div>`; })}` : empty('No feedback matches these filters.').s;
     more.hidden = page.length < api.PAGE; more.disabled = false; status.textContent = `${rows.length} shown`;
     bulk.hidden = !rows.length; selected.clear(); syncBulk();
     qsa('[data-pick]', list).forEach(c => c.onchange = () => { c.checked ? selected.add(c.dataset.pick) : selected.delete(c.dataset.pick); syncBulk(); });
@@ -59,21 +59,21 @@ export async function feedbackDetail(ctx) {
     <div class="grid two">
       <section class="card">
         <div class="card-head"><div class="row">${badge(kindLabel[r.kind] || r.kind)}<span class="muted">${fmtDate(r.created_at)}</span></div>
-          <label class="inline" style="margin:0">Status <select data-status>${['new', 'seen', 'done'].map(s => html`<option ${raw(s === r.status ? 'selected' : '')}>${s}</option>`)}</select></label></div>
+          <label class="inline">Status <select data-status>${['new', 'seen', 'done'].map(s => html`<option value="${s}" ${raw(s === r.status ? 'selected' : '')}>${cap(s)}</option>`)}</select></label></div>
         <p class="message">${r.message}</p>
-        <dl class="kv" style="margin-top:14px">
+        <dl class="kv">
           <dt>From</dt><dd>${r.user_id ? html`<a href="${href('/users/' + r.user_id)}">${userLabel?.display_name || userLabel?.email || r.user_id}</a>` : 'Anonymous (not signed in)'}</dd>
           <dt>Contact</dt><dd>${r.contact ? (isEmail(r.contact) && !r.contact.includes('•') ? html`<a href="mailto:${encodeURIComponent(r.contact)}?subject=${encodeURIComponent('Re: your Kova Maps feedback')}">${r.contact}</a>` : r.contact) : 'Not provided'}</dd>
           <dt>Screenshot</dt><dd>${r.screenshot_path ? html`<button type="button" class="sm" data-shot>Open screenshot (5-minute link)</button>` : 'None'}</dd>
           <dt>ID</dt><dd class="mono">${r.id}</dd>
         </dl>
-        <h3 style="margin:16px 0 6px">Diagnostics</h3>
+        <h3>Diagnostics</h3>
         ${Object.keys(d).length ? html`<dl class="kv">${Object.entries(d).map(([k, v]) => html`<dt>${k}</dt><dd>${typeof v === 'object' ? JSON.stringify(v) : String(v)}</dd>`)}</dl>` : html`<p class="muted">None attached.</p>`}
-        <h3 style="margin:16px 0 6px">Triage note</h3>
-        <p class="muted small" style="margin-top:0">A short working note on the item itself. Longer discussion belongs in Notes.</p>
+        <h3>Triage note</h3>
+        <p class="muted small">A short working note on the item itself. Longer discussion belongs in Notes.</p>
         <textarea data-triage maxlength="4000" placeholder="e.g. Reproduced on iOS 27.1, fix in 1.1">${r.admin_note || ''}</textarea>
-        <div class="row" style="margin-top:8px"><button type="button" data-save-triage>Save triage note</button><span class="muted small" data-saved></span></div>
-        <div class="row" style="margin-top:22px;padding-top:14px;border-top:1px solid var(--line)"><button type="button" class="danger sm" data-delete>Delete this feedback</button><span class="muted small">Removes the item and its screenshot. Audited.</span></div>
+        <div class="row"><button type="button" data-save-triage>Save triage note</button><span class="muted small" data-saved></span></div>
+        <div class="card-foot"><button type="button" class="danger sm" data-delete>Delete this feedback</button><span class="muted small">Removes the item and its screenshot. Audited.</span></div>
       </section>
       <div class="stack">
         <section class="card" data-annotations></section>

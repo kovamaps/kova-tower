@@ -1,7 +1,7 @@
 // The user directory and per-user profile pages. Account actions call the admin_* functions,
 // which refuse to act on the signed-in admin's own account.
 'use strict';
-import { html, raw, qs, qsa, fmtDate, fmtNum, rel, href, badge, table, initials, mapsLink, kindLabel, statusTone, copy, upgradeCard, empty, downloadCSV, safeImageURL } from '../util.js';
+import { html, raw, qs, qsa, fmtDate, fmtNum, rel, href, badge, table, initials, mapsLink, kindLabel, statusTone, copy, upgradeCard, empty, downloadCSV, safeImageURL, cap } from '../util.js';
 import { platformUsersCard } from '../platform-users.js';
 import { usageHeatmapCard, usageHeatmapBody, heatmapUpgradeCard, WINDOWS } from '../usage-heatmap.js';
 import * as api from '../api.js';
@@ -10,10 +10,10 @@ import { annotations, auditList } from '../records.js';
 const FILTERS = [['', 'Everyone'], ['admins', 'Admins'], ['disabled', 'Disabled'], ['sync', 'With sync'], ['reporters', 'Has reported']];
 const isBanned = u => u.banned_until && new Date(u.banned_until) > new Date();
 const flags = u => html`${u.is_admin ? badge('Admin', 'accent') : ''} ${isBanned(u) ? badge('Disabled', 'danger') : ''}`;
-const userLabel = u => u.display_name ? html`<strong>${u.display_name}</strong><br><span class="muted small">${u.email || 'No email'}</span>` : html`<strong>${u.email || 'No email'}</strong>`;
+const userLabel = u => u.display_name ? html`<a class="row-link" href="${href('/users/' + u.user_id)}">${u.display_name}</a><br><span class="muted small">${u.email || 'No email'}</span>` : html`<a class="row-link" href="${href('/users/' + u.user_id)}">${u.email || 'No email'}</a>`;
 
 export default async function users(ctx) {
-  api.platformUsers().then(d => { const host = ctx.alive() && qs('[data-platform-users]', ctx.el); if (host) host.innerHTML = platformUsersCard(d).s + '<div style="height:18px"></div>'; }).catch(e => { if (!e.needsUpgrade) console.warn(e); });
+  api.platformUsers().then(d => { const host = ctx.alive() && qs('[data-platform-users]', ctx.el); if (host) host.innerHTML = platformUsersCard(d).s; }).catch(e => { if (!e.needsUpgrade) console.warn(e); });
   const q = { search: ctx.query.q || '', sort: ctx.query.sort || 'desc', filter: ctx.query.filter || '' };
   ctx.el.innerHTML = html`<div data-platform-users></div><div data-usage-heatmap></div><section class="card">
     <form class="toolbar" data-filter>
@@ -37,12 +37,12 @@ export default async function users(ctx) {
     }).catch(e => {
       if (seq !== heatSeq || !ctx.alive()) return;
       const host = qs('[data-usage-heatmap]', ctx.el);
-      if (host && e.needsUpgrade) host.innerHTML = heatmapUpgradeCard().s + '<div style="height:18px"></div>';
+      if (host && e.needsUpgrade) host.innerHTML = heatmapUpgradeCard().s;
       else { const body = qs('[data-heat-body]', ctx.el); if (body) { body.innerHTML = html`<p class="muted">Could not load the chart.</p>`.s; body.removeAttribute('aria-busy'); } console.warn(e); }
     });
   };
   const heatHost = qs('[data-usage-heatmap]', ctx.el);
-  heatHost.innerHTML = usageHeatmapCard(heat).s + '<div style="height:18px"></div>';
+  heatHost.innerHTML = usageHeatmapCard(heat).s;
   qsa('[data-heat-filter] select', heatHost).forEach(s => s.onchange = () => {
     if (s.name === 'days') heat.days = WINDOWS.some(([d]) => d === +s.value) ? +s.value : 28;
     else heat.platform = ['ios', 'android', 'web'].includes(s.value) ? s.value : '';
@@ -62,7 +62,7 @@ export default async function users(ctx) {
     if (!ctx.alive()) return;
     rows = offset ? rows.concat(page) : page;
     list.innerHTML = table(['User', 'Provider', 'Joined', 'Last sign-in', 'Reports', 'Feedback', 'Sync', ''], rows.map(u => [
-      html`${userLabel(u)}<br><span class="mono muted">${u.user_id.slice(0, 8)}</span>`, u.provider || '—', html`<span title="${fmtDate(u.created_at)}">${rel(u.created_at)}</span>`,
+      html`${userLabel(u)} <span class="mono muted">${u.user_id.slice(0, 8)}</span>`, u.provider ? cap(u.provider) : '—', html`<span title="${fmtDate(u.created_at)}">${rel(u.created_at)}</span>`,
       html`<span title="${fmtDate(u.last_sign_in_at)}">${u.last_sign_in_at ? rel(u.last_sign_in_at) : 'Never'}</span>`, fmtNum(u.reports_count), u.feedback_count != null ? fmtNum(u.feedback_count) : '—',
       u.has_sync ? html`<span title="${fmtDate(u.sync_updated_at)}">${u.favorites_count != null ? `${u.favorites_count} fav · ${u.recents_count} recent` : 'Saved'}</span>` : html`<span class="muted">None</span>`, flags(u),
     ]), { clickable: true, rowId: i => rows[i].user_id, emptyText: 'No users match.' }).s;
@@ -89,8 +89,8 @@ export async function userProfile(ctx) {
     <section class="card">
       <div class="profile-head">
         <div class="avatar">${safeImageURL(u.avatar_url) ? html`<img src="${safeImageURL(u.avatar_url)}" alt="" referrerpolicy="no-referrer">` : initials(u.display_name, u.email)}</div>
-        <div class="who"><h2>${u.display_name || u.email || 'No email'}</h2><p class="muted" style="margin:0">${u.display_name ? u.email + ' · ' : ''}<span class="mono">${u.user_id}</span> <button type="button" class="sm ghost" data-copy="${u.user_id}">Copy ID</button></p>
-          <div class="chips" style="margin-top:6px">${u.is_admin ? badge('Admin', 'accent') : ''}${banned ? badge('Disabled until ' + fmtDate(u.banned_until), 'danger') : badge('Active', 'ok')}${self ? badge('This is you') : ''}${u.email_confirmed_at ? '' : badge('Email unconfirmed', 'tone-seen')}</div></div>
+        <div class="who"><h2>${u.display_name || u.email || 'No email'}</h2><p class="muted">${u.display_name ? html`<span>${u.email}</span>` : ''}<span class="mono">${u.user_id}</span> <button type="button" class="sm ghost" data-copy="${u.user_id}">Copy ID</button></p>
+          <div class="chips">${u.is_admin ? badge('Admin', 'accent') : ''}${banned ? badge('Disabled until ' + fmtDate(u.banned_until), 'danger') : badge('Active', 'ok')}${self ? badge('This is you') : ''}${u.email_confirmed_at ? '' : badge('Email unconfirmed', 'tone-seen')}</div></div>
         <div class="actions row">
           ${banned ? html`<button type="button" data-act="enable" ${raw(self ? 'disabled' : '')}>Enable account</button>` : html`<button type="button" data-act="disable" ${raw(self ? 'disabled' : '')}>Disable account</button>`}
           ${u.is_admin ? html`<button type="button" class="owner-only" data-act="revoke" ${raw(self ? 'disabled' : '')}>Revoke admin</button>` : html`<button type="button" class="owner-only" data-act="grant">Make admin</button>`}
@@ -99,7 +99,7 @@ export async function userProfile(ctx) {
           <button type="button" class="danger owner-only" data-act="delete" ${raw(self ? 'disabled' : '')}>Delete account</button>
         </div>
       </div>
-      <div class="tiles" style="margin-top:16px">
+      <div class="tiles">
         <div class="tile"><strong>${fmtNum(u.reports_count)}</strong><span>Traffic reports</span></div>
         <div class="tile"><strong>${fmtNum(u.feedback_count)}</strong><span>Feedback sent</span></div>
         <div class="tile"><strong>${u.sync ? fmtNum(u.sync.favorites_count ?? 0) : '—'}</strong><span>Favorites synced</span></div>
@@ -117,12 +117,12 @@ export async function userProfile(ctx) {
     panel.innerHTML = '<p class="loading">Loading…</p>';
     try {
       if (which === 'overview') {
-        panel.innerHTML = html`<div class="grid two"><div><h3 class="muted small" style="margin-bottom:8px">Account</h3><dl class="kv">
+        panel.innerHTML = html`<div class="grid two"><div><h3>Account</h3><dl class="kv">
             <dt>Email</dt><dd>${u.email || '—'}</dd><dt>Phone</dt><dd>${u.phone || '—'}</dd>
             <dt>Sign-in providers</dt><dd>${(u.identities || []).length ? u.identities.map(i => html`${i.provider} <span class="muted small">(linked ${rel(i.created_at)})</span>`).reduce((a, b) => html`${a}<br>${b}`) : (u.provider || '—')}</dd>
             <dt>Joined</dt><dd>${fmtDate(u.created_at)}</dd><dt>Last sign-in</dt><dd>${fmtDate(u.last_sign_in_at)}</dd><dt>Email confirmed</dt><dd>${u.email_confirmed_at ? fmtDate(u.email_confirmed_at) : 'No'}</dd>
             <dt>Status</dt><dd>${banned ? 'Disabled until ' + fmtDate(u.banned_until) : 'Active'}</dd></dl></div>
-          <div><h3 class="muted small" style="margin-bottom:8px">Sync</h3>${u.sync ? html`<dl class="kv"><dt>Last synced</dt><dd>${fmtDate(u.sync.updated_at)}</dd><dt>Favorites</dt><dd>${fmtNum(u.sync.favorites_count)}</dd><dt>Recent searches</dt><dd>${fmtNum(u.sync.recents_count)}</dd></dl>` : html`<p class="muted">This user has never synced from the app.</p>`}</div></div><div style="margin-top:16px"><h3 class="muted small" style="margin-bottom:8px">Apps and devices</h3><div data-devices><p class="loading">Loading…</p></div></div>`.s;
+          <div><h3>Sync</h3>${u.sync ? html`<dl class="kv"><dt>Last synced</dt><dd>${fmtDate(u.sync.updated_at)}</dd><dt>Favorites</dt><dd>${fmtNum(u.sync.favorites_count)}</dd><dt>Recent searches</dt><dd>${fmtNum(u.sync.recents_count)}</dd></dl>` : html`<p class="muted">This user has never synced from the app.</p>`}</div></div><h3>Apps and devices</h3><div data-devices><p class="loading">Loading…</p></div>`.s;
         api.userDevices(u.user_id).then(rows => { const host = panel.querySelector('[data-devices]'); if (!host) return; const P = { ios: 'iOS', android: 'Android', web: 'Web' };
           host.innerHTML = table(['App', 'Version', 'Device', 'First seen', 'Last seen'], rows.map(r => [P[r.platform] || r.platform, html`${r.app_version}${r.build ? html` <span class="muted small">(${r.build})</span>` : ''}`, r.os_version || '—', fmtDate(r.first_seen), rel(r.last_seen)]), { emptyText: 'No app has checked in while signed in to this account yet.' }).s; })
           .catch(e => { const host = panel.querySelector('[data-devices]'); if (host) host.innerHTML = html`<p class="muted small">${e.message}</p>`.s; });
@@ -130,14 +130,14 @@ export async function userProfile(ctx) {
         const s = await api.userSync(id); if (!ctx.alive()) return;
         const favs = Array.isArray(s?.favorites) ? s.favorites : [], recents = Array.isArray(s?.recents) ? s.recents : [];
         panel.innerHTML = html`<p class="muted small">Private user data. Shown here for support purposes only.</p>
-          <h3 style="margin:12px 0 6px">Favorites (${favs.length})</h3>${table(['Place', 'Address', 'Location'], favs.map(f => [html`${f.emoji ? f.emoji + ' ' : ''}${f.customTitle || f.title}${f.customTitle ? html` <span class="muted small">(${f.title})</span>` : ''}`, f.subtitle || '—', mapsLink(f.latitude, f.longitude)]), { emptyText: 'No favorites synced.' })}
-          <h3 style="margin:18px 0 6px">Recent searches (${recents.length})</h3>${table(['Place', 'Address', 'When', 'Location'], recents.slice().sort((a, b) => new Date(b.date) - new Date(a.date)).map(r => [r.title, r.subtitle || '—', fmtDate(r.date), mapsLink(r.latitude, r.longitude)]), { emptyText: 'No recent searches synced.' })}`.s;
+          <h3>Favorites (${favs.length})</h3>${table(['Place', 'Address', 'Location'], favs.map(f => [html`${f.emoji ? f.emoji + ' ' : ''}${f.customTitle || f.title}${f.customTitle ? html` <span class="muted small">(${f.title})</span>` : ''}`, f.subtitle || '—', mapsLink(f.latitude, f.longitude)]), { emptyText: 'No favorites synced.' })}
+          <h3>Recent searches (${recents.length})</h3>${table(['Place', 'Address', 'When', 'Location'], recents.slice().sort((a, b) => new Date(b.date) - new Date(a.date)).map(r => [r.title, r.subtitle || '—', fmtDate(r.date), mapsLink(r.latitude, r.longitude)]), { emptyText: 'No recent searches synced.' })}`.s;
       } else if (which === 'reports') {
         const rows = await api.userReports(id); if (!ctx.alive()) return;
         panel.innerHTML = table(['Kind', 'When', 'Location', ''], rows.map(r => [r.kind, fmtDate(r.created_at), mapsLink(r.latitude, r.longitude), html`<a href="${href('/reports/' + r.id)}">Open</a>`]), { emptyText: 'No traffic reports from this user.' }).s;
       } else if (which === 'feedback') {
         const rows = await api.userFeedback(id); if (!ctx.alive()) return;
-        panel.innerHTML = rows.length ? html`${rows.map(r => html`<a class="feedback-item" href="${href('/feedback/' + r.id)}"><div class="top">${badge(kindLabel[r.kind] || r.kind)}${badge(r.status, statusTone[r.status])}<span>${fmtDate(r.created_at)}</span></div><p class="text">${r.message}</p></a>`)}` : empty('No feedback from this user.').s;
+        panel.innerHTML = rows.length ? html`${rows.map(r => html`<a class="feedback-item" href="${href('/feedback/' + r.id)}"><div class="meta">${badge(kindLabel[r.kind] || r.kind)}${badge(cap(r.status), statusTone[r.status])}<span>${fmtDate(r.created_at)}</span></div><p class="text">${r.message}</p></a>`)}` : empty('No feedback from this user.').s;
       } else if (which === 'notes') {
         await annotations(panel, 'user', id, ctx);
       } else if (which === 'history') {

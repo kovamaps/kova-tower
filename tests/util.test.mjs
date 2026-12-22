@@ -29,3 +29,17 @@ ok(r(ann2, [mixed]).find(x => x.platform === 'android')?.n === 1, 'mixed Android
 ok(!r(ann2, [{ ...mixed, no_keys: null }]).some(x => x.platform === 'android'), 'mixed row without no_keys: no Android claim (unknown)');
 ok(readersOf('android', { build: '3', n: 5 }) === 5 && readersOf('ios', { n: 4 }) === 4, 'readersOf full rows');
 ok(readersOf('android', { build: '2', n: 5 }) === 0, 'Android build 2 without keys: 0 readers');
+
+// table(): columns are classed by content; wide tables become labelled records on a phone and keep their roles.
+{
+  const { table, barChart, html, cap } = await import('../js/util.js');
+  const t = String(table(['User', 'Build', 'Reports', 'Seen', 'Location', ''], [['a', '84', '1,204', '3d ago', '25.70000, -80.20000', ''], ['b', 'dev', html`7 <span class="muted">(2 beta)</span>`, 'never', '—', html`<b>x</b>`]]));
+  ok(/<table class="stacks m2 r3 m4 m5 w5" role="table">/.test(t), 'columns: build and times mono, numbers right, coordinates mono and wide');
+  ok(t.includes('<td role="cell" data-label="Reports">1,204</td>') && !t.includes('data-label="User"') && !t.includes('data-label=""'), 'labels on all but the first and unnamed columns');
+  const s = String(table(['Day', 'Count'], [['2026-01-01', 3]]));
+  ok(s.includes('<td>2026-01-01</td>') && !s.includes('role=') && !s.includes('stacks'), 'a narrow table stays a plain table');
+  ok(String(table(['A"><i>', 'B', 'C', 'D'], [[1, 2, 3, 4], [1, 2, 3, 4]])).includes('&lt;i&gt;') && !String(table(['x', 'B"><i>', 'C', 'D'], [[1, 2, 3, 4]])).includes('<i>'), 'headers and labels are escaped');
+  const c = String(barChart('Sign-ups', [{ day: '2026-01-01', n: 0 }, { day: '2026-01-02', n: 4 }]));
+  ok((c.match(/class="bar"/g) || []).length === 2 && c.includes('height="0.0"') && c.includes('height="100.0"') && c.includes('Show as table') && c.includes('aria-label="Sign-ups, 4 total"'), 'bar chart: a bar per day, peak full height, table view and name');
+  ok(cap('map_data') === 'Map data' && cap(null) === '', 'cap');
+}

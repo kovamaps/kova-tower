@@ -60,6 +60,7 @@ export const notice = text => { const n = $('notice'); n.textContent = text; n.h
 // ---- Theme -------------------------------------------------------------------------------------
 function applyTheme(next) {
   if (next) document.documentElement.dataset.theme = next; else delete document.documentElement.dataset.theme;
+  document.querySelectorAll('meta[name="theme-color"]').forEach(m => { m.content = next === 'dark' ? '#0d0f12' : '#f7f8f9'; });
   try { next ? localStorage.setItem('tower-theme', next) : localStorage.removeItem('tower-theme'); } catch {}
 }
 $('theme').innerHTML = icon('theme'); $('refresh').innerHTML = icon('refresh'); $('search-form').insertAdjacentHTML('afterbegin', icon('search'));

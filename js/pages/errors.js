@@ -26,7 +26,7 @@ export default async function errors(ctx) {
     <section class="card"><div class="card-head"><h2 data-total></h2>
       <div class="seg">${RANGES.map(([n, l]) => html`<button type="button" data-days="${n}" aria-pressed="${n === days ? 'true' : 'false'}">${l}</button>`)}</div></div>
       <div data-chart>${barChart('Errors per day · 30 days' + (ctx.query.app ? ' · ' + ctx.query.app : ''), d.daily)}</div></section>
-    <section class="card" style="margin-top:18px"><div class="card-head"><h2>By message</h2><span class="muted small">Newest first. Clearing deletes those reports.</span></div>
+    <section class="card"><div class="card-head"><h2>By message</h2><span class="muted small">Newest first. Clearing deletes those reports.</span></div>
       <div class="toolbar"><label>Filter<input type="search" data-filter placeholder="Message, page or browser" value="${ctx.query.q || ''}"></label>
         <label class="narrow" data-app-wrap hidden>App<select data-app></select></label></div>
       <div data-list></div></section>`.s;
@@ -58,12 +58,12 @@ export default async function errors(ctx) {
     const perApp = r.clear === 'ids' && snap.app;
     qs('[data-chart]', ctx.el).innerHTML = barChart('Errors per day · 30 days' + (perApp ? ' · ' + snap.app : snap.app ? ' · all apps' : ''), r.daily).s;
     qs('[data-total]', ctx.el).textContent = `${fmtNum(r.total)} errors${perApp ? ' from ' + snap.app : snap.app ? ' (all apps)' : ''}`;
-    list.innerHTML = html`<p class="muted small" style="margin:0 0 8px">${fmtNum(r.matching)} ${filtered ? 'matching ' : ''}distinct ${r.matching === 1 ? 'message' : 'messages'}${r.capped ? ' · showing the newest 500' : ''}</p>
+    list.innerHTML = html`<p class="muted small">${fmtNum(r.matching)} ${filtered ? 'matching ' : ''}distinct ${r.matching === 1 ? 'message' : 'messages'}${r.capped ? ' · showing the newest 500' : ''}</p>
       ${groups.length ? html`<div class="stack">${groups.map((g, i) => html`<details class="collapse error-group">
         <summary><strong>${g.message || '(no message)'}</strong> ${g.first_ever && Date.parse(g.first_ever) >= since ? badge('New', 'tone-new') : ''}<br><span class="muted small">${(g.app || '').trim() || 'unknown app'} · ${fmtNum(g.n)} times · ${fmtNum(g.users)} signed-in users · last ${rel(g.last)} · first in window ${rel(g.first)}</span></summary>
-        ${snap.q && g.search_hit === true && g.newest_hit === false ? html`<p class="muted small" style="margin:8px 0 0">Matched an earlier report in this group (its message, page or browser); the newest report is shown below.</p>` : ''}<dl class="kv" style="margin-top:10px">${g.full_message && (g.message_truncated || g.full_message.length > (g.message || '').length) ? html`<dt>Full message</dt><dd class="small" style="white-space:pre-wrap">${g.full_message}${g.message_truncated ? '…' : ''}</dd>` : ''}<dt>Page</dt><dd class="mono small">${g.url || '—'}</dd><dt>Browser</dt><dd class="small">${g.user_agent || '—'}</dd><dt>Last seen</dt><dd>${fmtDate(g.last)}</dd></dl>
+        ${snap.q && g.search_hit === true && g.newest_hit === false ? html`<p class="footnote">Matched an earlier report in this group (its message, page or browser); the newest report is shown below.</p>` : ''}<dl class="kv">${g.full_message && (g.message_truncated || g.full_message.length > (g.message || '').length) ? html`<dt>Full message</dt><dd class="small" style="white-space:pre-wrap">${g.full_message}${g.message_truncated ? '…' : ''}</dd>` : ''}<dt>Page</dt><dd class="mono small">${g.url || '—'}</dd><dt>Browser</dt><dd class="small">${g.user_agent || '—'}</dd><dt>Last seen</dt><dd>${fmtDate(g.last)}</dd></dl>
         ${g.stack ? html`<pre class="mono small stack-trace">${g.stack}</pre>` : ''}
-        <div class="row" style="margin-top:8px"><button type="button" class="sm ghost" data-copy="${i}">Copy details</button>${canWrite && r.clear === 'ids' ? (Array.isArray(g.ids) ? html`<button type="button" class="sm danger" data-clear="${i}" data-key="${JSON.stringify([g.app, g.message])}" data-label="Clear ${fmtNum(g.n)} reports">Clear ${fmtNum(g.n)} reports</button>` : html`<span class="muted small">Too many reports to clear at once (${fmtNum(g.n)}). Pick a shorter range, or clear in the database if this is already the 24-hour view.</span>`) : ''}</div></details>`)}</div>`
+        <div class="row"><button type="button" class="sm ghost" data-copy="${i}">Copy details</button>${canWrite && r.clear === 'ids' ? (Array.isArray(g.ids) ? html`<button type="button" class="sm danger" data-clear="${i}" data-key="${JSON.stringify([g.app, g.message])}" data-label="Clear ${fmtNum(g.n)} reports">Clear ${fmtNum(g.n)} reports</button>` : html`<span class="muted small">Too many reports to clear at once (${fmtNum(g.n)}). Pick a shorter range, or clear in the database if this is already the 24-hour view.</span>`) : ''}</div></details>`)}</div>`
         : empty(filtered ? 'No errors match.' : 'No errors in this window.')}`.s;
     syncClear();
     qsa('[data-copy]', list).forEach(b => b.onclick = async () => { const g = groups[+b.dataset.copy];
@@ -88,7 +88,7 @@ export default async function errors(ctx) {
     catch (e) { if (!ctx.alive() || gen !== seq) return; if (e.needsUpgrade) { ctx.el.innerHTML = NEEDS_UPGRADE.s; return; }
       // Keep the old list visible but inert, and offer to retry the read.
       qs('[data-retry-row]', list)?.remove();
-      list.insertAdjacentHTML('afterbegin', html`<p class="alert alert-warn" data-retry-row style="margin:0 0 10px">Couldn't refresh: ${e.message || e} <button type="button" class="sm" data-retry>Retry</button></p>`.s);
+      list.insertAdjacentHTML('afterbegin', html`<p class="alert alert-warn" data-retry-row>Couldn't refresh: ${e.message || e} <button type="button" class="sm" data-retry>Retry</button></p>`.s);
       qs('[data-retry]', list).onclick = () => { const next = ++seq; syncClear(); refetch(next); };
       stale = true; syncClear();
     } };

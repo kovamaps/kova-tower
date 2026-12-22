@@ -39,21 +39,20 @@ export function usageHeatmapCard({ days = 28, platform = '' } = {}) {
       <label class="narrow">App${select('platform', PLATFORM_FILTERS, platform)}</label>
     </form>
     <div data-heat-body aria-live="polite" aria-busy="true"><p class="loading">Loading…</p></div>
-    <p class="muted small" style="margin:10px 0 0">Distinct installs (a phone or a browser) that checked in during each hour. The apps check in when they open and whenever they come back on screen, at most once an hour, so an app left open counts in the hour it was last opened. Hours are each device's local time (in half-hour zones such as India, the hour the check-in's UTC hour starts in); check-ins without an offset (older app versions) are in Eastern time. Local and test builds are left out; hours are kept 90 days.</p></section>`;
+    <p class="footnote">Distinct installs (a phone or a browser) that checked in during each hour. The apps check in when they open and whenever they come back on screen, at most once an hour, so an app left open counts in the hour it was last opened. Hours are each device's local time (in half-hour zones such as India, the hour the check-in's UTC hour starts in); check-ins without an offset (older app versions) are in Eastern time. Local and test builds are left out; hours are kept 90 days.</p></section>`;
 }
 
 /** The chart for one answer of admin_usage_heatmap. */
 export function usageHeatmapBody(rows) {
   const { cells, max, peak } = heatGrid(rows);
-  if (!max) return html`<p class="muted" style="margin:8px 0 0">No check-ins in this window yet. Hours are recorded from when migration 0028 was applied.</p>`;
-  const cw = 22, ch = 18, gap = 2, left = 36, top = 16, w = left + 24 * (cw + gap), h = top + 7 * (ch + gap);
-  const rects = cells.flatMap((row, i) => row.map((n, hr) => html`<rect class="heat-${level(n, max)}" x="${left + hr * (cw + gap)}" y="${top + i * (ch + gap)}" width="${cw}" height="${ch}" rx="3"><title>${DAYS[i]} ${span(hr)}: ${fmtNum(n)} ${n === 1 ? 'install' : 'installs'}</title></rect>`));
-  const dayLabels = DAYS.map((d, i) => html`<text class="axis" x="${left - 6}" y="${top + i * (ch + gap) + ch - 5}" text-anchor="end">${d}</text>`);
-  const hourLabels = [0, 3, 6, 9, 12, 15, 18, 21].map(hr => html`<text class="axis" x="${left + hr * (cw + gap)}" y="11">${hourLabel(hr)}</text>`);
+  if (!max) return html`<p class="muted">No check-ins in this window yet. Hours are recorded from when migration 0028 was applied.</p>`;
+  const rects = cells.flatMap((row, i) => row.map((n, hr) => html`<rect class="heat-${level(n, max)}" x="${hr}" y="${i}" width="1" height="1"><title>${DAYS[i]} ${span(hr)}: ${fmtNum(n)} ${n === 1 ? 'install' : 'installs'}</title></rect>`));
   const listed = cells.flatMap((row, i) => row.map((n, hr) => [DAYS[i], span(hr), n])).filter(r => r[2] > 0).map(r => [r[0], r[1], fmtNum(r[2])]);
-  return html`<p class="muted small" style="margin:4px 0 8px">Busiest: ${peak.day} ${span(peak.hour)}, ${fmtNum(peak.n)} ${peak.n === 1 ? 'install' : 'installs'}</p>
-    <svg viewBox="0 0 ${w} ${h}" role="img" aria-label="Installs active by weekday and hour, local time (Eastern where unknown). Busiest ${peak.day} ${span(peak.hour)}, ${peak.n}.">${hourLabels}${dayLabels}${rects}</svg>
-    <div class="heat-legend muted small" aria-hidden="true">Fewer ${[1, 2, 3, 4, 5].map(l => html`<span class="heat-swatch heat-${l}"></span>`)} More · darkest = ${fmtNum(max)}</div>
+  return html`<p class="small">Busiest: ${peak.day} ${span(peak.hour)}, ${fmtNum(peak.n)} ${peak.n === 1 ? 'install' : 'installs'}</p>
+    <div class="heat-plot"><div class="axis days" aria-hidden="true">${DAYS.map(d => html`<span>${d}</span>`)}</div>
+      <svg viewBox="0 0 24 7" preserveAspectRatio="none" role="img" aria-label="Installs active by weekday and hour, local time (Eastern where unknown). Busiest ${peak.day} ${span(peak.hour)}, ${peak.n}.">${rects}</svg>
+      <div class="axis hours" aria-hidden="true">${[0, 3, 6, 9, 12, 15, 18, 21].map(hr => html`<span>${hourLabel(hr)}</span>`)}</div></div>
+    <div class="heat-legend" aria-hidden="true">Fewer ${[1, 2, 3, 4, 5].map(l => html`<span class="heat-swatch heat-${l}"></span>`)} More (peak ${fmtNum(max)})</div>
     <details><summary>Show as table</summary>${table(['Day', 'Hour', 'Installs'], listed)}</details>`;
 }
 

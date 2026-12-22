@@ -36,15 +36,15 @@ export default async function moderation(ctx) {
       ${table(['Report', 'Flags', 'Last flag', 'Reporter', 'Status', ''], pending.map(f => [reportCell(f), fmtNum(f.flags), f.last ? rel(f.last) : '—', who(f.reporter), status(f), html`${canWrite ? decide(f) : ''}${blockBtn(f.reporter)}`]),
         { emptyText: 'Nothing is waiting.' })}
       ${paged && (offset > 0 || more) ? html`<div class="paging">${offset > 0 ? html`<button type="button" class="sm ghost" data-page="${Math.max(0, offset - api.PAGE)}">Previous</button>` : ''}${more ? html`<button type="button" class="sm" data-page="${offset + pending.length}">Next</button>` : ''}<span class="muted small">${fmtNum(offset + 1)}–${fmtNum(offset + pending.length)} of ${fmtNum(waiting)}</span></div>` : ''}</section>
-    <section class="card" style="margin-top:18px"><div class="card-head"><h2>Flagged, still live</h2><span class="muted small">${fmtNum(d.flags_30d)} flags in 30 days</span></div>
+    <section class="card"><div class="card-head"><h2>Flagged, still live</h2><span class="muted small">${fmtNum(d.flags_30d)} flags in 30 days</span></div>
       ${table(['Report', 'Flags', 'Last flag', 'Reporter', 'Status', ''], live.map(f => [reportCell(f), fmtNum(f.flags), f.last ? rel(f.last) : '—', who(f.reporter), status(f), blockBtn(f.reporter)]),
         { emptyText: 'No live report has flags.' })}</section>
-    <div class="grid two" style="margin-top:18px">
+    <div class="grid two">
       <section class="card"><div class="card-head"><h2>Most flags given · 30 days</h2></div>
         ${table(['User', 'Flags', 'Last'], (d.flaggers || []).map(f => [who(f.user_id), fmtNum(f.flags), rel(f.last)]), { emptyText: 'Nobody has flagged anything.' })}</section>
       <section class="card"><div class="card-head"><h2>Blocked reporters</h2><span class="muted small">Cannot file traffic reports</span></div>
         ${table(['User', 'Reason', 'Since', ''], (d.blocked || []).map(b => [who(b.user_id), b.reason || '—', rel(b.created_at), canWrite ? html`<button type="button" class="sm ghost" data-unblock="${b.user_id}" data-who="${label(b.user_id)?.email || b.user_id.slice(0, 8)}">Unblock</button>` : '']), { emptyText: 'No one is blocked.' })}
-        ${canWrite ? html`<form class="row" data-block-form style="margin-top:12px;align-items:flex-end"><label style="flex:1">Block a reporter<input name="id" placeholder="Email or user ID" required autocomplete="off"></label><button class="danger sm">Block</button></form>` : ''}</section>
+        ${canWrite ? html`<form class="row end" data-block-form><label>Block a reporter<input name="id" placeholder="Email or user ID" required autocomplete="off"></label><button class="danger sm">Block</button></form>` : ''}</section>
     </div>`.s;
   const act = async (b, fn, msg) => { b.disabled = true; try { await fn(); if (!ctx.alive()) return; ctx.notice(msg); await moderation(ctx); } catch (e) { if (ctx.alive()) { ctx.fail(e); b.disabled = false; } } };
   qsa('[data-block]', ctx.el).forEach(b => b.onclick = () => { if (!canWrite) return; const reason = prompt(`Block ${label(b.dataset.block)?.email || b.dataset.block.slice(0, 8)} from filing traffic reports?\nReason (shown to admins only):`, 'Repeated false reports'); if (reason !== null) act(b, () => api.blockReporter(b.dataset.block, reason), 'Reporter blocked.'); });

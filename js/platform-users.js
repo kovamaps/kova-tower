@@ -14,6 +14,6 @@ export function platformUsersCard(d, { charts = true } = {}) {
     fmtNum(sum('new_7d')), fmtNum(sum('installs_total'))]);
   return html`<section class="card"><div class="card-head"><h2>Users by platform</h2><span class="muted small">Updated each app launch</span></div>
     ${table(['Platform', 'Active today', '7 days', '30 days', 'Signed in · 30d', 'New · 7d', 'All-time installs'], rows)}
-    <p class="muted small" style="margin:10px 0 0">Active counts are installs (a phone or a browser) that opened the app, from each app's launch check-in. Signed in counts distinct accounts; the all-platforms figure counts each account once. Local and test builds are left out.</p>
-    ${charts ? html`<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(240px,1fr));margin-top:14px">${PLATFORMS.map(([id, label]) => barChart(label + ' · daily active', (p[id] || {}).daily))}</div>` : ''}</section>`;
+    <p class="footnote">Active counts are installs (a phone or a browser) that opened the app, from each app's launch check-in. Signed in counts distinct accounts; the all-platforms figure counts each account once. Local and test builds are left out.</p>
+    ${charts ? html`<div class="charts">${PLATFORMS.map(([id, label]) => barChart(label + ' · daily active', (p[id] || {}).daily))}</div>` : ''}</section>`;
 }
