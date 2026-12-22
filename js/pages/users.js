@@ -130,7 +130,7 @@ export async function userProfile(ctx) {
         const s = await api.userSync(id); if (!ctx.alive()) return;
         const favs = Array.isArray(s?.favorites) ? s.favorites : [], recents = Array.isArray(s?.recents) ? s.recents : [];
         panel.innerHTML = html`<p class="muted small">Private user data. Shown here for support purposes only.</p>
-          <h3>Favorites (${favs.length})</h3>${table(['Place', 'Address', 'Location'], favs.map(f => [html`${f.emoji ? f.emoji + ' ' : ''}${f.customTitle || f.title}${f.customTitle ? html` <span class="muted small">(${f.title})</span>` : ''}`, f.subtitle || '—', mapsLink(f.latitude, f.longitude)]), { emptyText: 'No favorites synced.' })}
+          <h3>Favorites (${favs.length})</h3>${table(['Place', 'Address', 'Location'], favs.map(f => [html`${f.emoji ? f.emoji + ' ' : ''}${f.customTitle || f.title}${f.customTitle ? html` <span class="muted small">(${f.title})</span>` : ''}`, f.subtitle || '—', mapsLink(f.latitude, f.longitude)]), { stack: true, emptyText: 'No favorites synced.' })}
           <h3>Recent searches (${recents.length})</h3>${table(['Place', 'Address', 'When', 'Location'], recents.slice().sort((a, b) => new Date(b.date) - new Date(a.date)).map(r => [r.title, r.subtitle || '—', stamp(r.date), mapsLink(r.latitude, r.longitude)]), { emptyText: 'No recent searches synced.' })}`.s;
       } else if (which === 'reports') {
         const rows = await api.userReports(id); if (!ctx.alive()) return;

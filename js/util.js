@@ -72,7 +72,7 @@ export const cap = s => { const t = String(s ?? '').replace(/_/g, ' '); return t
 // long text (wN), which gets two of the three columns in a phone record. Build numbers are names, not amounts.
 // The class sits on the table, so cells stay plain; styles.css maps rN/mN to the Nth column.
 const NUMERIC = /^[<≥~+−-]?\d[\d,]*(\.\d+)?\s?(%|mph|m|[KMGT]?B)?(\s*\([^)]*\))?$/;
-const TIMELIKE = /^(\d+(mo|[ywdhm]) (ago|from now)|just now|never|v?\d+(\.\d+){2,}(\s*[·(]?\s*\w+\)?)?|\d+–\d+ mph( avg \d+)?)$/i;
+const TIMELIKE = /^(\d+(mo|[ywdhm]) (ago|from now)|just now|never|v?\d+(\.\d+){2,}(\s*[·(]?\s*\w+\)?)?|\d+–\d+( mph)?( avg \d+)?|\d{4}-\d\d-\d\d|\d+ [AP]M–\d+ [AP]M)$/i;
 const COORDS = /^-?\d+\.\d+, -?\d+\.\d+$/;
 const cellText = c => part(c).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
 const columnClasses = (headers, rows) => rows[0].map((_, i) => {
@@ -85,11 +85,11 @@ const columnClasses = (headers, rows) => rows[0].map((_, i) => {
   return texts.every(t => COORDS.test(t)) ? `m${i + 1} ${wide}` : wide;
 });
 /** rows: arrays of cells (escaped unless built with html``). opts.rowId(i) puts an escaped data-id on row i.
- *  Tables wider than three columns turn into labelled records on a phone ("stacks" in styles.css); the explicit
+ *  Tables wider than three columns (or with opts.stack) turn into labelled records on a phone ("stacks" in styles.css); the explicit
  *  roles keep them tables for assistive technology when their display changes. */
 export function table(headers, rows, opts = {}) {
   if (!rows.length) return empty(opts.emptyText);
-  const stacks = headers.length > 3;
+  const stacks = opts.stack ?? headers.length > 3;
   const cls = [opts.clickable && 'clickable', stacks && 'stacks', ...columnClasses(headers, rows)].filter(Boolean).join(' ');
   const td = (c, i) => stacks ? html`<td role="cell"${i && headers[i] ? html` data-label="${headers[i]}"` : ''}>${c}</td>` : html`<td>${c}</td>`;
   const tr = (cells, i) => { const id = opts.rowId ? opts.rowId(i) : null; return html`<tr${stacks ? html` role="row"` : ''}${id == null ? '' : html` data-id="${id}"`}>${cells.map(td)}</tr>`; };

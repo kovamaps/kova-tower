@@ -40,6 +40,9 @@ ok(readersOf('android', { build: '2', n: 5 }) === 0, 'Android build 2 without ke
   const s = String(table(['Day', 'Count'], [['2026-01-01', 3]]));
   ok(s.includes('<td>2026-01-01</td>') && !s.includes('role=') && !s.includes('stacks'), 'a narrow table stays a plain table');
   ok(String(table(['A"><i>', 'B', 'C', 'D'], [[1, 2, 3, 4], [1, 2, 3, 4]])).includes('&lt;i&gt;') && !String(table(['x', 'B"><i>', 'C', 'D'], [[1, 2, 3, 4]])).includes('<i>'), 'headers and labels are escaped');
+  const g = String(table(['Account', 'Last sign-in', ''], [['a@b.c', '2d ago', html`<button>Grant</button>`]], { stack: true }));
+  ok(g.includes('stacks') && g.includes('data-label="Last sign-in"'), 'opts.stack makes a narrow table a phone record, so its action stays on screen');
+  ok(/class="m1 m2 r3"/.test(String(table(['Day', 'Hour', 'n'], [['2026-01-01', '6 PM–7 PM', 3]]))) && /m2/.test(String(table(['a', 'Limits'], [['x', '15–70 avg 37']]))), 'dates, hours and ranges are mono');
   const c = String(barChart('Sign-ups', [{ day: '2026-01-01', n: 0 }, { day: '2026-01-02', n: 4 }]));
   ok((c.match(/class="bar"/g) || []).length === 2 && c.includes('height="0.0"') && c.includes('height="100.0"') && c.includes('Show as table') && c.includes('aria-label="Sign-ups, 4 total"'), 'bar chart: a bar per day, peak full height, table view and name');
   const tiny = String(barChart('Reports', [{ day: '2026-01-01', n: 1 }, { day: '2026-01-02', n: 1000 }]));

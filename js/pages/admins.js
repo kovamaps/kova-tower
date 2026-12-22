@@ -58,7 +58,7 @@ export default async function admins(ctx) {
     try {
       const res = await api.search(q); if (!ctx.alive() || find.value.trim() !== q) return;
       const users = res.users || [];
-      matches.innerHTML = users.length ? table(['Account', 'Last sign-in', ''], users.map(u => [html`${u.display_name ? html`<strong>${u.display_name}</strong><br>` : ''}${u.email || u.user_id}`, u.last_sign_in_at ? rel(u.last_sign_in_at) : 'Never', html`<button type="button" class="sm primary" data-grant="${u.user_id}" data-email="${u.email || u.user_id}">Grant</button>`])).s : empty('No accounts match.').s;
+      matches.innerHTML = users.length ? table(['Account', 'Last sign-in', ''], users.map(u => [html`${u.display_name ? html`<strong>${u.display_name}</strong><br>` : ''}${u.email || u.user_id}`, u.last_sign_in_at ? rel(u.last_sign_in_at) : 'Never', html`<button type="button" class="sm primary" data-grant="${u.user_id}" data-email="${u.email || u.user_id}">Grant</button>`]), { stack: true }).s : empty('No accounts match.').s;
       qsa('[data-grant]', matches).forEach(b => b.onclick = async () => { const role = qs('[data-newrole]', ctx.el).value; if (!confirm(`Give ${b.dataset.email} ${role} access to Tower?`)) return; b.disabled = true; try { await api.grantAdmin(b.dataset.grant, role); ctx.notice('Admin access granted.'); find.value = ''; matches.innerHTML = ''; await ctx.refreshStats(); await load(); } catch (err) { ctx.fail(err); b.disabled = false; } });
     } catch (e) { if (ctx.alive()) matches.innerHTML = e.needsUpgrade ? upgradeCard() : html`<p class="muted">${e.message}</p>`.s; }
   }, 300);

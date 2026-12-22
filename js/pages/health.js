@@ -1,7 +1,7 @@
 // Data health: one page to see whether every feed and data-collection pipeline is running, what is stale
 // or failing, and how much coverage each source has. Read-only; reads only what Tower already reads.
 'use strict';
-import { html, raw, qs, qsa, fmtNum, fmtDate, rel, href, table, badge, barChart, downloadCSV } from '../util.js';
+import { html, raw, qs, qsa, fmtNum, fmtDate, stamp, rel, href, table, badge, barChart, downloadCSV } from '../util.js';
 import * as api from '../api.js';
 import { buildChecks, summarize, sortChecks, gapDays, US_STATES } from '../health.js';
 import { indoorPlans } from './mapdata.js';
@@ -63,7 +63,7 @@ export default async function health(ctx) {
         <button type="button" class="ghost sm" data-export>Export CSV</button></div></div>
       ${problems || s.unknown ? '' : html`<p class="alert">${badge('All clear', 'ok')} Every source that answered looks healthy.</p>`}
       <div data-groups></div>
-      <p class="footnote">Imports (speed limits, transit, cameras) are flagged after ${180} days without a refresh and failing after a year; drive coverage after 2 and 7 days without a report; the digest after 30 and 54 hours. Tower records no per-fetch status for work-zone feeds (the apps pull them directly), so a feed is checked for being on, https and having terms. Drive days come from daily miles rounded to 0.1, so a day with only a few hundred feet of reports reads as empty. Generated ${fmtDate(now)}.</p>
+      <p class="footnote">Imports (speed limits, transit, cameras) are flagged after ${180} days without a refresh and failing after a year; drive coverage after 2 and 7 days without a report; the digest after 30 and 54 hours. Tower records no per-fetch status for work-zone feeds (the apps pull them directly), so a feed is checked for being on, https and having terms. Drive days come from daily miles rounded to 0.1, so a day with only a few hundred feet of reports reads as empty. Generated ${stamp(now)}.</p>
     </section>`.s;
 
   const groups = qs('[data-groups]', ctx.el), only = qs('[data-problems]', ctx.el);
