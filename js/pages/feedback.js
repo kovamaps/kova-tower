@@ -55,7 +55,7 @@ export async function feedbackDetail(ctx) {
   const d = r.diagnostics && typeof r.diagnostics === 'object' ? r.diagnostics : {};
   const userLabel = r.user_id ? (await api.labels([r.user_id]))(r.user_id) : null; if (!ctx.alive()) return;
   ctx.el.innerHTML = html`
-    <p class="breadcrumb"><a href="#/feedback">Feedback</a> / ${id.slice(0, 8)}</p>
+    <p class="breadcrumb"><a href="#/feedback">Feedback</a> / <span class="mono">${id.slice(0, 8)}</span></p>
     <div class="grid two">
       <section class="card">
         <div class="card-head"><div class="row">${badge(kindLabel[r.kind] || r.kind)}<span class="muted">${stamp(r.created_at)}</span></div>

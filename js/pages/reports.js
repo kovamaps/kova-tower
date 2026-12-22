@@ -45,7 +45,7 @@ export async function reportDetail(ctx) {
   ctx.title(r.kind + ' report');
   const label = (await api.labels([r.user_id]))(r.user_id); if (!ctx.alive()) return;
   ctx.el.innerHTML = html`
-    <p class="breadcrumb"><a href="#/reports">Reports</a> / ${id.slice(0, 8)}</p>
+    <p class="breadcrumb"><a href="#/reports">Reports</a> / <span class="mono">${id.slice(0, 8)}</span></p>
     <div class="grid two">
       <section class="card"><div class="card-head"><h2>${r.kind}</h2>${badge(rel(r.created_at))}</div>
         <dl class="kv"><dt>Reported</dt><dd>${stamp(r.created_at)}</dd><dt>Location</dt><dd>${mapsLink(r.latitude, r.longitude)}</dd>

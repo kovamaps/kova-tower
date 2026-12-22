@@ -22,7 +22,7 @@ export default async function moderation(ctx) {
   const canWrite = state.role !== 'viewer';
   const blocked = new Set((d.blocked || []).map(b => b.user_id));
   const blockBtn = id => canWrite && id && !blocked.has(id) ? html`<button type="button" class="sm ghost" data-block="${id}">Block</button>` : '';
-  const reportCell = f => f.removed ? html`${f.kind || 'Report'} <span class="muted small">${f.report_id.slice(0, 8)}</span><br><span class="small">${mapsLink(f.latitude, f.longitude)}</span>`
+  const reportCell = f => f.removed ? html`${f.kind || 'Report'} <span class="mono muted">${f.report_id.slice(0, 8)}</span><br><span class="small">${mapsLink(f.latitude, f.longitude)}</span>`
     : html`<a href="${href('/reports/' + f.report_id)}">${f.kind || 'Report'}</a><br><span class="small">${mapsLink(f.latitude, f.longitude)}</span>`;
   const status = f => f.removed ? html`${badge('Deleted before review', 'tone-done')}<br><span class="muted small">hidden ${rel(f.hidden_at)}</span>`
     : f.hidden_at ? html`${badge('Hidden', 'danger')}<br><span class="muted small">since ${rel(f.hidden_at)}</span>` : badge('Live', 'tone-seen');
