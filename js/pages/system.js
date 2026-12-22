@@ -1,6 +1,6 @@
 // System: database and storage health, retention tools.
 'use strict';
-import { html, raw, qs, qsa, fmtDate, fmtNum, fmtBytes, rel, table, badge, upgradeCard } from '../util.js';
+import { html, raw, qs, qsa, fmtDate, stamp, fmtNum, fmtBytes, rel, table, badge, upgradeCard } from '../util.js';
 import * as api from '../api.js';
 import { state } from '../app.js';
 import { versionsCard, loadSiteLive } from '../versions.js';
@@ -35,7 +35,7 @@ export default async function system(ctx) {
         <p class="muted small">Traffic reports are short-lived by design. Purging old ones keeps the table small and removes stale pins from the map. Feedback is never purged from here; delete items one at a time from their record page.</p>
         <form data-purge class="row"><label class="narrow">Delete reports older than<select name="days">${[7, 14, 30, 90].map(d => html`<option value="${d}" ${raw(d === 30 ? 'selected' : '')}>${d} days</option>`)}</select></label><button class="danger" type="submit">Purge reports</button></form>
         <p class="muted small">Every purge is written to the audit log with the count removed.</p>
-        <p class="muted small">Generated ${fmtDate(s.generated_at)}. <a href="#/system">Refresh</a></p></section>
+        <p class="muted small">Generated ${stamp(s.generated_at)}. <a href="#/system">Refresh</a></p></section>
     </div>`.s;
   renderPush(ctx);
   renderSecurity(ctx);

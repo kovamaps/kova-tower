@@ -68,7 +68,7 @@ export async function feedbackDetail(ctx) {
           <dt>ID</dt><dd class="mono">${r.id}</dd>
         </dl>
         <h3>Diagnostics</h3>
-        ${Object.keys(d).length ? html`<dl class="kv">${Object.entries(d).map(([k, v]) => html`<dt>${k}</dt><dd>${typeof v === 'object' ? JSON.stringify(v) : String(v)}</dd>`)}</dl>` : html`<p class="muted">None attached.</p>`}
+        ${Object.keys(d).length ? html`<dl class="kv">${Object.entries(d).map(([k, v]) => html`<dt>${k}</dt><dd class="mono">${typeof v === 'object' ? JSON.stringify(v) : String(v)}</dd>`)}</dl>` : html`<p class="muted">None attached.</p>`}
         <h3>Triage note</h3>
         <p class="muted small">A short working note on the item itself. Longer discussion belongs in Notes.</p>
         <textarea data-triage maxlength="4000" placeholder="e.g. Reproduced on iOS 27.1, fix in 1.1">${r.admin_note || ''}</textarea>

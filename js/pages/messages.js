@@ -1,6 +1,6 @@
 // In-app messages: to everyone or one person. The apps show each unread message once.
 'use strict';
-import { html, raw, qs, qsa, fmtDate, rel, href, badge, table, cap, empty, debounce, upgradeCard, extLink } from '../util.js';
+import { html, raw, qs, qsa, stamp, rel, href, badge, table, cap, empty, debounce, upgradeCard, extLink } from '../util.js';
 import * as api from '../api.js';
 
 const levelTone = { info: 'tone-new', warning: 'tone-seen', critical: 'danger' };
@@ -30,7 +30,7 @@ export default async function messages(ctx) {
       <div data-list>${rows.length ? rows.map(m => html`<article class="note" data-id="${m.id}">
         <div class="meta">${badge(cap(m.level), levelTone[m.level])}${live(m) ? badge('Live', 'ok') : badge(m.active ? 'Scheduled or ended' : 'Withdrawn')}<span>${m.audience === 'all' ? 'Everyone' : html`To <a href="${href('/users/' + m.user_id)}">${m.email || m.user_id.slice(0, 8)}</a>`}</span><span>${rel(m.created_at)}</span><span>${m.reads} read</span></div>
         <p class="body"><strong>${m.title}</strong><br>${m.body}</p>${m.url ? html`<p class="small">${extLink(m.url, m.url)}</p>` : ''}
-        ${m.starts_at || m.ends_at ? html`<p class="muted small">Window: ${m.starts_at ? fmtDate(m.starts_at) : 'now'} → ${m.ends_at ? fmtDate(m.ends_at) : 'no end'}</p>` : ''}
+        ${m.starts_at || m.ends_at ? html`<p class="muted small">Window: ${m.starts_at ? stamp(m.starts_at) : 'now'} → ${m.ends_at ? stamp(m.ends_at) : 'no end'}</p>` : ''}
         <div class="actions"><button type="button" class="sm ghost" data-toggle>${m.active ? 'Withdraw' : 'Reactivate'}</button><button type="button" class="sm ghost" data-del>Delete</button></div>
       </article>`) : empty('No messages sent yet.')}</div></section></div>`.s;
 

@@ -1,7 +1,7 @@
 // Map data: coverage and on/off switches for the data the apps read from our database
 // (speed limits, transit, indoor venues and plans, incident feeds).
 'use strict';
-import { html, raw, qsa, fmtNum, fmtDate, rel, href, table, badge, upgradeCard, barChart, mapsLink } from '../util.js';
+import { html, raw, qsa, fmtNum, fmtDate, stamp, rel, href, table, badge, upgradeCard, barChart, mapsLink } from '../util.js';
 import * as api from '../api.js';
 
 const tile = (v, l, sub, to) => html`<${raw(to ? 'a' : 'div')} class="tile" ${to ? html`href="${to}"` : ''}><strong>${v}</strong><span>${l}</span>${sub ? html`<em class="delta muted">${sub}</em>` : ''}</${raw(to ? 'a' : 'div')}>`;
@@ -96,7 +96,7 @@ export default async function mapData(ctx) {
     const T = td?.trees, IR = td?.indoor_reports;
     const tdNote = !tdErr ? '—' : tdErr.needsUpgrade ? 'needs migration 0026b' : 'unavailable: ' + (tdErr.message || tdErr);
     host.innerHTML = html`<div class="tiles">
-        ${tile(L?.tile_count != null ? fmtNum(L.tile_count) : '—', 'Lane tiles', L?.generation ? html`${stale ? html`<span class="danger-text">stale since ${rel(L.fresh_until)}</span>` : 'fresh until ' + fmtDate(L.fresh_until)}` : (tsErr ? 'status unavailable' : 'no manifest'))}
+        ${tile(L?.tile_count != null ? fmtNum(L.tile_count) : '—', 'Lane tiles', L?.generation ? html`${stale ? html`<span class="danger-text">stale since ${rel(L.fresh_until)}</span>` : html`fresh until ${stamp(L.fresh_until)}`}` : (tsErr ? 'status unavailable' : 'no manifest'))}
         ${tile(T ? fmtNum(T.tiles) : '—', 'Tree tiles (database)', T ? html`${fmtNum(T.with_single_trees)} with single trees · updated ${rel(T.updated_at)}` : tdNote)}
         ${tile(IR ? fmtNum(IR.new) : '—', 'New indoor reports', IR ? html`${fmtNum(IR.total)} total · ${fmtNum(IR.last_30d)} in 30 days` : tdNote, href('/feedback', { q: '[indoor]', kind: 'map_data', status: 'new' }))}
       </div>
@@ -139,7 +139,7 @@ function coverageView(c) {
       <div class="tile"><strong>${pct(t.limit_none, t.miles)}</strong><span>No speed limit</span><em class="delta muted">${fmtNum(Math.round(t.limit_none))} miles</em></div>
       <div class="tile"><strong>${pct(t.rural, t.miles)}</strong><span>Rural</span><em class="delta muted">${pct(t.sparse, t.miles)} sparse map detail</em></div>
     </div>
-    <div class="legend small muted"><span class="key db"></span> Our database <span class="key osm"></span> OpenStreetMap <span class="key none"></span> None</div>
+    <div class="legend small muted"><span><i class="key db"></i>Our database</span><span><i class="key osm"></i>OpenStreetMap</span><span><i class="key none"></i>None</span></div>
     ${table(['Region', 'Miles', 'Speed limit source', 'No limit', 'Rural', 'Sparse detail', 'Installs'], (c.regions || []).map(r => [html`<strong>${r.region}</strong>`, fmtNum(Math.round(r.miles)), sourceBar(r), pct(r.limit_none, r.miles), pct(r.rural, r.miles), pct(r.sparse, r.miles), fmtNum(r.installs)]))}
     ${(c.gaps || []).length ? html`<h3>Biggest gaps</h3>${table(['Cell', 'Region', 'Miles', 'No limit', 'Rural', 'Sparse detail', 'Installs'], c.gaps.map(g => [mapsLink(g.lat, g.lon), g.region || '—', fmtNum(Math.round(g.miles)), fmtNum(Math.round(g.limit_none)), pct(g.rural, g.miles), fmtNum(Math.round(g.sparse)), fmtNum(g.installs)]))}` : ''}
     <div>${barChart('Miles reported per day', c.daily)}</div>`;

@@ -1,6 +1,6 @@
 // Who can open Tower, with what role, and who gets the daily digest.
 'use strict';
-import { html, raw, qs, qsa, fmtDate, fmtNum, rel, href, table, badge, upgradeCard, debounce, empty, cap } from '../util.js';
+import { html, raw, qs, qsa, stamp, fmtNum, rel, href, table, badge, upgradeCard, debounce, empty, cap } from '../util.js';
 import * as api from '../api.js';
 import { state } from '../app.js';
 
@@ -35,13 +35,13 @@ export default async function admins(ctx) {
       if (!fs.length) return html`<span class="muted small">None</span>`;
       const mine = a.user_id === ctx.user.id;
       const approver = f => f.approved_by ? html` <span class="muted">by ${emailOf(f.approved_by)}</span>` : '';
-      return html`${fs.map(f => html`<div class="small">${f.friendly_name || 'Authenticator'} <span class="muted">added ${fmtDate(f.created_at)}</span> ${f.approved ? html`${badge('Approved', 'ok')}${approver(f)}${f.confirmed === false ? html` ${badge('Unconfirmed', 'tone-seen')}` : ''}` : badge('Waiting for approval', 'danger')}${owner && (!f.approved || (f.confirmed === false && state.mfa?.required)) ? html` <button type="button" class="sm" data-approve="${f.factor_id}" data-email="${a.email || a.user_id}" data-mine="${mine ? '1' : ''}">${f.approved ? 'Approve again' : 'Approve'}</button>` : ''}${owner && !mine ? html` <button type="button" class="sm ghost" data-reject="${f.factor_id}" data-email="${a.email || a.user_id}">Remove</button>` : ''}</div>`)}`;
+      return html`${fs.map(f => html`<div class="small">${f.friendly_name || 'Authenticator'} <span class="muted">added ${stamp(f.created_at)}</span> ${f.approved ? html`${badge('Approved', 'ok')}${approver(f)}${f.confirmed === false ? html` ${badge('Unconfirmed', 'tone-seen')}` : ''}` : badge('Waiting for approval', 'danger')}${owner && (!f.approved || (f.confirmed === false && state.mfa?.required)) ? html` <button type="button" class="sm" data-approve="${f.factor_id}" data-email="${a.email || a.user_id}" data-mine="${mine ? '1' : ''}">${f.approved ? 'Approve again' : 'Approve'}</button>` : ''}${owner && !mine ? html` <button type="button" class="sm ghost" data-reject="${f.factor_id}" data-email="${a.email || a.user_id}">Remove</button>` : ''}</div>`)}`;
     };
     const me = rows.find(a => a.user_id === ctx.user.id);
     const dg = qs('[data-digest]', ctx.el); if (me && 'digest' in me) dg.checked = !!me.digest; else dg.disabled = true;
     dg.onchange = async () => { try { await api.setDigest(dg.checked); ctx.notice(dg.checked ? 'You will get the daily digest.' : 'Digest turned off.'); } catch (e) { dg.checked = !dg.checked; ctx.fail(e); } };
     list.innerHTML = table(['Admin', 'Role', 'Two-factor', 'Last sign-in', ''], rows.map(a => [
-      html`<a class="row-link" href="${href('/users/' + a.user_id)}">${a.email || a.user_id}</a>${a.user_id === ctx.user.id ? html` ${badge('You')}` : ''}<br><span class="muted small">added ${fmtDate(a.added_at)}</span>`,
+      html`<a class="row-link" href="${href('/users/' + a.user_id)}">${a.email || a.user_id}</a>${a.user_id === ctx.user.id ? html` ${badge('You')}` : ''}<br><span class="muted small">added ${stamp(a.added_at)}</span>`,
       a.role ? (owner && a.user_id !== ctx.user.id ? roleSelect(a.role, a.user_id) : badge(cap(a.role), a.role === 'owner' ? 'accent' : '')) : '—',
       mfaCell(a),
       a.last_sign_in_at ? rel(a.last_sign_in_at) : 'Never',
@@ -65,7 +65,7 @@ export default async function admins(ctx) {
   const preview = qs('[data-preview]', ctx.el);
   (async () => {
     try { const d = await api.digest(); if (!ctx.alive()) return;
-      preview.innerHTML = html`<dl class="kv"><dt>New sign-ups</dt><dd>${fmtNum(d.signups)}</dd><dt>Active users</dt><dd>${fmtNum(d.active_users)} of ${fmtNum(d.total_users)}</dd><dt>Traffic reports</dt><dd>${fmtNum(d.reports)}</dd><dt>New feedback</dt><dd>${fmtNum(d.feedback)} <span class="muted small">(${fmtNum(d.feedback_new_total)} untriaged in total)</span></dd><dt>Admin actions</dt><dd>${fmtNum(d.admin_actions)}</dd><dt>Recipients</dt><dd class="small">${(d.recipients || []).join(', ') || 'nobody opted in'}</dd></dl>`.s;
+      preview.innerHTML = html`<dl class="kv"><dt>New sign-ups</dt><dd><span class="mono">${fmtNum(d.signups)}</span></dd><dt>Active users</dt><dd><span class="mono">${fmtNum(d.active_users)} of ${fmtNum(d.total_users)}</span></dd><dt>Traffic reports</dt><dd><span class="mono">${fmtNum(d.reports)}</span></dd><dt>New feedback</dt><dd><span class="mono">${fmtNum(d.feedback)}</span> <span class="muted small">(${fmtNum(d.feedback_new_total)} untriaged in total)</span></dd><dt>Admin actions</dt><dd><span class="mono">${fmtNum(d.admin_actions)}</span></dd><dt>Recipients</dt><dd class="small">${(d.recipients || []).join(', ') || 'nobody opted in'}</dd></dl>`.s;
     } catch (e) { if (ctx.alive()) preview.innerHTML = e.needsUpgrade ? '<p class="muted small">Needs <code>supabase/migrations/0005_messages_roles.sql</code>.</p>' : html`<p class="muted small">${e.message}</p>`.s; }
   })();
   api.digestRuns().then(runs => { const host = qs('[data-runs]', ctx.el); if (!host || !ctx.alive()) return;

@@ -1,7 +1,7 @@
 // Client errors: what went wrong in the apps (the web app reports into client_errors today), grouped by
 // message. Filtering by app and text happens in the database, before the 500-group cap.
 'use strict';
-import { html, raw, qs, qsa, fmtNum, fmtDate, rel, barChart, empty, badge, copy, debounce } from '../util.js';
+import { html, raw, qs, qsa, fmtNum, stamp, rel, barChart, empty, badge, copy, debounce } from '../util.js';
 import * as api from '../api.js';
 import { state, clearBanner } from '../app.js';
 
@@ -61,7 +61,7 @@ export default async function errors(ctx) {
     list.innerHTML = html`<p class="muted small">${fmtNum(r.matching)} ${filtered ? 'matching ' : ''}distinct ${r.matching === 1 ? 'message' : 'messages'}${r.capped ? ' · showing the newest 500' : ''}</p>
       ${groups.length ? html`<div class="stack">${groups.map((g, i) => html`<details class="collapse error-group">
         <summary><strong>${g.message || '(no message)'}</strong> ${g.first_ever && Date.parse(g.first_ever) >= since ? badge('New', 'tone-new') : ''}<br><span class="muted small">${(g.app || '').trim() || 'unknown app'} · ${fmtNum(g.n)} times · ${fmtNum(g.users)} signed-in users · last ${rel(g.last)} · first in window ${rel(g.first)}</span></summary>
-        ${snap.q && g.search_hit === true && g.newest_hit === false ? html`<p class="footnote">Matched an earlier report in this group (its message, page or browser); the newest report is shown below.</p>` : ''}<dl class="kv">${g.full_message && (g.message_truncated || g.full_message.length > (g.message || '').length) ? html`<dt>Full message</dt><dd class="small" style="white-space:pre-wrap">${g.full_message}${g.message_truncated ? '…' : ''}</dd>` : ''}<dt>Page</dt><dd class="mono small">${g.url || '—'}</dd><dt>Browser</dt><dd class="small">${g.user_agent || '—'}</dd><dt>Last seen</dt><dd>${fmtDate(g.last)}</dd></dl>
+        ${snap.q && g.search_hit === true && g.newest_hit === false ? html`<p class="footnote">Matched an earlier report in this group (its message, page or browser); the newest report is shown below.</p>` : ''}<dl class="kv">${g.full_message && (g.message_truncated || g.full_message.length > (g.message || '').length) ? html`<dt>Full message</dt><dd class="small" style="white-space:pre-wrap">${g.full_message}${g.message_truncated ? '…' : ''}</dd>` : ''}<dt>Page</dt><dd class="mono small">${g.url || '—'}</dd><dt>Browser</dt><dd class="small">${g.user_agent || '—'}</dd><dt>Last seen</dt><dd>${stamp(g.last)}</dd></dl>
         ${g.stack ? html`<pre class="mono small stack-trace">${g.stack}</pre>` : ''}
         <div class="row"><button type="button" class="sm ghost" data-copy="${i}">Copy details</button>${canWrite && r.clear === 'ids' ? (Array.isArray(g.ids) ? html`<button type="button" class="sm danger" data-clear="${i}" data-key="${JSON.stringify([g.app, g.message])}" data-label="Clear ${fmtNum(g.n)} reports">Clear ${fmtNum(g.n)} reports</button>` : html`<span class="muted small">Too many reports to clear at once (${fmtNum(g.n)}). Pick a shorter range, or clear in the database if this is already the 24-hour view.</span>`) : ''}</div></details>`)}</div>`
         : empty(filtered ? 'No errors match.' : 'No errors in this window.')}`.s;

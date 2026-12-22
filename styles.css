@@ -274,7 +274,7 @@ details.collapse>summary+*{margin-top:var(--s3)}
 .heat-legend{display:flex;align-items:center;gap:3px;margin-top:var(--s2)}.heat-swatch{width:14px;height:10px;border-radius:2px}.heat-swatch:first-of-type{margin-left:5px}.heat-swatch:last-of-type{margin-right:5px}
 .srcbar{display:flex;gap:2px;height:8px;min-width:120px;border-radius:2px;overflow:hidden}.srcbar span{display:block;height:100%}.srcbar span[style="width:0.0%"]{display:none}
 .db{background:var(--chart)}.osm{background:var(--chart-osm)}.none{background:var(--chart-none)}
-.legend{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.legend .key{width:10px;height:10px;border-radius:2px}.legend .key:not(:first-child){margin-left:var(--s3)}
+.legend{display:flex;gap:var(--s1) var(--s4);flex-wrap:wrap}.legend .key{display:inline-block;width:10px;height:10px;margin-right:6px;border-radius:2px}
 .cov-grid{display:grid;gap:var(--s5) var(--s6);grid-template-columns:repeat(auto-fill,minmax(168px,1fr))}.cov-grid:has(.meter){align-items:end;grid-template-columns:repeat(auto-fit,minmax(168px,1fr))}.cov-grid:has(.figures){grid-template-columns:repeat(auto-fit,minmax(132px,1fr))}.cov-grid h3{font-size:var(--fs-2);font-weight:500;color:var(--text-2)}
 .meter{height:6px;margin-block:var(--s2);border-radius:3px;background:var(--panel-2);overflow:hidden}.meter span{display:block;height:100%;background:var(--chart)}
 
@@ -333,6 +333,11 @@ body:not(.role-owner) .owner-only{display:none!important}
   .tile>strong{font-size:var(--fs-5)}
   .toolbar label,.toolbar label.narrow{flex:1 1 130px}.toolbar label:has([type=search]){flex-basis:100%}
   .bulkbar{gap:var(--s1)}.bulkbar button{padding-inline:6px}.bulkbar label{gap:var(--s2)}
+  /* Long badges and tags wrap inside their card instead of leaving it */
+  .badge,.chip{white-space:normal;max-width:100%;overflow-wrap:anywhere}.chip{height:auto;min-height:22px}.chips{min-width:0;max-width:100%}
+  .selectable :is(a,input){scroll-margin-top:40px}/* the bulk bar can be two rows here */
+  /* A setting inside a definition list takes the full width under its label */
+  .kv:has(form){grid-template-columns:minmax(0,1fr);gap:0}.kv:has(form) dd+dt{margin-top:var(--s3)}.kv:has(form) form{flex-wrap:nowrap}.kv:has(form) select{flex:1;max-width:none}
   .profile-head{align-items:start}.profile-head .who p button{margin-left:-10px}
   .login{margin-top:var(--s5);padding:var(--s6) var(--s5)}
   /* Wide tables become records: first cell is the heading, the rest are labelled pairs */

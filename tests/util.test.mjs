@@ -47,5 +47,7 @@ ok(readersOf('android', { build: '2', n: 5 }) === 0, 'Android build 2 without ke
   ok(tiny.includes('height="2.0"') && !/\.chart rect\{[^}]*stroke/.test(css), 'bar chart: a small count next to a big one keeps a visible bar');
   ok(/@media \(forced-colors:active\)\{[^}]*\[data-enabled\][^}]*appearance:auto/.test(css), 'switches fall back to native checkboxes in forced colors');
   ok(css.includes('.form-grid:has([type=datetime-local])'), 'date and time fields get a wider column, so the time is not cut off');
+  const phone = css.slice(css.indexOf('@media (width <= 640px)'));
+  ok(/\.kv:has\(form\)\{grid-template-columns:minmax\(0,1fr\)/.test(phone) && /\.badge,\.chip\{white-space:normal;max-width:100%/.test(phone), 'phone: settings stack under their label, long badges and tags wrap');
   ok(cap('map_data') === 'Map data' && cap(null) === '', 'cap');
 }

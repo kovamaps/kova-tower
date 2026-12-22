@@ -90,7 +90,7 @@ export async function userProfile(ctx) {
       <div class="profile-head">
         <div class="avatar">${safeImageURL(u.avatar_url) ? html`<img src="${safeImageURL(u.avatar_url)}" alt="" referrerpolicy="no-referrer">` : initials(u.display_name, u.email)}</div>
         <div class="who"><h2>${u.display_name || u.email || 'No email'}</h2><p class="muted">${u.display_name ? html`<span>${u.email}</span>` : ''}<span class="mono">${u.user_id}</span> <button type="button" class="sm ghost" data-copy="${u.user_id}">Copy ID</button></p>
-          <div class="chips">${u.is_admin ? badge('Admin', 'accent') : ''}${banned ? badge('Disabled until ' + fmtDate(u.banned_until), 'danger') : badge('Active', 'ok')}${self ? badge('This is you') : ''}${u.email_confirmed_at ? '' : badge('Email unconfirmed', 'tone-seen')}</div></div>
+          <div class="chips">${u.is_admin ? badge('Admin', 'accent') : ''}${banned ? badge(html`Disabled until ${stamp(u.banned_until)}`, 'danger') : badge('Active', 'ok')}${self ? badge('This is you') : ''}${u.email_confirmed_at ? '' : badge('Email unconfirmed', 'tone-seen')}</div></div>
         <div class="actions row">
           ${banned ? html`<button type="button" data-act="enable" ${raw(self ? 'disabled' : '')}>Enable account</button>` : html`<button type="button" data-act="disable" ${raw(self ? 'disabled' : '')}>Disable account</button>`}
           ${u.is_admin ? html`<button type="button" class="owner-only" data-act="revoke" ${raw(self ? 'disabled' : '')}>Revoke admin</button>` : html`<button type="button" class="owner-only" data-act="grant">Make admin</button>`}
@@ -121,8 +121,8 @@ export async function userProfile(ctx) {
             <dt>Email</dt><dd>${u.email || '—'}</dd><dt>Phone</dt><dd>${u.phone || '—'}</dd>
             <dt>Sign-in providers</dt><dd>${(u.identities || []).length ? u.identities.map(i => html`${i.provider} <span class="muted small">(linked ${rel(i.created_at)})</span>`).reduce((a, b) => html`${a}<br>${b}`) : (u.provider || '—')}</dd>
             <dt>Joined</dt><dd>${stamp(u.created_at)}</dd><dt>Last sign-in</dt><dd>${stamp(u.last_sign_in_at)}</dd><dt>Email confirmed</dt><dd>${u.email_confirmed_at ? stamp(u.email_confirmed_at) : 'No'}</dd>
-            <dt>Status</dt><dd>${banned ? 'Disabled until ' + fmtDate(u.banned_until) : 'Active'}</dd></dl></div>
-          <div><h3>Sync</h3>${u.sync ? html`<dl class="kv"><dt>Last synced</dt><dd>${stamp(u.sync.updated_at)}</dd><dt>Favorites</dt><dd>${fmtNum(u.sync.favorites_count)}</dd><dt>Recent searches</dt><dd>${fmtNum(u.sync.recents_count)}</dd></dl>` : html`<p class="muted">This user has never synced from the app.</p>`}</div></div><h3>Apps and devices</h3><div data-devices><p class="loading">Loading…</p></div>`.s;
+            <dt>Status</dt><dd>${banned ? html`Disabled until ${stamp(u.banned_until)}` : 'Active'}</dd></dl></div>
+          <div><h3>Sync</h3>${u.sync ? html`<dl class="kv"><dt>Last synced</dt><dd>${stamp(u.sync.updated_at)}</dd><dt>Favorites</dt><dd class="mono">${fmtNum(u.sync.favorites_count)}</dd><dt>Recent searches</dt><dd class="mono">${fmtNum(u.sync.recents_count)}</dd></dl>` : html`<p class="muted">This user has never synced from the app.</p>`}</div></div><h3>Apps and devices</h3><div data-devices><p class="loading">Loading…</p></div>`.s;
         api.userDevices(u.user_id).then(rows => { const host = panel.querySelector('[data-devices]'); if (!host) return; const P = { ios: 'iOS', android: 'Android', web: 'Web' };
           host.innerHTML = table(['App', 'Version', 'Device', 'First seen', 'Last seen'], rows.map(r => [P[r.platform] || r.platform, html`${r.app_version}${r.build ? html` <span class="muted small">(${r.build})</span>` : ''}`, r.os_version || '—', stamp(r.first_seen), rel(r.last_seen)]), { emptyText: 'No app has checked in while signed in to this account yet.' }).s; })
           .catch(e => { const host = panel.querySelector('[data-devices]'); if (host) host.innerHTML = html`<p class="muted small">${e.message}</p>`.s; });
@@ -137,7 +137,7 @@ export async function userProfile(ctx) {
         panel.innerHTML = table(['Kind', 'When', 'Location', ''], rows.map(r => [r.kind, stamp(r.created_at), mapsLink(r.latitude, r.longitude), html`<a href="${href('/reports/' + r.id)}">Open</a>`]), { emptyText: 'No traffic reports from this user.' }).s;
       } else if (which === 'feedback') {
         const rows = await api.userFeedback(id); if (!ctx.alive()) return;
-        panel.innerHTML = rows.length ? html`${rows.map(r => html`<a class="feedback-item" href="${href('/feedback/' + r.id)}"><div class="meta">${badge(kindLabel[r.kind] || r.kind)}${badge(cap(r.status), statusTone[r.status])}<span>${fmtDate(r.created_at)}</span></div><p class="text">${r.message}</p></a>`)}` : empty('No feedback from this user.').s;
+        panel.innerHTML = rows.length ? html`${rows.map(r => html`<a class="feedback-item" href="${href('/feedback/' + r.id)}"><div class="meta">${badge(kindLabel[r.kind] || r.kind)}${badge(cap(r.status), statusTone[r.status])}<span>${stamp(r.created_at)}</span></div><p class="text">${r.message}</p></a>`)}` : empty('No feedback from this user.').s;
       } else if (which === 'notes') {
         await annotations(panel, 'user', id, ctx);
       } else if (which === 'history') {
@@ -177,5 +177,5 @@ async function legacyProfile(ctx, id) {
   const rows = await api.users({ offset: 0 }); const u = rows.find(r => r.user_id === id);
   if (!ctx.alive()) return;
   ctx.el.innerHTML = html`<p class="breadcrumb"><a href="#/users">Users</a> / ${u?.email || id}</p>
-    <section class="card"><h2>${u?.email || 'User'}</h2><dl class="kv"><dt>ID</dt><dd class="mono">${id}</dd>${u ? html`<dt>Provider</dt><dd>${u.provider || '—'}</dd><dt>Joined</dt><dd>${stamp(u.created_at)}</dd><dt>Last sign-in</dt><dd>${stamp(u.last_sign_in_at)}</dd><dt>Reports</dt><dd>${fmtNum(u.reports_count)}</dd>` : ''}</dl></section>${upgradeCard()}`.s;
+    <section class="card"><h2>${u?.email || 'User'}</h2><dl class="kv"><dt>ID</dt><dd class="mono">${id}</dd>${u ? html`<dt>Provider</dt><dd>${u.provider || '—'}</dd><dt>Joined</dt><dd>${stamp(u.created_at)}</dd><dt>Last sign-in</dt><dd>${stamp(u.last_sign_in_at)}</dd><dt>Reports</dt><dd class="mono">${fmtNum(u.reports_count)}</dd>` : ''}</dl></section>${upgradeCard()}`.s;
 }

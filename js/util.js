@@ -68,11 +68,11 @@ export const empty = (text = 'Nothing here yet.') => html`<div class="empty"><p>
 /** Database words ("new", "map_data") as they read in the interface. */
 export const cap = s => { const t = String(s ?? '').replace(/_/g, ' '); return t.charAt(0).toUpperCase() + t.slice(1); };
 
-// Columns are laid out by what they hold: numbers right (rN), times, versions and coordinates in the mono face (mN), and
+// Columns are laid out by what they hold: numbers right (rN), times, versions, ranges and coordinates in the mono face (mN), and
 // long text (wN), which gets two of the three columns in a phone record. Build numbers are names, not amounts.
 // The class sits on the table, so cells stay plain; styles.css maps rN/mN to the Nth column.
 const NUMERIC = /^[<≥~+−-]?\d[\d,]*(\.\d+)?\s?(%|mph|m|[KMGT]?B)?(\s*\([^)]*\))?$/;
-const TIMELIKE = /^(\d+(mo|[ywdhm]) (ago|from now)|just now|never|v?\d+(\.\d+){2,}(\s*[·(]?\s*\w+\)?)?)$/i;
+const TIMELIKE = /^(\d+(mo|[ywdhm]) (ago|from now)|just now|never|v?\d+(\.\d+){2,}(\s*[·(]?\s*\w+\)?)?|\d+–\d+ mph( avg \d+)?)$/i;
 const COORDS = /^-?\d+\.\d+, -?\d+\.\d+$/;
 const cellText = c => part(c).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
 const columnClasses = (headers, rows) => rows[0].map((_, i) => {
