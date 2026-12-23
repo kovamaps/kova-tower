@@ -272,6 +272,44 @@ const cellOut = d => JSON.parse(exportCells(d).files.find(f => f.key === KEY).te
   data.amenity.filter(a => a[EXT].derived && a.properties.category === 'restroom').forEach(a => { a.properties.category = 'information'; });
   ok(importImdf(blank(), { data }).doc.features.some(f => f.type === 'unit' && f.cat === 'information'), 'a room takes its pin\'s');
 }
+// ---- Review round 2 -----------------------------------------------------------------------------------------------------
+{ // A feature from another file stands for a published element only when that changes nothing.
+  const both = (mine, theirs, file = OSM) => { const d = importCells(importElements(blank(), cell([atm(1, 0, mine)], file), 'a.json').doc, around({ [KEY]: cell([atm(1, 0, theirs)]) })).doc; return [d.features.length, exportCells(d).changed, checkDoc(d).issues.some(i => i.code === 'source-forbidden')]; };
+  eq([both({}, {}), both({ level: '2' }, {}), both({ ref: '9' }, {}), both({ operator: 'X' }, {}), both({}, { source: 'Google Maps' })], [[1, 0, false], [2, 0, false], [2, 0, false], [1, 0, false], [2, 0, true]], 'floors, numbers and sources all count');
+}
+{ // Whatever can be made can be read back.
+  const back = d => openProject(JSON.parse(JSON.stringify(d))).doc;
+  let d = importCells(blank(), around({ [KEY]: cell([atm(1, 0)]) })).doc; d = M.updateFloor(d, d.floors[0].id, { level: 2, ordinal: 2 }); d = importElements(d, cell([atm(2, 20)], OSM)).doc;
+  eq([new Set(d.floors.map(f => f.id)).size, back(d).floors.length], [2, 2], 'a renumbered floor and a new one with its old number are two floors');
+  let e = blank(); for (const [short, level] of [['199', 199], ['200', 200], ['199A', 199.5]]) e = M.addFloor(e, { short, level }).doc; eq(back(e).floors.map(f => f.ordinal), [199, 200, 201], 'the top floors survive a mezzanine');
+  const many = Array.from({ length: M.MAX_FEATURES + 1 }, (_, i) => atm(i + 1, i % 50)); throws(() => importElements(blank(), cell(many, OSM)), /more than one plan can hold/, 'too many cells\' elements are refused');
+  const b = checkDoc(plan().d).imdf.data, a0 = b.amenity[0]; throws(() => importImdf(blank(), { data: { ...b, amenity: Array.from({ length: M.MAX_FEATURES }, (_, i) => ({ ...a0, id: M.stableUuid('many', i), kova_studio: undefined, geometry: { type: 'Point', coordinates: at(i % 90 - 45, -20 - i / 1e3) } })) } }), /more than one plan can hold/, 'and too many IMDF records');
+}
+{ // Kept records hold the standard's properties and nothing else.
+  const base = { id: M.stableUuid('k', 1), feature_type: 'opening', geometry: { type: 'LineString', coordinates: [at(0, 0), at(2, 0)] } }, p = { category: 'pedestrian', level_id: M.stableUuid('l') };
+  const x = M.cleanRecord({ ...base, properties: { ...p, intermediary: 1, origin: 5, junk: {}, accessibility: 'x', door: { type: 'open', automatic: 'yes' } } }, 's');
+  eq(x.properties, { category: 'pedestrian', accessibility: null, access_control: null, door: { type: 'open', automatic: null, material: null }, name: null, alt_name: null, display_point: null, level_id: p.level_id }, 'an opening has an opening\'s properties'); eq(M.recordLinks(x), [[p.level_id, 'level']], 'and names its level');
+  eq(M.cleanRecord({ ...base, feature_type: 'geofence', geometry: box(0, 0, 5, 5), properties: { category: 'concourse', level_ids: 7 } }, 's'), null, 'a damaged reference is refused');
+}
+{ // Long numbers survive anywhere in the file, and so does everything else about an element nobody edited.
+  const big = '9223372036854775807', text = cell([atm(1, 0), 'REL', 'WAY']).replace('"REL"', `{"type":"relation","id":-${big},"tags":{"type":"site","id":"7","n":"${big}"},"members":[{"type":"node","ref":${big},"id":5,"role":""}]}`).replace('"WAY"', `{"type":"way","id":8,"nodes":[${big},2],"tags":{"note":"x"}}`);
+  let d = importCells(blank(), around({ [KEY]: text })).doc; d = M.updateFeature(d, d.features[0].id, { name: 'New' }); const out = exportCells(d).files.find(f => f.key === KEY).text;
+  for (const bit of [`"ref":${big}`, `"id":-${big}`, `"n":"${big}"`, `"nodes":[${big},2]`, '"id":"7"', '"id":5,']) ok(out.includes(bit), 'kept exactly: ' + bit);
+}
+{ const src = s => importCells(blank(), around({ [KEY]: cell([atm(1, 0, { source: s })]) })).doc.features[0].src; eq(['Bing', 'bing aerial; survey', 'Bing;Google Maps', 'survey, google'].map(s => src(s) === 'osm'), [true, true, false, false], 'every name in a source tag is checked');
+  const d = importCells(blank(), around({ [KEY]: cell([atm(1, 0)]) })).doc; eq(openProject({ ...d, sources: { ...d.sources, osm: { ...M.SOURCE_PRESETS.survey } } }).doc.sources.osm, M.SOURCE_PRESETS.osm, 'the OpenStreetMap source cannot become something else');
+  const t = Object.fromEntries([['source', 'name'], ['source:license', 'license'], ['source:attribution', 'attribution'], ['source:url', 'url']].map(([k, n]) => [k, M.SOURCE_PRESETS.osm[n]])); eq(exportCells(importCells(blank(), around({ [KEY]: cell([atm(1, 0, t)]) })).doc).changed, 0, 'an element that spells OpenStreetMap out keeps its tags'); }
+{ // Rings may touch at a point, not along an edge, and may not cut the shape in two.
+  const outer = box(0, 0, 20, 20).coordinates[0], r = (...holes) => ringProblem({ type: 'Polygon', coordinates: [outer, ...holes] }), h = (...p) => [...p, p[0]].map(q => at(...q));
+  eq([/along/.test(r(h([0, 5], [5, 5], [5, 10], [0, 10]))), r(h([0, 5], [5, 3], [5, 8])), /cut in two/.test(r(h([0, 10], [10, 5], [20, 10], [10, 15]))), /share an edge/.test(r(h([5, 5], [8, 5], [8, 8], [5, 8]), h([8, 5], [12, 5], [12, 8], [8, 8])))], [true, '', true, true], 'holes against edges');
+  ok(/share an edge/.test(ringProblem({ type: 'MultiPolygon', coordinates: [[box(0, 0, 5, 5).coordinates[0]], [box(5, 1, 5, 5).coordinates[0]]] })), 'and parts side by side');
+}
+{ // A room's pin turned into something no room can be stays, and stays changed.
+  const data = structuredClone(checkDoc(plan().d).imdf.data), pin = data.amenity.find(a => a[EXT].derived && a.properties.category === 'restroom'); pin.properties.category = 'atm';
+  const d = importImdf(blank(), { data }).doc, again = checkDoc(openProject(JSON.parse(JSON.stringify(d))).doc).imdf.data;
+  eq([d.features.some(f => f.type === 'unit' && f.cat === 'restroom'), again.amenity.find(a => a.id === pin.id)?.properties.category, again.amenity.some(a => a.properties.category === 'restroom')], [true, 'atm', false], 'the room and the new pin are both there');
+  data.amenity[0].properties.category = 'constructor'; data.unit[0].properties.category = '__proto__'; data.occupant[0].properties.category = 'toString'; ok(checkDoc(importImdf(blank(), { data }).doc).imdf, 'odd category names are only names');
+}
 
 console.log(`${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

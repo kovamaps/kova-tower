@@ -180,6 +180,17 @@ export function overlaps(a, b, tol = .1) {
   return probe(A, B) || probe(B, A) || deepIn(f.to(insidePoint(a)), B, tol) || deepIn(f.to(insidePoint(b)), A, tol);
 }
 
+/** How two rings (in metres) meet: `edge` when they run along each other, `points` where they only touch. */
+function contact(a, b) {
+  const near = .001, points = [], add = p => { if (!points.some(q => Math.hypot(p[0] - q[0], p[1] - q[1]) < .01)) points.push(p); };
+  for (const [x, y] of [[a, b], [b, a]]) for (let i = 0; i + 1 < x.length; i++) {
+    const p = x[i], q = x[i + 1], long = Math.hypot(q[0] - p[0], q[1] - p[1]), ts = [0, 1];
+    for (const v of y) { const s = toSegment(v, p, q); if (s.d <= near) { ts.push(s.t); add(v); } }
+    ts.sort((m, n) => m - n);
+    for (let j = 0; j + 1 < ts.length; j++) if ((ts[j + 1] - ts[j]) * long > .01) { const t = (ts[j] + ts[j + 1]) / 2; if (nearestOn([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t], y).d <= near) return { edge: true, points }; }
+  }
+  return { edge: false, points };
+}
 /** What is wrong with a polygon's rings, or ''. */
 export function ringProblem(g) {
   const polys = polygonsOf(g), solid = r => ({ type: 'Polygon', coordinates: [r] });
@@ -194,6 +205,17 @@ export function ringProblem(g) {
     if (holes.some((h, i) => holes.slice(i + 1).some(k => overlaps(solid(h), solid(k), .001)))) return 'has holes that overlap';
     if (holes.length && areaM2(outer) - holes.reduce((n, h) => n + areaM2(h), 0) < .01) return 'has no area';
   }
+  const f = polys.length ? frame(polys[0][0][0]) : null;
+  for (const rings of polys) { // rings may touch at a point, but not run along each other or cut the shape in two
+    const flatRings = rings.map(r => r.map(f.to)), group = rings.map((_, i) => i);
+    for (let i = 0; i < rings.length; i++) for (let j = i + 1; j < rings.length; j++) {
+      const c = contact(flatRings[i], flatRings[j]); if (c.edge) return i ? 'has holes that share an edge' : 'has a hole that runs along its edge';
+      if (!c.points.length) continue;
+      if (c.points.length > 1 || group[i] === group[j]) return 'is cut in two by its holes';
+      const from = group[j], to = group[i]; group.forEach((g, k) => { if (g === from) group[k] = to; });
+    }
+  }
+  if (polys.some((a, i) => polys.slice(i + 1).some(b => boxesTouch(bboxOf(solid(a[0])), bboxOf(solid(b[0]))) && contact(a[0].map(f.to), b[0].map(f.to)).edge))) return 'has parts that share an edge';
   if (polys.some((a, i) => polys.slice(i + 1).some(b => overlaps({ type: 'Polygon', coordinates: a }, { type: 'Polygon', coordinates: b }, .001)))) return 'has parts that overlap';
   return '';
 }

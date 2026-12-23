@@ -3,7 +3,7 @@
 // member on each record says which Studio feature it came from, so a Studio export reads back as the same features.
 'use strict';
 import { polygonsOf, runsOf, inGeometry, edgeDistance, insidePoint, centroid, covers, overlaps, hull, wind, areaM2, distance, same, round7 } from './geo.js';
-import { CATEGORIES, SHOPS, VENUE_CATEGORIES, ADDRESS_FIELDS, SOURCE_FIELDS, stableUuid, isUuid, makeFeature, makeFloor, orderFloors, cleanGeometry, floorsOf, labelOf, kindOf, signOf, levelFromSign, cleanStd, cleanRecord, recordLinks, goodLevel, MAX_FEATURES, MAX_LEVEL, IMDF_PROPS as PROPS } from './model.js';
+import { CATEGORIES, SHOPS, VENUE_CATEGORIES, ADDRESS_FIELDS, SOURCE_FIELDS, stableUuid, isUuid, makeFeature, makeFloor, orderFloors, cleanGeometry, floorsOf, labelOf, kindOf, signOf, levelFromSign, cleanStd, cleanRecord, recordLinks, goodLevel, goodOrdinal, tooMuch, IMDF_PROPS as PROPS } from './model.js';
 import { IMDF_CATEGORIES } from './imdf-categories.js';
 import { bindElements } from './cells.js';
 
@@ -30,6 +30,7 @@ export function buildImdf(doc, { profile = 'ogc' } = {}) {
   const extOf = (f, more) => {
     const s = doc.sources[f.src], e = { id: f.id, type: f.type, cat: f.cat };
     for (const k of ['sub', 'name', 'ref', 'dir', 'std']) if (f[k]) e[k] = f[k];
+    if (f.nopin) e.nopin = f.nopin;
     if (f.osm) e.osm = f.osm.type + '/' + f.osm.id;
     e.source = s ? Object.fromEntries(SOURCE_FIELDS.filter(k => s[k]).map(k => [k, s[k]])) : {};
     return { ...e, ...more };
@@ -105,6 +106,7 @@ export function buildImdf(doc, { profile = 'ogc' } = {}) {
     const at = drawn ? insidePoint(f.geom) : f.geom.type === 'Point' ? f.geom.coordinates : f.geom.coordinates[Math.floor((f.geom.coordinates.length - 1) / 2)];
     for (const floor of floorsOf(doc, f)) {
       let unit;
+      if (drawn && f.nopin?.includes(floor.id)) continue; // another tool made this room's pin something else, kept as a place of its own
       if (drawn) { unit = unitOf.get(f.id + '|' + floor.id); if (doc.features.some(p => p !== f && p.type === 'place' && p.cat === f.cat && p.floors.includes(floor.id) && inGeometry(p.geom.coordinates, f.geom))) continue; }
       else {
         const on = unitsOn.get(floor.id); unit = smallest(on.filter(u => inGeometry(at, u.geom)));
@@ -168,13 +170,13 @@ export function imdfFiles({ data }, created) {
 export const imdfJson = (built, created) => JSON.stringify({ manifest: JSON.parse(imdfFiles(built, created)[0].text), ...Object.fromEntries(FEATURE_TYPES.filter(t => ALWAYS.has(t) || built.data[t].length).map(t => [t, { type: 'FeatureCollection', features: built.data[t] }])) }, null, 1) + '\n';
 
 // ---- Reading ---------------------------------------------------------------------------------------------------------
-const UNIT_TO = { walkway: 'corridor', corridor: 'corridor', 'walkway.island': 'corridor', unspecified: 'area', unenclosedarea: 'area', lobby: 'area', waitingroom: 'area', platform: 'area', terrace: 'area', nonpublic: 'restricted', privatelounge: 'lounge', lounge: 'lounge', foodservice: 'restaurant', restroom: 'restroom', 'restroom.female': 'restroom_female', 'restroom.male': 'restroom_male', parking: 'parking', gate: 'gate' };
+const UNIT_TO = Object.assign(Object.create(null), { walkway: 'corridor', corridor: 'corridor', 'walkway.island': 'corridor', unspecified: 'area', unenclosedarea: 'area', lobby: 'area', waitingroom: 'area', platform: 'area', terrace: 'area', nonpublic: 'restricted', privatelounge: 'lounge', lounge: 'lounge', foodservice: 'restaurant', restroom: 'restroom', 'restroom.female': 'restroom_female', 'restroom.male': 'restroom_male', parking: 'parking', gate: 'gate' });
 const UNIT_KEEP = new Set(['brick', 'column', 'concrete', 'drywall', 'glass', 'structure', 'wood', 'wall', 'opentobelow', 'vegetation', 'movingwalkway', 'ramp', 'road', 'footbridge']);
-const VERTICAL = { elevator: 'elevator', escalator: 'escalator', stairs: 'stairs', steps: 'stairs' };
+const VERTICAL = Object.assign(Object.create(null), { elevator: 'elevator', escalator: 'escalator', stairs: 'stairs', steps: 'stairs' });
 const AMENITY_TO = [['boardinggate', 'gate'], ['gate', 'gate'], ['security.checkpoint', 'checkpoint'], ['security', 'checkpoint'], ['baggageclaim', 'baggage'], ['baggagecarousel', 'baggage'], ['checkin', 'checkin'], ['privatelounge', 'lounge'], ['restroom.female', 'restroom_female'], ['restroom.male', 'restroom_male'], ['restroom', 'restroom'], ['information', 'information'], ['atm', 'atm'], ['taxi', 'taxi'], ['bus', 'bus'], ['rideshare', 'pickup'], ['carrental', 'car_rental'], ['transit', 'rail'], ['rail', 'rail'], ['parking', 'parking'], ['foodservice', 'restaurant'], ['eatingdrinking', 'restaurant']];
 const OCCUPANT_TO = [['fastfood', 'fast_food'], ['cafe', 'cafe'], ['coffee', 'cafe'], ['bar', 'bar'], ['bank', 'bank'], ['pharmacy', 'pharmacy'], ['restaurant', 'restaurant'], ['foodcourt', 'fast_food'], ['carrental', 'car_rental']];
 const under = (list, cat) => list.find(([k]) => cat === k || cat.startsWith(k + '.'))?.[1];
-const SHOP_OF = Object.fromEntries(Object.entries(SHOPS).map(([k, v]) => [v, k]));
+const SHOP_OF = Object.assign(Object.create(null), Object.fromEntries(Object.entries(SHOPS).map(([k, v]) => [v, k])));
 const nameOf = v => { if (typeof v === 'string') return v; if (!v || typeof v !== 'object') return ''; const s = v.en ?? v['en-US'] ?? Object.values(v)[0]; return typeof s === 'string' ? s : ''; };
 
 // Reference lists that are not lists are nothing to refer to. A link's list of stops is left for cleanRecord to refuse.
@@ -199,7 +201,6 @@ export function readImdf(files) {
 /** Adds an IMDF archive to a document: { doc, added, skipped, notes }. Records already in the draft are left alone. */
 export function importImdf(doc, { data }, fileName = 'IMDF file') {
   const notes = [], features = [], sources = { ...doc.sources }, extras = [...doc.extra], haveExtra = new Set(extras.map(x => x.id)); let damaged = 0;
-  if (doc.features.length + FEATURE_TYPES.reduce((n, t) => n + data[t].length, 0) > MAX_FEATURES * 2) throw new Error('This file has more in it than any venue could, so nothing was added.');
   const keep = f => { if (haveExtra.has(f.id)) return; const x = cleanRecord(f, sourceKey(f[EXT])); if (!x) { damaged++; return; } haveExtra.add(x.id); extras.push(x); };
   const mineOf = f => (f[EXT] && typeof f[EXT] === 'object' && isUuid(f[EXT].id) ? f[EXT] : null);
   const byId = new Map(FEATURE_TYPES.flatMap(t => data[t]).map(f => [f.id, f]));
@@ -207,12 +208,11 @@ export function importImdf(doc, { data }, fileName = 'IMDF file') {
 
   // Floors: levels of the same ordinal are one floor. A Studio export says its own floor number; elsewhere the signs are
   // used when they rise with the ordinals, else the ordinals themselves (what imdf_to_indoor.py does).
-  const levels = data.level.filter(l => Number.isInteger(l.properties.ordinal) && goodLevel(l.properties.ordinal)), rows = new Map();
+  const levels = data.level.filter(l => goodOrdinal(l.properties.ordinal)), rows = new Map();
   if (levels.length < data.level.length) notes.push(`${data.level.length - levels.length} levels have no usable whole-number ordinal and were skipped.`);
   for (const l of levels) { const o = l.properties.ordinal; if (!rows.has(o)) rows.set(o, []); rows.get(o).push(l); }
   const ords = [...rows.keys()].sort((a, b) => a - b), shortOf = l => nameOf(l.properties.short_name), numbers = ords.map(o => { const e = rows.get(o).map(mineOf).find(x => goodLevel(x?.level)); return e ? e.level : levelFromSign(shortOf(rows.get(o)[0])); });
-  if (rows.size + doc.floors.length > MAX_LEVEL) throw new Error('This file has more floors than any venue could, so nothing was added.');
-  const rising = numbers.every((n, i) => n !== null && (i === 0 || n > numbers[i - 1]));
+  const rising = numbers.every((n, i) => goodLevel(n) && (i === 0 || n > numbers[i - 1]));
   if (!rising && ords.length) notes.push('The floor signs do not give a clear order, so floors use the IMDF ordinals as their numbers. Check them in the floor list.');
   let floors = [...doc.floors]; const floorOfLevel = new Map();
   ords.forEach((o, i) => {
@@ -220,7 +220,8 @@ export function importImdf(doc, { data }, fileName = 'IMDF file') {
     let floor = floors.find(f => f.level === level);
     if (!floor) {
       const long = nameOf(l.name), short = shortOf(ls[0]) || signOf(level);
-      floor = makeFloor(level, { id: ext && !floors.some(f => f.id === ext.id) ? ext.id : stableUuid('imdf-floor', ls[0].id), ordinal: o, short: short.slice(0, 20), name: (ext && typeof ext.name === 'string' ? ext.name : long).slice(0, 100), outdoor: ls.every(x => x.properties.outdoor === true && x.properties.building_ids?.length), category: IMDF_CATEGORIES.level.has(l.category) ? l.category : 'unspecified' });
+      let id = ext ? ext.id : stableUuid('imdf-floor', ls[0].id); while (floors.some(f => f.id === id)) id = stableUuid(id);
+      floor = makeFloor(level, { id, ordinal: o, short: short.slice(0, 20), name: (ext && typeof ext.name === 'string' ? ext.name : long).slice(0, 100), outdoor: ls.every(x => x.properties.outdoor === true && x.properties.building_ids?.length), category: IMDF_CATEGORIES.level.has(l.category) ? l.category : 'unspecified' });
       floors.push(floor);
     }
     for (const x of ls) floorOfLevel.set(x.id, floor.id);
@@ -243,7 +244,7 @@ export function importImdf(doc, { data }, fileName = 'IMDF file') {
     if (owned.has(id)) { merged.set(full, { floors: [], imdf: {}, skip: true }); return null; }
     while (fresh.has(id)) id = stableUuid(id);
     fresh.add(id);
-    const f = makeFeature(type, cat, g, { id, name: name.slice(0, 300), ref: ref.slice(0, 60), sub, floors: floorId ? [floorId] : [], src: sourceKey(ext), osm: osmOf(ext), imdf: { ...imdf }, ...(std ? { std } : {}), ...(['up', 'down'].includes(ext?.dir) ? { dir: ext.dir } : {}) });
+    const f = makeFeature(type, cat, g, { id, name: name.slice(0, 300), ref: ref.slice(0, 60), sub, floors: floorId ? [floorId] : [], src: sourceKey(ext), osm: osmOf(ext), imdf: { ...imdf }, ...(std ? { std } : {}), ...(['up', 'down'].includes(ext?.dir) ? { dir: ext.dir } : {}), ...(Array.isArray(ext?.nopin) ? { nopin: ext.nopin.filter(isUuid).slice(0, 200) } : {}) });
     merged.set(full, f); features.push(f); return f;
   };
   // Studio's own words for a record, trusted only while the record still says the same thing.
@@ -303,19 +304,21 @@ export function importImdf(doc, { data }, fileName = 'IMDF file') {
   }
   // A drawn room's own pin or tenant, changed in another tool: the room becomes what the pin now says.
   const repin = (home, f, ext, record, cat, sub) => {
-    if (home.type !== 'unit' || home.cat !== ext.cat) return;
+    if (home.type !== 'unit' || home.cat !== ext.cat) return true;
     const o = own(f, ext, 'unit', record), shown = nameOf(f.properties.name);
-    if (!o && CATEGORIES[cat].shapes.includes('A')) { home.cat = cat; home.sub = CATEGORIES[cat].sub ? sub : ''; delete home.std; const c = f.properties.category; if (IMDF_CATEGORIES[record].has(c) && c !== (record === 'amenity' ? amenityOf(home) : occupantOf(home))) home.std = { cat, [record]: c }; }
+    if (!o && !CATEGORIES[cat]?.shapes.includes('A')) return false; // no room is one of these, so the pin stands alone
+    if (!o) { home.cat = cat; home.sub = CATEGORIES[cat].sub ? sub : ''; delete home.std; const c = f.properties.category; if (IMDF_CATEGORIES[record].has(c) && c !== (record === 'amenity' ? amenityOf(home) : occupantOf(home))) home.std = { cat, [record]: c }; }
     const before = ext.cat === 'gate' ? ext.ref || ext.name || '' : ext.name || (record === 'amenity' ? ext.ref : '') || '';
     if (shown !== before) home[home.cat === 'gate' ? 'ref' : 'name'] = shown.slice(0, home.cat === 'gate' ? 60 : 300);
+    return true;
   };
   const connectorIn = (p, floorId, cat) => features.find(f => f.type === 'connector' && f.cat === cat && f.floors.includes(floorId) && polygonsOf(f.geom).length && inGeometry(p, f.geom));
 
   for (const a of data.amenity) {
-    const p = a.properties, ext = mineOf(a), g = cleanGeometry(a.geometry), on = [...new Set((p.unit_ids || []).map(id => unitFloor.get(id) || floorOfLevel.get(byId.get(id)?.properties.level_id)).filter(Boolean))];
+    const p = a.properties; let ext = mineOf(a); const g = cleanGeometry(a.geometry), on = [...new Set((p.unit_ids || []).map(id => unitFloor.get(id) || floorOfLevel.get(byId.get(id)?.properties.level_id)).filter(Boolean))];
     if (g?.type !== 'Point') { notes.push('An amenity has no point and was skipped.'); continue; }
     const imdf = uuidMap(...on.map(f => ['a/' + f, a.id]), ['c', p.correlation_id]);
-    if (ext?.derived) { const home = features.find(f => f.id === ext.id); if (home) { Object.assign(home.imdf, imdf); repin(home, a, ext, 'amenity', under(AMENITY_TO, p.category || '') || 'amenity', 'service'); } if (home || owned.has(ext.id)) continue; }
+    if (ext?.derived) { const home = features.find(f => f.id === ext.id); if (home) { Object.assign(home.imdf, imdf); if (repin(home, a, ext, 'amenity', VERTICAL[p.category] ? '' : under(AMENITY_TO, p.category || '') || 'amenity', 'service')) continue; home.nopin = [...new Set([...(home.nopin || []), ...on])]; for (const f of on) delete home.imdf['a/' + f]; ext = { source: ext.source }; } else if (owned.has(ext.id)) continue; }
     if (!on.length) notes.push(`${nameOf(p.name) || 'An amenity'} is in no unit, so it has no floor here.`);
     const vertical = VERTICAL[p.category];
     if (vertical && !ext) { const c = connectorIn(g.coordinates, on[0], vertical); if (c) { Object.assign(c.imdf, imdf); continue; } }
@@ -349,5 +352,6 @@ export function importImdf(doc, { data }, fileName = 'IMDF file') {
   if (addr && !venue.address.address) for (const k of ADDRESS_FIELDS) venue.address[k] = typeof addr[k] === 'string' ? addr[k].slice(0, 200) : '';
   for (const f of features) { for (const k of ['imdf', 'std']) if (f[k] && (k === 'std' ? Object.keys(f.std).length < 2 : !Object.keys(f.imdf).length)) delete f[k]; f.floors.sort((a, b) => floors.findIndex(x => x.id === a) - floors.findIndex(x => x.id === b)); }
   const mine = new Set(doc.features.map(f => f.id));
-  return { doc: bindElements({ ...doc, venue, floors: orderFloors(floors), sources, features: [...doc.features, ...features], extra: extras }, f => mine.has(f.id)), added: features.length, notes: [...new Set(notes)] };
+  const next = { ...doc, venue, floors: orderFloors(floors), sources, features: [...doc.features, ...features], extra: extras }, over = tooMuch(next); if (over) throw new Error(over + ' Nothing was added.');
+  return { doc: bindElements(next, f => mine.has(f.id)), added: features.length, notes: [...new Set(notes)] };
 }

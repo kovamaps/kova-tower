@@ -159,7 +159,7 @@ export function checkDoc(doc, { profile = 'ogc' } = {}) {
   const bySource = new Map(), geomSeen = new Map(), far = [], noFloor = [], oneFloor = [];
   for (const f of doc.features) {
     if (ids.has(f.id) || !isUuid(f.id)) say('error', 'feature-id', `${labelOf(f)} has a missing or repeated ID.`, [f.id]); ids.add(f.id);
-    if (!kindOf(f) || !TYPES[f.type]) say('error', 'feature-kind', 'A feature has an unknown kind.', [f.id]);
+    if (!kindOf(f) || !Object.hasOwn(TYPES, f.type)) say('error', 'feature-kind', 'A feature has an unknown kind.', [f.id]);
     const bad = polygonsOf(f.geom).length ? ringProblem(f.geom) : runsOf(f.geom).every(r => r.every(finite)) ? '' : 'has a point that is not on Earth';
     // A shape that is already broken in the published cells cannot go into IMDF, but it does not hold up a cell export.
     const before = f.osm && published.get(f.osm.type + '/' + f.osm.id)?.read, asPublished = before && sameGeometry(before.geom, f.geom);

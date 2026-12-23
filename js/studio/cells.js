@@ -4,22 +4,24 @@
 // 63-bit ids do not fit a JavaScript number.
 'use strict';
 import { finite, same, polygonsOf, inRing, bboxOf, centroid, cellOf, cellKey, cellsTouching, round7, signedArea, wind, tooBig } from './geo.js';
-import { CATEGORIES, CONNECTORS, OUTLINES, SHOPS, SOURCE_PRESETS, SOURCE_FIELDS, MAX_FEATURES, MAX_LEVEL, forbiddenSource, makeFeature, makeFloor, orderFloors, stableUuid, parseLevels, levelText, signOf, cellId, floorsOf, readDoc } from './model.js';
+import { CATEGORIES, CONNECTORS, OUTLINES, SHOPS, SOURCE_PRESETS, forbiddenSource, tooMuch, makeFeature, makeFloor, orderFloors, stableUuid, parseLevels, levelText, signOf, cellId, floorsOf, readDoc } from './model.js';
 
 export const GENERATOR = 'Kova Tower Floor Plan Studio';
 export const cellFile = key => `indoor_${key}.json`;
 export const cellKeyOf = name => /(?:^|\/)indoor_(-?\d+_-?\d+)\.json$/.exec(name)?.[1] || null;
 
-/** A cell file's JSON with every element id as a string. Throws on anything that is not a complete cell. */
+// Whole numbers too long for JavaScript, wherever they stand (ids, member refs, node lists), travel as marked text.
+const NUMBERS = /"[^"\\]*(?:\\.[^"\\]*)*"|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/g, MARK = '\u0001';
+/** A cell file's JSON, with every element's id as a string. Throws on anything that is not a complete cell. */
 export function parseCell(text) {
-  // Inside a JSON string these quotes would be escaped, so this only ever matches a real id key.
-  const data = JSON.parse(text.replace(/"id"\s*:\s*(-?\d+)(?=\s*[,}])/g, '"id":"$1"'));
+  if (/\\u0001/.test(text)) throw new Error('This cell file has control characters in it, so it cannot be read safely.');
+  const data = JSON.parse(text.replace(NUMBERS, t => (t[0] !== '"' && /^-?\d+$/.test(t) && !Number.isSafeInteger(+t) ? `"\\u0001${t}"` : t)));
   if (!data || typeof data !== 'object' || !Array.isArray(data.elements)) throw new Error('Not a Kova cell file: it has no elements list.');
   if (data.remark) throw new Error('This cell is a partial map download (it carries a remark), so it cannot be a starting layer.');
+  for (const el of data.elements) if (el && typeof el === 'object' && (typeof el.id === 'number' || (typeof el.id === 'string' && el.id[0] === MARK))) el.id = String(el.id).replace(MARK, '');
   return data;
 }
-// Only an element's own id becomes a number again: a tag called "id" stays a string.
-const cellText = data => JSON.stringify({ ...data, elements: data.elements.map(el => ({ ...el, id: '\u0001' + el.id })) }).replace(/"id":"\\u0001(-?\d+)"/g, '"id":$1');
+const cellText = data => JSON.stringify({ ...data, elements: data.elements.map(el => (el && /^-?\d+$/.test(el.id) ? { ...el, id: MARK + el.id } : el)) }).replace(/"\\u0001(-?\d+)"/g, '$1');
 
 // ---- Reading elements ----------------------------------------------------------------------------------------------
 const pos = p => [p.lon, p.lat];
@@ -100,7 +102,7 @@ const stringTags = t => t && typeof t === 'object' && !Array.isArray(t) && Objec
 function readElement(el) {
   if (!el || !stringTags(el.tags) || !/^-?\d+$/.test(el.id)) return null;
   const t = el.tags, geom = geometryOf(el), kind = geom && classify(t, geom.type);
-  if (!kind || tooBig(geom)) return null;
+  if (!kind || tooBig(geom) || ['name', 'ref', kind.sub && 'shop', ...Object.values(SOURCE_TAGS)].some(k => t[k]?.length > 300)) return null; // longer than any tag may be
   const levels = kind.type === 'outline' ? [] : [...new Set([...parseLevels(t.level), ...parseLevels(t.repeat_on)])].sort((a, b) => a - b);
   return { ...kind, name: t.name || '', ref: t.ref || '', levels, geom, tags: t };
 }
@@ -110,7 +112,8 @@ function sourceOf(t) {
   if (!Object.values(SOURCE_TAGS).some(tag => t[tag])) return null;
   const s = Object.fromEntries(Object.entries(SOURCE_TAGS).map(([k, tag]) => [k, t[tag] || '']));
   const bare = !Object.values(SOURCE_TAGS).some(tag => tag !== 'source' && t[tag]);
-  return bare && (/^bing\b/i.test(s.name) || !forbiddenSource(s)) ? null : s;
+  const rest = s.name.split(/[;,]/).filter(x => !/^\s*bing( (maps?|aerial|imagery|satellite))*\s*$/i.test(x)).join(';');
+  return bare && !forbiddenSource({ name: rest }) ? null : s;
 }
 const elKey = el => el.type + '/' + el.id;
 
@@ -145,18 +148,17 @@ export function openProject(raw) {
 function withLevels(floors, levels, signs = new Map()) {
   const have = new Set(floors.map(f => f.level)), add = [...new Set(levels)].filter(l => !have.has(l));
   if (!add.length) return floors;
+  const ids = new Set(floors.map(f => f.id)); // a floor renumbered since keeps the ID its old number gave it
   let prev = null; // whole floors keep their number as ordinal; a mezzanine takes the next one up
-  return orderFloors([...floors, ...add.sort((a, b) => a - b).map(l => { const ordinal = Math.floor(l) === prev ? prev + 1 : Math.floor(l); prev = ordinal; return makeFloor(l, { id: stableUuid('floor', levelText(l)), ordinal, short: signs.get(l) || signOf(l) }); })]);
+  return orderFloors([...floors, ...add.sort((a, b) => a - b).map(l => { const ordinal = Math.floor(l) === prev ? prev + 1 : Math.floor(l); prev = ordinal; let id = stableUuid('floor', levelText(l)); while (ids.has(id)) id = stableUuid(id); ids.add(id); return makeFloor(l, { id, ordinal, short: signs.get(l) || signOf(l) }); })]);
 }
 /** `note` names a file that is not a published cell; `osm` says whether that file is OpenStreetMap data. */
 function addRead(doc, entries, note = null, osmFile = true) {
   const unknown = osmFile ? null : note;
-  if (doc.features.length + entries.length > MAX_FEATURES) throw new Error('This file has more in it than any venue could, so nothing was added.');
   const signs = new Map();
-  for (const { read } of entries) { const refs = (read.tags['level:ref'] || '').split(';').map(s => s.trim()); if (refs.length === read.levels.length) read.levels.forEach((l, i) => { if (refs[i] && !signs.has(l)) signs.set(l, refs[i]); }); }
+  for (const { read } of entries) { const refs = (read.tags['level:ref'] || '').split(';').map(s => s.trim()); if (refs.length === read.levels.length) read.levels.forEach((l, i) => { if (refs[i] && refs[i].length <= 20 && !signs.has(l)) signs.set(l, refs[i]); }); }
   // `sign0` is a floor's sign as the files had it. Until that is changed, elements keep their own level:ref, or none.
   const floors = withLevels(doc.floors, entries.flatMap(e => e.read.levels), signs).map(f => (f.sign0 === undefined ? { ...f, sign0: f.short } : f));
-  if (floors.length > MAX_LEVEL) throw new Error('This file has more floors than any venue could, so nothing was added.');
   const idOf = new Map(floors.map(f => [f.level, f.id])), sources = { ...doc.sources };
   const sourceKey = read => {
     const s = sourceOf(read.tags) || (unknown && { name: read.tags.source || '', license: '', attribution: '', url: '', collected: '' }); if (!s) return 'osm';
@@ -166,17 +168,18 @@ function addRead(doc, entries, note = null, osmFile = true) {
   const used = new Set(doc.features.map(f => f.id));
   const features = entries.map(({ el, read, osm }) => { let id = note === null ? elementId(el) : stableUuid('file', elKey(el)); while (used.has(id)) id = stableUuid(id); used.add(id);
     return makeFeature(read.type, read.cat, read.geom, { id, sub: read.sub, name: read.name, ref: read.ref, floors: read.levels.map(l => idOf.get(l)), src: sourceKey(read), osm: osm === false ? null : { type: el.type, id: el.id } }); });
-  return { ...doc, floors, sources, features: [...doc.features, ...features] };
+  const out = { ...doc, floors, sources, features: [...doc.features, ...features] }, over = tooMuch(out); if (over) throw new Error(over + ' Nothing was added.');
+  return out;
 }
 const elementId = o => stableUuid('element', elKey(o));
-const alike = (f, read) => f.type === read.type && f.cat === read.cat && f.name === read.name && sameGeometry(f.geom, read.geom);
 /** Settles which features stand for which published elements. Files bring element ids of their own, and the same number can
  *  mean something else in the published map; editing or deleting by number alone would hit the wrong thing. A feature is
- *  the published element when it already was (`was`), when its Studio ID was made from that element, or when they are alike. */
+ *  the published element when it already was (`was`), when its Studio ID was made from that element, or when standing for
+ *  it would change nothing at all. Otherwise both are kept, side by side. */
 export function bindElements(doc, was = () => false) {
   const { elements } = readBase(doc.base), held = new Map();
   const claim = test => { for (const f of doc.features) { const k = f.osm && elKey(f.osm), hit = k && elements.get(k); if (hit?.read && !held.has(k) && test(f, k, hit.read)) held.set(k, f.id); } };
-  claim(was); claim(f => f.id === elementId(f.osm)); claim((f, k, read) => alike(f, read));
+  claim(was); claim((f, k, read) => f.id === elementId(f.osm) && !forbiddenSource(sourceOf(read.tags))); claim((f, k, read) => !differs(doc, f, read));
   const features = doc.features.map(f => (f.osm && elements.has(elKey(f.osm)) && held.get(elKey(f.osm)) !== f.id ? { ...f, osm: null } : f));
   return { ...doc, features, removed: doc.removed.filter(o => !held.has(elKey(o))) };
 }
@@ -192,13 +195,13 @@ export function importCells(doc, cells) {
 }
 /** Adds a cell-format file that is not one published cell (imdf_to_indoor.py --single, or a renamed file). */
 export function importElements(doc, text, fileName = 'a cell file') {
-  const have = new Map(doc.features.filter(f => f.osm).map(f => [elKey(f.osm), f])), published = readBase(doc.base).elements, entries = [], data = parseCell(text);
+  const have = new Map(doc.features.filter(f => f.osm).map(f => [elKey(f.osm), { ...f, levels: floorsOf(doc, f).map(x => x.level) }])), published = readBase(doc.base).elements, entries = [], data = parseCell(text);
   // The pipeline's own files and Overpass answers say they are OpenStreetMap data; anything else has to be told.
   const osm = !!data.osm_base || /openstreetmap/i.test(data.osm3s?.copyright || '') || /fetch_indoor_venues|build_indoor_plans/.test(data.generator || '');
   let skipped = 0;
   for (const el of data.elements) {
     const read = readElement(el), k = read && elKey(el); if (!read) { skipped++; continue; }
-    if (have.has(k) && alike(have.get(k), read)) continue; // here already
+    if (have.has(k) && ['type', 'cat', 'sub', 'name', 'ref'].every(n => have.get(k)[n] === read[n]) && have.get(k).levels.join() === read.levels.join() && sameGeometry(have.get(k).geom, read.geom)) continue; // here already
     entries.push({ el, read, osm: !have.has(k) && !published.has(k) }); if (!have.has(k)) have.set(k, { ...read });
   }
   return { doc: addRead(doc, entries, osm ? 'Read from ' + fileName : 'Imported from ' + fileName, osm), added: entries.length, kept: skipped };
@@ -236,7 +239,8 @@ const KIND_TAGS = ['aeroway', 'amenity', 'shop', 'room', 'indoor', 'highway', 'c
 /** What to change on an element's tags: { drop: [...], set: {...} }, or null. */
 function tagPatch(doc, f, read) {
   const want = wanted(doc, f), was = published(read), set = {}, drop = new Set();
-  const on = floorsOf(doc, f);
+  const on = floorsOf(doc, f), theirs = sourceOf(read.tags);
+  if (f.src === 'osm' && theirs && ['name', 'license', 'attribution', 'url', 'collected'].every(k => theirs[k] === SOURCE_PRESETS.osm[k])) for (const tag of Object.values(SOURCE_TAGS)) if (read.tags[tag]) want[tag] = read.tags[tag]; // it already says so itself
   if (want.level === was.level && on.every(x => x.short === x.sign0)) { if (read.tags['level:ref']) want['level:ref'] = read.tags['level:ref']; else delete want['level:ref']; }
   if (f.cat === 'elevator' && !f.name && !read.name) delete want.name; // the stand-in name is for new pins only
   if (f.type !== read.type || f.cat !== read.cat || f.sub !== read.sub) { // a different kind of thing: nothing of the old kind stays
@@ -249,6 +253,7 @@ function tagPatch(doc, f, read) {
   if ('name' in set || drop.has('name')) for (const k of ['name:source', 'ref:overture', 'overture:added']) drop.add(k);
   return Object.keys(set).length || [...drop].some(k => k in read.tags) ? { set, drop } : null;
 }
+const differs = (doc, f, read) => !!tagPatch(doc, f, read) || !sameGeometry(f.geom, read.geom);
 const patchTags = (tags, p) => { const out = {}; for (const [k, v] of Object.entries(tags)) if (!p.drop.has(k)) out[k] = v; return Object.assign(out, p.set); };
 /** The same shape, whichever way round its rings run (IMDF wants them one way, map data comes either way). */
 export const sameGeometry = (a, b) => a === b || JSON.stringify(a) === JSON.stringify(b) || (a.type === b.type && JSON.stringify(wind(a)) === JSON.stringify(wind(b)));

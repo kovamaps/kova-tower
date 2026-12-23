@@ -73,6 +73,12 @@ click(el, '[data-do=stale-keep]'); await wait(50);
   localStorage.setItem('tower-studio:LGA', JSON.stringify(many)); window.dispatchEvent(Object.assign(new window.Event('storage'), { key: 'tower-studio:LGA', newValue: 'x' })); await wait(20); click(el, '[data-do=stale-take]'); await wait(60); el = document.querySelector('main > div');
   click(el, `[data-do=floor][data-id="${d.floors[0].id}"]`); await wait(30); const n = () => el.querySelectorAll('.feature-list button').length; const was = n(); click(el, '[data-do=list-more]'); await wait(30);
   ok(was === 300 && n() === 301 && document.activeElement === el.querySelectorAll('.feature-list button')[300], 'the list shows the rest and moves focus to it'); }
+// Files read slowly must not undo what was drawn meanwhile.
+{ const input = el.querySelector('[data-panel=side] [data-file]') || (click(el, '[role=tab][data-id=files]'), await wait(30), el.querySelector('[data-panel=side] [data-file]'));
+  let finish; const text = JSON.stringify({ osm_base: 'x', elements: [{ type: 'node', id: 77, lat: 40.773, lon: -73.873, tags: { amenity: 'atm', name: 'Late', level: '3' } }] });
+  Object.defineProperty(input, 'files', { value: [{ name: 'late.json', size: 9, arrayBuffer: () => new Promise(r => { finish = () => r(new TextEncoder().encode(text).buffer); }) }], configurable: true }); Object.defineProperty(input, 'value', { value: '', writable: true, configurable: true });
+  input.dispatchEvent(new window.Event('change', { bubbles: true })); await wait(20); await addFloor('9'); finish(); await wait(700);
+  ok(draft('LGA').floors.some(f => f.short === '9') && !draft('LGA').features.some(f => f.name === 'Late') && /draft changed while/.test(fails.pop()?.message), 'a slow file does not replace newer edits'); }
 // No room in the browser: the failure is shown, with a way out.
 const real = window.Storage.prototype.setItem; window.Storage.prototype.setItem = () => { throw new Error('quota'); }; click(el, '[data-do=add-here]'); await wait(700); window.Storage.prototype.setItem = real;
 ok(/no room left/.test(el.textContent) && el.querySelector('[data-alert] [data-do=project]'), 'a failed save says so and offers the project file');

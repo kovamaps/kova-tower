@@ -69,7 +69,7 @@ export const kindOf = f => own(f.type === 'outline' ? OUTLINES : f.type === 'con
 export const labelOf = f => f.name || (f.cat === 'gate' && f.ref ? 'Gate ' + f.ref : f.ref) || kindOf(f)?.label || 'Feature';
 
 // OSM shop values offered in the inspector, with their IMDF occupant category. Any other value can be typed.
-export const SHOPS = { convenience: 'conveniencestore', newsagent: 'newspapersandmagazines', duty_free: 'dutyfree', clothes: 'clothing', books: 'books', gift: 'giftshops', electronics: 'electronicappliances', mobile_phone: 'mobilephones', cosmetics: 'cosmetics', perfumery: 'perfume', jewelry: 'jewelry', shoes: 'shoes', bag: 'luggage', candy: 'candy', chocolate: 'chocolate', sports: 'sportinggoods', toys: 'toys', optician: 'opticians', florist: 'florist', supermarket: 'supermarket', travel_agency: 'travelagent', hairdresser: 'haircutsstyling', massage: 'massagetherapy' };
+export const SHOPS = Object.assign(Object.create(null), { convenience: 'conveniencestore', newsagent: 'newspapersandmagazines', duty_free: 'dutyfree', clothes: 'clothing', books: 'books', gift: 'giftshops', electronics: 'electronicappliances', mobile_phone: 'mobilephones', cosmetics: 'cosmetics', perfumery: 'perfume', jewelry: 'jewelry', shoes: 'shoes', bag: 'luggage', candy: 'candy', chocolate: 'chocolate', sports: 'sportinggoods', toys: 'toys', optician: 'opticians', florist: 'florist', supermarket: 'supermarket', travel_agency: 'travelagent', hairdresser: 'haircutsstyling', massage: 'massagetherapy' });
 export const VENUE_CATEGORIES = { airport: 'Airport', 'airport.intl': 'International airport', trainstation: 'Train station', transitstation: 'Transit station', shoppingcenter: 'Shopping center', stadium: 'Stadium', conventioncenter: 'Convention center', museum: 'Museum', hotel: 'Hotel', university: 'University' };
 
 // ---- Sources and licenses ----------------------------------------------------------------------------------------
@@ -90,6 +90,7 @@ export const forbiddenSource = s => { for (const k of ['name', 'attribution', 'u
 
 // ---- Levels ------------------------------------------------------------------------------------------------------
 export const MAX_LEVEL = 200, MAX_FEATURES = 20000; // no venue comes near these; damaged files do
+export const goodOrdinal = n => Number.isInteger(n) && Math.abs(n) <= 5 * MAX_LEVEL; // mezzanines push the order past the numbers
 export const goodLevel = n => Number.isFinite(n) && Math.abs(n) <= MAX_LEVEL;
 export const levelText = n => String(Object.is(n, -0) ? 0 : n);
 /** How the iOS app labels a floor number: 3 → "3", -1 → "B1". A floor's sign starts as this. */
@@ -203,39 +204,57 @@ export function cleanStd(s) {
   if (Object.keys(p).length) out.props = p;
   return Object.keys(out).length > 1 ? out : null;
 }
-// IMDF records Studio has no tool for (doors, fixtures, walls…): the shape each must have, and the records it must name.
-const RECORDS = { opening: 'LineString', detail: 'LineString', fixture: 'Polygon', kiosk: 'Polygon', section: 'Polygon', geofence: 'Polygon', unit: 'Polygon', footprint: 'Polygon', anchor: 'Point', relationship: null };
-/** One of those records with everything unsafe or malformed gone, or null when it cannot be a valid record. */
+// IMDF records Studio has no tool for (doors, fixtures, walls…): the shape each must have and the standard's properties.
+const RECORDS = {
+  opening: ['LineString', 'category accessibility access_control door name alt_name display_point level_id'], detail: ['LineString', 'level_id'],
+  fixture: ['Polygon', 'category name alt_name anchor_id level_id display_point'], kiosk: ['Polygon', 'name alt_name anchor_id level_id display_point'],
+  section: ['Polygon', 'category restriction accessibility name alt_name display_point level_id address_id correlation_id parents'],
+  geofence: ['Polygon', 'category restriction name alt_name correlation_id display_point building_ids level_ids parents'],
+  unit: ['Polygon', 'category restriction accessibility name alt_name display_point level_id'], footprint: ['Polygon', 'category name building_ids'],
+  anchor: ['Point', 'address_id unit_id'], relationship: [null, 'category direction origin intermediary destination hours'],
+};
+const isText = v => typeof v === 'string' && v.trim() !== '' && v.length <= 500, plain = v => v && typeof v === 'object' && !Array.isArray(v);
+const isEnd = v => plain(v) && isUuid(v.id) && typeof v.feature_type === 'string', listOf = test => v => (Array.isArray(v) && v.length > 0 && v.length <= 500 && v.every(test) ? v : null);
+// Each property read by its type. What does not fit is null, as the standard writes "not given".
+const labels = v => (plain(v) && Object.keys(v).length && Object.values(v).every(isText) ? { ...v } : null), one = test => v => (test(v) ? v : null);
+const PROPERTY = {
+  category: one(isText), restriction: one(isText), hours: one(isText), direction: one(v => v === 'directed' || v === 'undirected'),
+  accessibility: listOf(isText), access_control: listOf(isText), name: labels, alt_name: labels,
+  door: v => (plain(v) ? { type: one(isText)(v.type), automatic: one(x => typeof x === 'boolean')(v.automatic), material: one(isText)(v.material) } : null),
+  display_point: v => { const g = cleanGeometry(v); return g?.type === 'Point' ? g : null; }, address_id: () => null, // addresses are not kept
+  level_id: one(isUuid), unit_id: one(isUuid), anchor_id: one(isUuid), correlation_id: one(isUuid), building_ids: listOf(isUuid), level_ids: listOf(isUuid), parents: listOf(isUuid),
+  origin: v => (isEnd(v) ? { id: v.id, feature_type: v.feature_type } : null), destination: v => PROPERTY.origin(v), intermediary: v => listOf(isEnd)(v)?.map(PROPERTY.origin) ?? null,
+};
+const NAMES_OTHERS = ['level_id', 'unit_id', 'anchor_id', 'building_ids', 'level_ids', 'parents', 'origin', 'destination', 'intermediary'];
+const isNothing = v => v == null || (Array.isArray(v) && !v.length);
+/** One of those records rebuilt from the standard's properties alone, or null when it cannot be a valid record. */
 export function cleanRecord(f, src) {
-  if (!f || typeof f !== 'object' || !isUuid(f.id) || !Object.hasOwn(RECORDS, f.feature_type) || !f.properties || typeof f.properties !== 'object' || Array.isArray(f.properties)) return null;
-  const type = f.feature_type, shape = RECORDS[type], geometry = shape ? cleanGeometry(f.geometry) : null, p = structuredClone(f.properties);
+  if (!plain(f) || !isUuid(f.id) || typeof f.feature_type !== 'string' || !Object.hasOwn(RECORDS, f.feature_type) || !plain(f.properties)) return null;
+  const type = f.feature_type, [shape, keys] = RECORDS[type], geometry = shape ? cleanGeometry(f.geometry) : null, from = f.properties;
   if (shape && (!geometry || (shape === 'Polygon' ? !polygonsOf(geometry).length || ringProblem(geometry) : geometry.type !== shape))) return null;
+  const p = Object.fromEntries(keys.split(' ').map(k => [k, PROPERTY[k](Object.hasOwn(from, k) ? from[k] : null)]));
+  if (NAMES_OTHERS.some(k => k in p && p[k] === null && !isNothing(from[k]))) return null; // a damaged reference
   if (Object.hasOwn(IMDF_CATEGORIES, type) && !IMDF_CATEGORIES[type].has(p.category)) return null;
-  const list = v => Array.isArray(v) && v.length > 0 && v.every(isUuid);
-  if (['opening', 'detail', 'fixture', 'kiosk', 'section', 'unit'].includes(type) && !isUuid(p.level_id)) return null;
-  if (type === 'anchor' && !isUuid(p.unit_id)) return null;
-  if (type === 'footprint' && !list(p.building_ids)) return null;
-  for (const k of ['anchor_id']) if (p[k] != null && !isUuid(p[k])) return null;
-  if (type !== 'footprint') for (const k of ['building_ids', 'level_ids', 'parents']) if (p[k] != null && !list(p[k])) return null;
-  if (type === 'relationship') {
-    const end = e => e && typeof e === 'object' && isUuid(e.id) && typeof e.feature_type === 'string', free = /^traversal(\.|$)/.test(p.category);
-    if (!['directed', 'undirected'].includes(p.direction) || (p.category === 'elevator' && p.direction !== 'undirected')) return null;
-    if (p.intermediary != null && !(Array.isArray(p.intermediary) && p.intermediary.every(end))) return null;
-    for (const k of ['origin', 'destination']) if (p[k] == null ? !free : !end(p[k])) return null;
-  }
-  for (const k of ['name', 'alt_name', 'short_name']) if (p[k] != null && (typeof p[k] !== 'object' || Array.isArray(p[k]) || !Object.keys(p[k]).length || Object.values(p[k]).some(v => typeof v !== 'string' || !v.trim()))) p[k] = null;
-  if (p.display_point != null) { const g = cleanGeometry(p.display_point); p.display_point = g?.type === 'Point' ? g : null; }
-  if (p.address_id != null) p.address_id = null; // addresses are not kept
+  if ((type !== 'geofence' && 'level_id' in p && !p.level_id) || (type === 'anchor' && !p.unit_id) || (type === 'footprint' && !p.building_ids)) return null;
+  if (type === 'relationship' && (!p.direction || (p.category === 'elevator' && p.direction !== 'undirected') || (!/^traversal(\.|$)/.test(p.category) && !(p.origin && p.destination)))) return null;
   return { id: f.id, type: 'Feature', feature_type: type, geometry, properties: p, src };
 }
 /** The records a kept record names: [[id, feature type or null for any], ...]. */
 export function recordLinks({ properties: p }) {
   const out = [], add = (v, t) => { for (const id of Array.isArray(v) ? v : v == null ? [] : [v]) out.push([id, t]); };
   add(p.level_id, 'level'); add(p.level_ids, 'level'); add(p.unit_id, 'unit'); add(p.anchor_id, 'anchor'); add(p.building_ids, 'building'); add(p.parents, null);
-  for (const e of [p.origin, ...(p.intermediary || []), p.destination]) if (e) out.push([e.id, e.feature_type]);
+  for (const e of [p.origin, ...(Array.isArray(p.intermediary) ? p.intermediary : []), p.destination]) if (e) out.push([e.id, e.feature_type]);
   return out;
 }
 const uuids = o => (o && typeof o === 'object' ? Object.fromEntries(Object.entries(o).filter(([k, v]) => k.length < 120 && isUuid(v))) : null);
+/** Why a document is more than Studio can hold, or ''. Reading, importing and editing share it, so nothing that can be
+ *  made here is refused when it is read back. */
+export function tooMuch(doc) {
+  if (doc.features.length + doc.extra.length > MAX_FEATURES) return `That makes more than ${MAX_FEATURES.toLocaleString('en-US')} features, more than one plan can hold.`;
+  if (doc.floors.length > MAX_LEVEL) return `That makes more than ${MAX_LEVEL} floors, more than one plan can hold.`;
+  if (doc.floors.some(f => !goodLevel(f?.level) || !goodOrdinal(f.ordinal))) return 'A floor has a number no building could have.';
+  return new Set(doc.floors.map(f => f.id)).size < doc.floors.length ? 'Two floors have the same ID.' : '';
+}
 export function readDoc(raw) {
   if (!raw || typeof raw !== 'object' || raw.v !== DOC_VERSION || !raw.venue || !Array.isArray(raw.features) || !Array.isArray(raw.floors)) throw new Error('This is not a Floor Plan Studio project, or it was made by a newer version.');
   const v = raw.venue, doc = newDoc({ short_name: text(v.short, 100), name: text(v.name, 300), kind: text(v.kind, 40), latitude: Number(v.lat), longitude: Number(v.lon), radius_m: Number(v.radius) });
@@ -243,19 +262,19 @@ export function readDoc(raw) {
   doc.venue.category = Object.hasOwn(VENUE_CATEGORIES, v.category) ? v.category : '';
   for (const k of ADDRESS_FIELDS) doc.venue.address[k] = text(v.address?.[k], 200);
   if (isUuid(v.id)) doc.venue.id = v.id;
-  if (raw.features.length > MAX_FEATURES || raw.floors.length > MAX_LEVEL) throw new Error('The project has more in it than any venue could. It is damaged.');
+  const over = tooMuch({ ...raw, extra: Array.isArray(raw.extra) ? raw.extra : [] }); if (over) throw new Error(over);
   const ids = new Set();
   for (const f of raw.floors) {
-    if (!f || !isUuid(f.id) || ids.has(f.id) || !goodLevel(f.level) || !goodLevel(f.ordinal) || !Number.isInteger(f.ordinal)) throw new Error('A floor in the project is damaged.');
+    if (!f || !isUuid(f.id) || ids.has(f.id) || !goodLevel(f.level) || !goodOrdinal(f.ordinal)) throw new Error('A floor in the project is damaged.');
     ids.add(f.id); doc.floors.push({ id: f.id, level: f.level, ordinal: f.ordinal, short: text(f.short, 20), name: text(f.name, 100), ...(typeof f.sign0 === 'string' ? { sign0: f.sign0.slice(0, 20) } : {}), outdoor: f.outdoor === true, category: text(f.category, 40) || 'unspecified', ...(uuids(f.imdf) ? { imdf: uuids(f.imdf) } : {}) });
   }
   doc.floors.sort(byLevel);
-  if (raw.sources && typeof raw.sources === 'object') for (const [k, s] of Object.entries(raw.sources)) if (/^[\w-]{1,60}$/.test(k) && s && typeof s === 'object') doc.sources[k] = Object.fromEntries(SOURCE_FIELDS.map(n => [n, text(s[n])]));
+  if (raw.sources && typeof raw.sources === 'object') for (const [k, s] of Object.entries(raw.sources)) if (/^[\w-]{1,60}$/.test(k) && k !== '__proto__' && k !== 'osm' && s && typeof s === 'object') doc.sources[k] = Object.fromEntries(SOURCE_FIELDS.map(n => [n, text(s[n])]));
   const osm = o => (o && ['node', 'way', 'relation'].includes(o.type) && /^-?\d{1,19}$/.test(o.id) ? { type: o.type, id: String(o.id) } : null);
   const seen = new Set(); let dropped = 0;
   for (const f of raw.features) {
     const geom = cleanGeometry(f?.geom);
-    const out = geom && { ...makeFeature(f.type, f.cat, geom), id: f.id, sub: text(f.sub, 60), name: text(f.name, 300), ref: text(f.ref, 60), floors: Array.isArray(f.floors) ? f.floors.filter(x => ids.has(x)) : [], src: Object.hasOwn(doc.sources, f.src) ? f.src : '', osm: osm(f.osm), ...(uuids(f.imdf) ? { imdf: uuids(f.imdf) } : {}), ...(cleanStd(f.std) ? { std: cleanStd(f.std) } : {}), ...(['up', 'down'].includes(f.dir) ? { dir: f.dir } : {}) };
+    const out = geom && { ...makeFeature(f.type, f.cat, geom), id: f.id, sub: text(f.sub, 300), name: text(f.name, 300), ref: text(f.ref, 300), ...(Array.isArray(f.nopin) && f.nopin.some(x => ids.has(x)) ? { nopin: f.nopin.filter(x => ids.has(x)) } : {}), floors: Array.isArray(f.floors) ? f.floors.filter(x => ids.has(x)) : [], src: Object.hasOwn(doc.sources, f.src) ? f.src : '', osm: osm(f.osm), ...(uuids(f.imdf) ? { imdf: uuids(f.imdf) } : {}), ...(cleanStd(f.std) ? { std: cleanStd(f.std) } : {}), ...(['up', 'down'].includes(f.dir) ? { dir: f.dir } : {}) };
     if (!out || !Object.hasOwn(TYPES, f.type) || !kindOf(out) || !shapeFits(out) || !isUuid(f.id) || seen.has(f.id)) { dropped++; continue; }
     seen.add(f.id); doc.features.push(out);
   }

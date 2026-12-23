@@ -74,8 +74,9 @@ export async function studioVenue(ctx) {
   const feature = id => S.doc.features.find(f => f.id === id), floorNow = () => S.doc.floors.find(f => f.id === S.floor);
   const chosen = () => S.sel.map(feature).filter(Boolean);
   function commit(next, more = {}) {
-    const had = new Set(S.doc.features); if (next.features.some(f => !had.has(f) && tooBig(f.geom))) { ctx.notice('That shape is larger than any building could be, so nothing was changed. Zoom in and draw it again.'); for (const b of qsa('[data-panel]', root)) b.markup = null; draw(); return; }
-    S.hist.commit(next); Object.assign(S, more); changed();
+    const had = new Set(S.doc.features), over = next.features.some(f => !had.has(f) && tooBig(f.geom)) ? 'That shape is larger than any building could be.' : M.tooMuch(next);
+    if (over) { ctx.notice(over + ' Nothing was changed.'); for (const b of qsa('[data-panel]', root)) b.markup = null; draw(); return false; }
+    S.hist.commit(next); Object.assign(S, more); changed(); return true;
   }
   function changed() {
     S.sel = S.sel.filter(id => feature(id)); if (S.floor !== 'none' && !floorNow()) S.floor = S.doc.floors[0]?.id || null;
@@ -220,7 +221,7 @@ export async function studioVenue(ctx) {
   }
   const published = () => cellsAround([S.doc.venue.lon, S.doc.venue.lat], Math.min(S.doc.venue.radius, 5000)).filter(k => !Object.hasOwn(S.doc.base, k));
   async function openFiles(list) {
-    let doc = S.doc; const was = M.isEmpty(doc), notes = [], said = [];
+    const began = S.doc; let doc = began; const was = M.isEmpty(doc), notes = [], said = [];
     try {
       const cells = {}, imdf = [], single = [];
       for (const file of list) {
@@ -240,6 +241,7 @@ export async function studioVenue(ctx) {
       for (const f of single) { const r = importElements(doc, f.text, f.name); doc = r.doc; said.push(`${f.name}: ${plural(r.added, 'feature', 'features')} added`); if (r.kept) notes.push(`${r.kept} elements in ${f.name} are of a kind Studio does not read.`); }
       if (imdf.length) { const r = importImdf(doc, readImdf(imdf), list.length === 1 ? list[0].name : 'IMDF files'); doc = r.doc; said.push(`IMDF: ${plural(r.added, 'feature', 'features')} added`); notes.push(...r.notes); }
       if (!alive()) return;
+      if (S.doc !== began) throw new Error('The draft changed while the files were being read, so nothing was added. Open them again.');
       S.report = { text: said.join('. ') + '.', notes }; S.skipStart = true; commit(doc, { tab: 'files', ...(was ? { floor: doc.floors.find(f => f.level === 1)?.id || doc.floors[0]?.id || null } : {}) });
       if (was) { paint(); fitFloor(); }
     } catch (e) { ctx.fail(e); }
@@ -266,7 +268,7 @@ export async function studioVenue(ctx) {
       const home = i.floor && fs.some(f => f.floors.includes(i.floor)) ? i.floor : fs[0].type === 'outline' ? S.floor : fs[0].floors.includes(S.floor) ? S.floor : fs[0].floors[0] || 'none';
       S.floor = home; S.sel = fs.map(f => f.id); for (const f of fs) if (TYPE_LAYER[f.type]) S.show[TYPE_LAYER[f.type]] = true; if (S.tool !== 'select') setTool('select'); zoomTo(fs);
     },
-    'floor-areas'() { const need = floorAreasNeeded(S.doc); if (!need.length) { ctx.notice('These places are outside every building outline. Draw a room or area under them.'); return; } commit({ ...S.doc, features: [...S.doc.features, ...need.map(n => M.makeFeature('unit', 'area', n.outline.geom, { floors: [n.floor], src: n.outline.src }))] }); ctx.notice(`Added ${plural(need.length, 'floor area', 'floor areas')} shaped like the building outline.`); },
+    'floor-areas'() { const need = floorAreasNeeded(S.doc); if (!need.length) { ctx.notice('These places are outside every building outline. Draw a room or area under them.'); return; } if (commit({ ...S.doc, features: [...S.doc.features, ...need.map(n => M.makeFeature('unit', 'area', n.outline.geom, { floors: [n.floor], src: n.outline.src }))] })) ctx.notice(`Added ${plural(need.length, 'floor area', 'floor areas')} shaped like the building outline.`); },
     load() { const keys = published(); if (keys.length) return load(keys); ctx.notice('Every published cell around this venue is already loaded.'); }, 'load-missing'() { return load(S.cells.missing); },
     blank() { S.skipStart = true; paint(); $('[data-k="fa-short"]')?.focus(); },
     'imdf-zip'() { const c = current(); if (c) download(`${slug()}-imdf${S.profile === 'kova' ? '-kova' : ''}.zip`, writeZip(imdfFiles(c.imdf, now())), 'application/zip'); },
@@ -309,12 +311,12 @@ export async function studioVenue(ctx) {
     }
     if (k.startsWith('venue.')) return commit({ ...S.doc, venue: { ...S.doc.venue, [k.slice(6)]: v } });
     if (k.startsWith('address.')) return commit({ ...S.doc, venue: { ...S.doc.venue, address: { ...S.doc.venue.address, [k.slice(8)]: ['address.country', 'address.province'].includes(k) ? v.toUpperCase() : v } } });
-    if (k.startsWith('source.')) { const [, id, key] = k.split('.'); return commit({ ...S.doc, sources: { ...S.doc.sources, [id]: { ...S.doc.sources[id], [key]: v } } }); }
+    if (k.startsWith('source.')) { const [, id, key] = k.split('.'); if (id === 'osm') return; return commit({ ...S.doc, sources: { ...S.doc.sources, [id]: { ...S.doc.sources[id], [key]: v } } }); }
     if (k === 'default-src') return commit({ ...S.doc, src: v });
     if (!S.sel.length) return;
     if (k === 'on-floor') { const id = input.dataset.id, order = S.doc.floors.map(f => f.id); return patchAll(f => (f.type === 'outline' ? {} : { floors: v ? order.filter(x => x === id || f.floors.includes(x)) : f.floors.filter(x => x !== id) })); }
-    if (k === 'copy-to') { if (!v) return; const copies = chosen().filter(f => f.type !== 'outline').map(f => copyOf(f, { floors: [v] })); commit({ ...S.doc, features: [...S.doc.features, ...copies] }, { floor: v, sel: copies.map(f => f.id) }); return ctx.notice(`Copied to floor ${floorNow().short}.`); }
-    if (k === 'kind') { const cat = v.split(':')[1], sub = chosen()[0].type === 'unit' || chosen()[0].type === 'place' ? M.CATEGORIES[cat].sub : ''; return patchAll({ cat, sub: sub === 'shop' ? 'yes' : sub ? 'service' : '' }); }
+    if (k === 'copy-to') { if (!v) return; const copies = chosen().filter(f => f.type !== 'outline').map(f => copyOf(f, { floors: [v] })); if (commit({ ...S.doc, features: [...S.doc.features, ...copies] }, { floor: v, sel: copies.map(f => f.id) })) ctx.notice(`Copied to floor ${floorNow().short}.`); return; }
+    if (k === 'kind') { const cat = v.split(':')[1], sub = chosen()[0].type === 'unit' || chosen()[0].type === 'place' ? M.CATEGORIES[cat].sub : ''; return patchAll({ cat, nopin: undefined, sub: sub === 'shop' ? 'yes' : sub ? 'service' : '' }); }
     if (k === 'sub') { if (!/^[\w:;-]{1,60}$/.test(v)) return refuse('Use a map tag value such as duty_free: letters, digits and underscores.'); return patchAll({ sub: v }); }
     if (k === 'dir') return patchAll(f => { const { dir, ...rest } = f; return v ? { dir: v } : { ...rest, dir: undefined }; });
     if (k === 'coords') {
