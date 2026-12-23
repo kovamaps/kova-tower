@@ -176,7 +176,7 @@ export function newDoc(v) {
     v: DOC_VERSION,
     venue: { id: stableUuid('venue', key), short: key, name: v.name || key, kind: v.kind || 'other', lat: +v.latitude, lon: +v.longitude, radius: +v.radius_m || 200,
       category: { airport: 'airport', station: 'trainstation', mall: 'shoppingcenter' }[v.kind] || '', address: { ...empty, ...(own(VENUE_ADDRESSES, key.toUpperCase()) || {}) } },
-    floors: [], features: [], removed: [], base: {}, extra: [],
+    floors: [], features: [], removed: [], base: {}, untold: [], extra: [],
     sources: Object.fromEntries(Object.entries(SOURCE_PRESETS).map(([k, s]) => [k, { ...s }])), src: 'osm',
   };
 }
@@ -282,6 +282,7 @@ export function readDoc(raw) {
   }
   doc.removed = (Array.isArray(raw.removed) ? raw.removed : []).map(osm).filter(Boolean);
   if (raw.base && typeof raw.base === 'object') for (const [k, b] of Object.entries(raw.base)) if (/^-?\d+_-?\d+$/.test(k) && (b === null || typeof b === 'string')) doc.base[k] = b;
+  doc.untold = (Array.isArray(raw.untold) ? raw.untold : []).filter(k => typeof k === 'string' && Object.hasOwn(doc.base, k));
   for (const x of Array.isArray(raw.extra) ? raw.extra : []) {
     let src = x?.src; if (typeof src !== 'string' || !Object.hasOwn(doc.sources, src)) { src = 'kept'; doc.sources.kept ||= { name: '', license: '', attribution: '', url: '', collected: '', note: '', origin: 'Records kept from an IMDF file' }; }
     const f = cleanRecord(x, src); if (f) doc.extra.push(f); else dropped++;

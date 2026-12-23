@@ -102,7 +102,7 @@ const stringTags = t => t && typeof t === 'object' && !Array.isArray(t) && Objec
 function readElement(el) {
   if (!el || !stringTags(el.tags) || !/^-?\d+$/.test(el.id)) return null;
   const t = el.tags, geom = geometryOf(el), kind = geom && classify(t, geom.type);
-  if (!kind || tooBig(geom) || ['name', 'ref', kind.sub && 'shop', ...Object.values(SOURCE_TAGS)].some(k => t[k]?.length > MAX_TEXT)) return null; // longer than any tag may be
+  if (!kind || tooBig(geom) || kind.sub.length > MAX_TEXT || ['name', 'ref', ...Object.values(SOURCE_TAGS)].some(k => t[k]?.length > MAX_TEXT)) return null; // longer than any tag may be
   const levels = kind.type === 'outline' ? [] : [...new Set([...parseLevels(t.level), ...parseLevels(t.repeat_on)])].sort((a, b) => a - b);
   return { ...kind, name: t.name || '', ref: t.ref || '', levels, geom, tags: t, dir: kind.cat === 'escalator' ? wayUp(t) : '' };
 }
@@ -119,7 +119,7 @@ function sourceOf(t) {
 }
 const elKey = el => el.type + '/' + el.id;
 
-// Every element in the starting cells: its canonical copy (from the cell that holds its middle) and the cells it is in.
+// Every element in the starting cells: its canonical copy (from the cell that holds its middle, when Studio can read that one) and the cells it is in.
 const parsedBase = new WeakMap();
 export function readBase(base) {
   if (parsedBase.has(base)) return parsedBase.get(base);
@@ -129,9 +129,11 @@ export function readBase(base) {
     cells.set(key, data);
     for (const el of data?.elements || []) {
       const k = elKey(el), hit = elements.get(k);
-      if (hit) { hit.cells.push(key); if (key === hit.home && !hit.settled) { hit.el = el; hit.read = readElement(el); hit.settled = true; } continue; }
-      const read = readElement(el), home = read ? cellKey(...cellOf(centroid(read.geom))) : key;
-      elements.set(k, { el, read, home, settled: home === key, cells: [key] });
+      if (hit) hit.cells.push(key); if (hit?.settled) continue;
+      const read = hit && hit.read && hit.home !== key ? null : readElement(el); // the first copy Studio can read stands in until the one in its own cell
+      if (!read) { if (!hit) elements.set(k, { el, read, home: '', settled: false, cells: [key] }); continue; }
+      const home = hit?.home || cellKey(...cellOf(centroid(read.geom))); read.cell = key;
+      if (hit) Object.assign(hit, { el, read, home, settled: home === key }); else elements.set(k, { el, read, home, settled: home === key, cells: [key] });
     }
   }
   const out = { cells, elements };
@@ -189,23 +191,22 @@ export function bindElements(doc, was = () => false) {
 const saysOsm = data => !!data.osm_base || /openstreetmap/i.test(data.osm3s?.copyright || '') || /fetch_indoor_venues|build_indoor_plans/.test(data.generator || '');
 /** Neighbouring cells hold copies of an element that can differ, and the one in its own cell counts. When that one arrives
  *  after another, features follow it: what the draft changed stays changed, the rest is read again. */
-function followCopies(doc, before, elements, told) {
+function followCopies(doc, before, elements, told, origin) {
   const moved = new Map();
-  for (const f of doc.features) { const k = f.osm && elKey(f.osm), was = k && before.get(k), now = k && elements.get(k); if (was?.read && now && now.el !== was.el && JSON.stringify(now.el) !== JSON.stringify(was.el)) moved.set(f.id, { f, was, now }); }
+  for (const f of doc.features) { const k = f.osm && elKey(f.osm), was = k && before.get(k), now = k && elements.get(k); if (was?.read && now?.read && now.el !== was.el && JSON.stringify(now.el) !== JSON.stringify(was.el)) moved.set(f.id, { f, was, now }); }
   if (!moved.size) return doc;
   const all = [...moved.values()], scratch = { ...doc, features: [], extra: [] };
-  const old = addRead(scratch, all.map(m => ({ el: m.was.el, read: m.was.read }))), readable = all.filter(m => m.now.read);
-  const next = addRead({ ...scratch, floors: doc.floors }, readable.map(m => ({ el: m.now.el, read: m.now.read, told: told(m.now) })), told.origin);
-  const oldOf = new Map(all.map((m, i) => [m.f.id, old.features[i]])), newOf = new Map(readable.map((m, i) => [m.f.id, next.features[i]]));
-  const features = doc.features.flatMap(f => {
-    if (!moved.has(f.id)) return [f];
+  const old = addRead(scratch, all.map(m => ({ el: m.was.el, read: m.was.read })));
+  const next = addRead({ ...scratch, floors: doc.floors }, all.map(m => ({ el: m.now.el, read: m.now.read, told: told(m.now) })), origin);
+  const oldOf = new Map(all.map((m, i) => [m.f.id, old.features[i]])), newOf = new Map(all.map((m, i) => [m.f.id, next.features[i]]));
+  const features = doc.features.map(f => {
+    if (!moved.has(f.id)) return f;
     const o = oldOf.get(f.id), n = newOf.get(f.id), out = { ...f }, said = !!sourceOf(moved.get(f.id).was.read.tags);
     const kept = { kind: ['type', 'cat', 'sub'].every(k => f[k] === o[k]), name: f.name === o.name, ref: f.ref === o.ref, dir: (f.dir || '') === (o.dir || ''), floors: f.floors.join() === o.floors.join(), geom: sameGeometry(f.geom, o.geom), src: said ? f.src === o.src : f.src === 'osm' || !doc.sources[f.src]?.license };
-    if (!n) return Object.values(kept).every(Boolean) ? [] : [{ ...f, osm: null }]; // its own cell has a copy Studio cannot read
     if (kept.kind && (kept.geom || n.geom.type === f.geom.type)) Object.assign(out, { type: n.type, cat: n.cat, sub: n.sub });
     for (const k of ['name', 'ref', 'dir', 'floors', 'geom', 'src']) if (kept[k] && (k !== 'geom' || kept.kind || n.geom.type === f.geom.type)) out[k] = n[k];
     if (!out.dir) delete out.dir;
-    return [out];
+    return out;
   });
   return { ...doc, floors: next.floors, sources: next.sources, features };
 }
@@ -215,9 +216,9 @@ export function importCells(doc, cells, origin = null) {
   for (const [k, text] of Object.entries(cells)) if (Object.hasOwn(doc.base, k) && doc.base[k] !== text) throw new Error(`This draft already started from a different copy of cell ${k}. Start a new draft to use this file.`);
   const before = readBase(doc.base).elements, base = { ...doc.base, ...cells }, { elements, cells: cellsBy } = readBase(base);
   // Only what was published in this draft can have been deleted from it.
-  const told = e => !origin || !Object.hasOwn(cells, e.cells.includes(e.home) ? e.home : e.cells[0]) || saysOsm(cellsBy.get(e.cells.includes(e.home) ? e.home : e.cells[0])); told.origin = origin;
-  doc = bindElements({ ...doc, base, removed: doc.removed.filter(o => before.has(elKey(o))) }, (f, k) => before.has(k));
-  doc = followCopies(doc, before, elements, told);
+  const untold = [...doc.untold, ...(origin ? Object.keys(cells).filter(k => cellsBy.get(k) && !Object.hasOwn(doc.base, k) && !saysOsm(cellsBy.get(k))) : [])], told = e => !untold.includes(e.read.cell);
+  doc = bindElements({ ...doc, base, untold, removed: doc.removed.filter(o => before.has(elKey(o))) }, (f, k) => before.has(k));
+  doc = followCopies(doc, before, elements, told, origin);
   const have = new Set([...doc.features.filter(f => f.osm).map(f => elKey(f.osm)), ...doc.removed.map(elKey)]);
   const fresh = [...elements.values()].filter(e => e.read && !have.has(elKey(e.el)));
   return { doc: addRead(doc, fresh.map(e => ({ el: e.el, read: e.read, told: told(e) })), origin), added: fresh.length, kept: [...elements.values()].filter(e => !e.read).length };
@@ -270,7 +271,9 @@ const KIND_TAGS = ['aeroway', 'amenity', 'shop', 'room', 'indoor', 'highway', 'c
 function tagPatch(doc, f, read) {
   const want = wanted(doc, f), was = published(read), set = {}, drop = new Set();
   const on = floorsOf(doc, f), theirs = sourceOf(read.tags);
-  if (f.src === 'osm' && theirs && ['name', 'license', 'attribution', 'url', 'collected', 'note'].every(k => theirs[k] === SOURCE_PRESETS.osm[k])) for (const tag of Object.values(SOURCE_TAGS)) if (read.tags[tag]) want[tag] = read.tags[tag]; // it already says so itself
+  // Published data without a source is OpenStreetMap's and stays as it is. In a file that never said so, choosing it is an edit.
+  if (f.src === 'osm' && doc.untold.includes(read.cell)) Object.assign(want, tagsFor(f, [], SOURCE_PRESETS.osm));
+  else if (f.src === 'osm' && theirs && ['name', 'license', 'attribution', 'url', 'collected', 'note'].every(k => theirs[k] === SOURCE_PRESETS.osm[k])) for (const tag of Object.values(SOURCE_TAGS)) if (read.tags[tag]) want[tag] = read.tags[tag]; // it already says so itself
   if (want.level === was.level && on.every(x => x.short === x.sign0 && x.level === x.level0)) { if (read.tags['level:ref']) want['level:ref'] = read.tags['level:ref']; else delete want['level:ref']; }
   if (f.cat === 'elevator' && !f.name && !read.name) delete want.name; // the stand-in name is for new pins only
   if (f.type !== read.type || f.cat !== read.cat || f.sub !== read.sub) { // a different kind of thing: nothing of the old kind stays
@@ -278,7 +281,8 @@ function tagPatch(doc, f, read) {
     Object.assign(set, shapeTags(f));
   }
   for (const k of Object.keys(was)) if (!(k in want)) drop.add(k);
-  for (const [k, v] of Object.entries(want)) if (was[k] !== v) set[k] = v;
+  for (const [k, v] of Object.entries(want)) if (was[k] !== v && read.tags[k] !== v) set[k] = v;
+  if (f.cat === 'escalator' && (f.dir || '') !== (read.dir || '')) { set.conveying = want.conveying; if (want.incline) set.incline = want.incline; else drop.add('incline'); } // the two only mean something together
   if ('level' in set || drop.has('level')) for (const k of LEVEL_TAGS) if (!(k in want)) drop.add(k);
   if ('name' in set || drop.has('name')) for (const k of ['name:source', 'ref:overture', 'overture:added']) drop.add(k);
   return Object.keys(set).length || [...drop].some(k => k in read.tags) ? { set, drop } : null;

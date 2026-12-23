@@ -65,7 +65,7 @@ An element belongs to every cell whose box, widened by 0.002°, its bounding box
 | Connector drawn as a line or point | an Amenity per floor |
 | Path, wall | left out, and said so |
 
-A room or pin that another tool changed on one floor only is split off, so the other floors keep theirs. An escalator's direction is a directed Relationship here and `conveying=forward` with `incline=up` or `down` in cells, which the apps do not read yet; a staircase's direction is IMDF only. Hours, phone, website, restriction and accessibility from an imported file are kept when they fit the standard.
+A room writes its own pin (a restroom's Amenity, a shop's Occupant). On import it keeps that pin only while it would write exactly what the file says; when another tool changed it on every floor of the room alike, the room takes the change, and otherwise the pin becomes a place of its own. Rooms that differ from floor to floor are split. A connector has one name and one set of details on all its floors, and the import says when a file's differ. Names are held in one language. An escalator's direction is a directed Relationship here and `conveying=forward` with `incline=up` or `down` in cells, which the apps do not read yet; a staircase's direction is IMDF only. Hours, phone, website, restriction and accessibility from an imported file are kept when they fit the standard.
 
 The venue shape is the convex hull of everything plus 10 m. IDs are v4-shaped UUIDs derived from Studio's own, or the ones an imported file had. A place with no room under it is left out and listed; "Add building-shaped areas" draws the missing floor area as a normal, editable feature.
 

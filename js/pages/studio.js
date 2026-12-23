@@ -317,7 +317,7 @@ export async function studioVenue(ctx) {
     if (!S.sel.length) return;
     if (k === 'on-floor') { const id = input.dataset.id, order = S.doc.floors.map(f => f.id); return patchAll(f => (f.type === 'outline' ? {} : { floors: v ? order.filter(x => x === id || f.floors.includes(x)) : f.floors.filter(x => x !== id) })); }
     if (k === 'copy-to') { if (!v) return; const copies = chosen().filter(f => f.type !== 'outline').map(f => copyOf(f, { floors: [v] })); if (commit({ ...S.doc, features: [...S.doc.features, ...copies] }, { floor: v, sel: copies.map(f => f.id) })) ctx.notice(`Copied to floor ${floorNow().short}.`); return; }
-    if (k === 'kind') { const cat = v.split(':')[1], sub = chosen()[0].type === 'unit' || chosen()[0].type === 'place' ? M.CATEGORIES[cat].sub : ''; return patchAll({ cat, nopin: undefined, sub: sub === 'shop' ? 'yes' : sub ? 'service' : '' }); }
+    if (k === 'kind') { const cat = v.split(':')[1], sub = chosen()[0].type === 'unit' || chosen()[0].type === 'place' ? M.CATEGORIES[cat].sub : ''; return patchAll({ cat, nopin: undefined, ...(cat === 'elevator' ? { dir: undefined } : {}), sub: sub === 'shop' ? 'yes' : sub ? 'service' : '' }); }
     if (k === 'sub') { if (!/^[\w:;-]{1,60}$/.test(v)) return refuse('Use a map tag value such as duty_free: letters, digits and underscores.'); return patchAll({ sub: v }); }
     if (k === 'dir') return patchAll(f => { const { dir, ...rest } = f; return v ? { dir: v } : { ...rest, dir: undefined }; });
     if (k === 'coords') {

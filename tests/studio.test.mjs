@@ -348,6 +348,32 @@ const cellOut = d => JSON.parse(exportCells(d).files.find(f => f.key === KEY).te
   const odd = importCells(blank(), around({ [KEY]: cell([atm(1, 0)]) })).doc; eq(cellOut(M.updateFeature(odd, odd.features[0].id, { name: '\u0001123' }))[0].tags.name, '123', 'a name is never turned into a number');
   const b = M.newDoc(VENUE); eq([M.isPristine(b, VENUE), M.isPristine({ ...b, venue: { ...b.venue, address } }, VENUE), M.isEmpty({ ...b, venue: { ...b.venue, address } })], [true, false, true], 'a draft with only an address is not untouched');
 }
+// ---- Review round 4 -----------------------------------------------------------------------------------------------------
+{ // A copy Studio cannot read never turns one element into two.
+  const p = [-73.873, 40.773], home = G.cellKey(...G.cellOf(p)), other = G.cellsTouching([...p, ...p]).find(k => k !== home), a = { [other]: cell([node(1, p, { amenity: 'atm', level: '1' })]) }, b = { [home]: cell([node(1, p, { tourism: 'artwork' })]) };
+  const count = d => exportCells(d).files.filter(f => f.key === home || f.key === other).map(f => JSON.parse(f.text).elements.length), first = importCells(blank(), a).doc;
+  const both = [importCells(first, b).doc, importCells(importCells(blank(), b).doc, a).doc, importCells(blank(), { ...a, ...b }).doc]; eq(both.map(d => [d.features.length, exportCells(d).changed, exportCells(d).added, count(d)]), Array(3).fill([1, 0, 0, [1, 1]]), 'in any order');
+  const e = importCells(M.updateFeature(first, first.features[0].id, { name: 'X' }), b).doc; eq([exportCells(e).changed, exportCells(e).added, count(e)], [1, 0, [1, 1]], 'nor when it was edited in between');
+}
+{ // Every way an escalator can be written, turned every way.
+  const load = t => importCells(blank(), around({ [KEY]: cell([way(4, { type: 'LineString', coordinates: [at(0, 0), at(5, 0)] }, { highway: 'steps', level: '1;2', ...t })]) })).doc, wrong = [];
+  for (const conveying of ['yes', 'forward', 'backward', 'reversible']) for (const incline of ['up', 'down', '']) for (const to of ['up', 'down', '']) { const d = load({ conveying, ...(incline ? { incline } : {}) }), n = M.updateFeature(d, d.features[0].id, { dir: to || undefined }), same = (d.features[0].dir || '') === to, x = exportCells(n); const back = load(JSON.parse(x.files.find(f => f.key === KEY).text).elements[0].tags).features[0].dir || ''; if (back !== to || (same && x.changed)) wrong.push([conveying, incline, to, back]); }
+  eq(wrong, [], 'the direction chosen is the direction written');
+  const { d } = plan(), lift = d.features.find(f => f.cat === 'elevator'); eq(checkDoc(M.updateFeature(d, lift.id, { dir: 'up' })).imdf.data.relationship.find(r => r.properties.category === 'elevator').properties.direction, 'undirected', 'an elevator never has one');
+}
+{ // A room's pins, edited in another tool, come back as edited, and nothing else moves.
+  const p0 = plan().d, room = p0.features.find(f => f.cat === 'restroom'), on = [p0.floors[0].id, p0.floors[2].id]; let d = M.updateFeature(p0, room.id, { floors: on });
+  d = M.addFeature(d, M.makeFeature('place', 'restroom', { type: 'Point', coordinates: at(-5, 5) }, { floors: [on[0]], src: 'survey' }));
+  const data = structuredClone(checkDoc(d).imdf.data), says = x => Object.fromEntries([...x.unit, ...x.amenity, ...x.occupant].map(f => [f.id, [f.properties.category, f.properties.name, f.properties.alt_name, f.properties.hours, f.properties.accessibility].map(v => v ?? null)]).sort((a, b) => (a[0] < b[0] ? -1 : 1))), trip = x => says(checkDoc(importImdf(blank(), { data: x }).doc).imdf.data);
+  const tries = { 'one pin of two floors': x => { x.amenity.find(a => a[EXT].derived && a.properties.category === 'restroom').properties.category = 'information'; }, 'a tenant\'s hours': x => { x.occupant.find(o => o[EXT].derived).properties.hours = 'Mo-Fr 09:00-17:00'; }, 'a second name': x => { x.unit.find(u => u.properties.name).properties.alt_name = { en: 'Other' }; }, 'a room and not its pin': x => { x.unit.filter(u => u.properties.category === 'restroom').forEach(u => { u.properties.category = 'office'; }); }, 'a room\'s access and not its pin\'s': x => { x.unit.find(u => u.properties.category === 'restroom').properties.accessibility = ['wheelchair']; } };
+  eq(trip(data), says(data), 'untouched'); for (const [what, edit] of Object.entries(tries)) { const x = structuredClone(data); edit(x); eq(trip(x), says(x), what); }
+  const x = structuredClone(data); x.unit[0].properties.name = { en: 'Hall', es: 'Sala' }; ok(importImdf(blank(), { data: x }).notes.some(n => /language/.test(n)), 'names in other languages are reported');
+}
+{ // Choosing OpenStreetMap for a file that never said so is written down; a type longer than a tag is left alone.
+  const files = around({ [KEY]: cell([atm(1, 0, { source: 'SurveyCo' })]) }); let d = importCells(blank(), files, 'Imported from x.json').doc; eq(exportCells(d).changed, 0, 'opening changes nothing'); d = openProject(JSON.parse(JSON.stringify(M.updateFeature(d, d.features[0].id, { src: 'osm' })))).doc;
+  eq([cellOut(d)[0].tags.source, cellOut(d)[0].tags['source:license'], checkDoc(d).errors.cells], ['OpenStreetMap', 'ODbL-1.0', 0], 'the source chosen is the source written');
+  eq(importCells(blank(), around({ [KEY]: cell([node(1, at(0, 0), { amenity: 'x'.repeat(301), level: '1' })]) })).doc.features.length, 0, 'an overlong kind stays in its file');
+}
 
 console.log(`${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
