@@ -240,7 +240,7 @@ export async function studioVenue(ctx) {
         }
       }
       if (Object.keys(cells).length) { const r = importCells(doc, cells, 'Imported from ' + (list.length === 1 ? list[0].name : 'cell files')); doc = r.doc; said.push(`${plural(Object.keys(cells).length, 'cell file', 'cell files')}: ${plural(r.added, 'feature', 'features')} added`); if (r.kept) notes.push(`${r.kept} elements Studio does not edit stay in the files.`); }
-      for (const f of single) { const r = importElements(doc, f.text, f.name); doc = r.doc; said.push(`${f.name}: ${plural(r.added, 'feature', 'features')} added`); if (r.kept) notes.push(`${r.kept} elements in ${f.name} are of a kind Studio does not read.`); }
+      for (const f of single) { const r = importElements(doc, f.text, f.name); doc = r.doc; said.push(`${f.name}: ${plural(r.added, 'feature', 'features')} added`); if (r.kept) notes.push(`${r.kept} elements in ${f.name} are of a kind Studio does not read.`); if (r.unlike) notes.push(`${plural(r.unlike, 'element', 'elements')} in ${f.name} ${r.unlike === 1 ? 'is' : 'are'} here already with another direction or source. What was here is kept.`); }
       if (imdf.length) { const r = importImdf(doc, readImdf(imdf), list.length === 1 ? list[0].name : 'IMDF files'); doc = r.doc; said.push(`IMDF: ${plural(r.added, 'feature', 'features')} added`); notes.push(...r.notes); }
       if (!alive()) return;
       if (S.doc !== began) throw new Error('The draft changed while the files were being read, so nothing was added. Open them again.');

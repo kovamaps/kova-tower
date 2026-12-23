@@ -195,19 +195,25 @@ const nameOf = v => { if (typeof v === 'string') return v; if (!v || typeof v !=
 const tidy = f => { const p = { ...f.properties }; for (const k of ['unit_ids', 'building_ids', 'level_ids']) if (p[k] != null && !Array.isArray(p[k])) p[k] = null; if (p.category != null && typeof p.category !== 'string') p.category = ''; return { ...f, properties: p }; };
 /** Collections from archive files or one JSON file: { data, manifest }. */
 export function readImdf(files) {
-  const data = Object.fromEntries(FEATURE_TYPES.map(t => [t, []])); let manifest = null, found = false;
-  const add = c => { const list = Array.isArray(c) ? c : c?.type === 'Feature' ? [c] : c?.features ?? []; if (!Array.isArray(list)) throw new Error('This IMDF file is damaged: its features are not a list.');
-    for (const f of list) { const t = f?.feature_type || f?.properties?.feature_type; if (FEATURE_TYPES.includes(t) && f.properties && typeof f.id === 'string') { data[t].push(tidy(f)); found = true; } } };
+  const data = Object.fromEntries(FEATURE_TYPES.map(t => [t, []])); let manifest = null, found = false, unknown = 0;
+  const add = (c, name) => { const list = Array.isArray(c) ? c : c?.type === 'Feature' ? [c] : c?.features ?? []; if (!Array.isArray(list)) throw new Error('This IMDF file is damaged: its features are not a list.');
+    for (const f of list) {
+      const t = f?.feature_type || f?.properties?.feature_type; if (!FEATURE_TYPES.includes(t)) { unknown++; continue; }
+      // A record that cannot be told from others would be lost without a word, so the file is not opened.
+      const who = nameOf(f.properties?.name).slice(0, 80); if (typeof f.id !== 'string' || !f.id) throw new Error(`${name} has ${t === 'address' || t === 'amenity' || t === 'anchor' || t === 'occupant' || t === 'opening' ? 'an' : 'a'} ${t}${who ? ` ("${who}")` : ''} without an ID. IMDF needs one on every record. Nothing was added.`);
+      if (!f.properties || typeof f.properties !== 'object') throw new Error(`${name} has a ${t} without properties, so it is damaged. Nothing was added.`);
+      data[t].push(tidy(f)); found = true;
+    } };
   for (const { name, text } of files) {
     let json; try { json = JSON.parse(text); } catch { throw new Error(`${name} is not valid JSON.`); }
     if (/(^|\/)manifest\.json$/i.test(name)) { manifest = json; continue; }
-    if (json?.type === 'FeatureCollection' || json?.type === 'Feature' || Array.isArray(json)) { add(json); continue; }
+    if (json?.type === 'FeatureCollection' || json?.type === 'Feature' || Array.isArray(json)) { add(json, name); continue; }
     if (json?.manifest) manifest = json.manifest;
-    for (const t of FEATURE_TYPES) if (json && Object.hasOwn(json, t)) add(json[t]);
+    for (const t of FEATURE_TYPES) if (json && Object.hasOwn(json, t)) add(json[t], name);
   }
   if (!found) throw new Error('No IMDF features were found in this file.');
   if (manifest && manifest.version !== '1.0.0') throw new Error(`This archive is IMDF ${manifest.version}. Studio reads IMDF 1.0.0.`);
-  return { data, manifest };
+  return { data, manifest, unknown };
 }
 
 /** What an export would write differently from the file it was read from, in words, or ''. Studio redraws some of IMDF
@@ -238,7 +244,7 @@ function differences(data, made, before) {
   return [...(credits.size ? [`${[...credits.values()].reduce((a, b) => a + b)} ${credits.size === 1 && [...credits.values()][0] === 1 ? 'record' : 'records'} would name another source than now: ${[...credits].map(([who, n]) => `"${String(who).slice(0, 80)}" (${n})`).join(', ')}. Change it under Sources if that is wrong.`] : []), ...(found.size ? [`Exported again, this file would not be quite the same: ${list.slice(0, 40).join(', ')}${found.size > 40 ? ' and more' : ''}.`] : [])];
 }
 /** Adds an IMDF archive to a document: { doc, added, skipped, notes }. Records already in the draft are left alone. */
-export function importImdf(doc, { data }, fileName = 'IMDF file') {
+export function importImdf(doc, { data, unknown = 0 }, fileName = 'IMDF file') {
   const notes = [], features = [], sources = { ...doc.sources }, extras = [...doc.extra], haveExtra = new Set(extras.map(x => x.id)); let damaged = 0;
   const keep = f => { if (haveExtra.has(f.id)) return; const x = cleanRecord(f, sourceKey(f[EXT])); if (!x) { damaged++; return; } haveExtra.add(x.id); extras.push(x); };
   for (const f of FEATURE_TYPES.flatMap(t => data[t])) { const who = f[EXT] && typeof f[EXT] === 'object' && forbiddenSource(f[EXT].source); if (who) throw new Error(`This file says some of it comes from ${who}, whose maps are copyrighted and must not be copied. Nothing was added.`); }
@@ -351,6 +357,7 @@ export function importImdf(doc, { data }, fileName = 'IMDF file') {
     const o = own(u, ext, 'unit', 'unit') || { cat, name: nameOf(p.name), ref: nameOf(p.alt_name) };
     take(ext?.id || u.id, 'unit', o.cat, geom, floorId, { ...o, ext, imdf, std: detail(o, p, IMDF_CATEGORIES.unit.has(p.category) && CATEGORIES[o.cat].unit !== p.category ? { unit: p.category } : {}) });
   }
+  const pinned = new Set(), pin = (home, on) => { for (const x of on) pinned.add(home.id + x); };
   const alone = (home, key, on) => { home.nopin = [...new Set([...(home.nopin || []), ...on])]; for (const f of on) delete home.imdf[key + f]; };
   // A room keeps its pin or tenant only while it would write exactly what the file says. When another tool changed those on
   // every floor of the room alike, the room takes the new kind and details; anything else stays a place of its own.
@@ -386,7 +393,7 @@ export function importImdf(doc, { data }, fileName = 'IMDF file') {
     if (ext?.derived) {
       const homes = features.filter(f => madeFrom.get(f) === ext.id && f.floors.some(x => on.includes(x)));
       if (!homes.length && owned.has(ext.id)) continue;
-      if (homes.length) { for (const h of homes) Object.assign(h.imdf, imdf); if (homes.every(h => repin(h, a, ext, VERTICAL[p.category] ? '' : under(AMENITY_TO, p.category || '') || 'amenity', 'service'))) continue; for (const h of homes) alone(h, 'a/', on); ext = { source: ext.source }; }
+      if (homes.length) { for (const h of homes) Object.assign(h.imdf, imdf); if (homes.every(h => repin(h, a, ext, VERTICAL[p.category] ? '' : under(AMENITY_TO, p.category || '') || 'amenity', 'service'))) { for (const h of homes) pin(h, on); continue; } for (const h of homes) alone(h, 'a/', on); ext = { source: ext.source }; }
     }
     if (!on.length) notes.push(`${nameOf(p.name) || 'An amenity'} is in no unit, so it has no floor here.`);
     const vertical = VERTICAL[p.category];
@@ -405,17 +412,20 @@ export function importImdf(doc, { data }, fileName = 'IMDF file') {
     if (ext?.derived) {
       const home = features.find(f => madeFrom.get(f) === ext.id && f.floors.includes(floorId));
       if (!home && owned.has(ext.id)) continue;
-      if (home) { Object.assign(home.imdf, imdf); if (repin(home, oc, ext, under(OCCUPANT_TO, p.category || '') || 'shop', SHOP_OF[p.category] || 'yes')) continue; alone(home, 'o/', [floorId]); delete home.imdf['n/' + floorId]; ext = { source: ext.source }; }
+      if (home) { Object.assign(home.imdf, imdf); if (repin(home, oc, ext, under(OCCUPANT_TO, p.category || '') || 'shop', SHOP_OF[p.category] || 'yes')) { pin(home, [floorId]); continue; } alone(home, 'o/', [floorId]); delete home.imdf['n/' + floorId]; ext = { source: ext.source }; }
     }
     const cat = under(OCCUPANT_TO, p.category || '') || 'shop', o = own(oc, ext, 'place', 'occupant') || { cat, name: nameOf(p.name), ref: '', sub: cat === 'shop' ? SHOP_OF[p.category] || 'yes' : '' };
     take(ext?.id || p.correlation_id || oc.id, 'place', o.cat, anchor.geometry, floorId, { ...o, ext, imdf, std: asIs(o, detail(o, p, IMDF_CATEGORIES.occupant.has(p.category) ? { occupant: p.category } : {}), 'occupant') });
   }
+  // The file says which pins there are. A room from it gets none of its own beside them, now or when it is given another name.
+  for (const f of features) if (f.type === 'unit' && pinOf(f)) { const none = f.floors.filter(x => !pinned.has(f.id + x)); if (none.length) f.nopin = [...new Set([...(f.nopin || []), ...none])]; }
   const usedAnchors = new Set(data.occupant.map(o => o.properties.anchor_id));
   for (const a of data.anchor) if (!usedAnchors.has(a.id)) keep(a);
   for (const t of ['opening', 'fixture', 'kiosk', 'section', 'geofence', 'detail']) data[t].forEach(keep);
 
   const tongues = FEATURE_TYPES.flatMap(t => data[t]).filter(f => ['name', 'alt_name', 'short_name'].some(k => { const l = f.properties[k]; return l && typeof l === 'object' && Object.keys(l).some(x => !/^en(-US)?$/.test(x)); })).length;
   if (tongues) notes.push(`${tongues} ${tongues === 1 ? 'record has a name' : 'records have names'} in a language other than English. Studio holds one name for each, and writes it as English.`);
+  if (unknown) notes.push(`${unknown} ${unknown === 1 ? 'record is' : 'records are'} of a type IMDF 1.0.0 does not have and ${unknown === 1 ? 'was' : 'were'} skipped.`);
   if (misfits) notes.push(`${misfits} ${misfits === 1 ? 'detail does' : 'details do'} not fit the IMDF standard (hours, phone, restriction, accessibility) and ${misfits === 1 ? 'was' : 'were'} dropped.`);
   if (uneven) notes.push('Some connectors are described differently on different floors. Studio keeps one description for each, from the first floor read.');
   if (damaged) notes.push(`${damaged} ${damaged === 1 ? 'record Studio cannot edit is' : 'records Studio cannot edit are'} damaged or incomplete and ${damaged === 1 ? 'was' : 'were'} skipped.`);

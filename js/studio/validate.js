@@ -189,7 +189,7 @@ export function checkDoc(doc, { profile = 'ogc' } = {}) {
   const lines = new Set(doc.features.filter(f => f.geom.type === 'LineString').map(f => f.id)), bent = misshapen(doc), rings = bent.filter(i => lines.has(i)), broken = bent.filter(i => !lines.has(i) && !issues.some(x => x.level === 'error' && x.ids.includes(i)));
   if (rings.length) say('error', 'closed-line', `${rings.length} ${rings.length === 1 ? 'line ends where it begins and' : 'lines end where they begin and'} would read as a room in the cell files. Leave a small gap, or draw ${rings.length === 1 ? 'it' : 'each'} as two lines.`, rings, { for: 'cells' });
   if (broken.length) say('error', 'unwritable-shape', `${broken.length} ${broken.length === 1 ? 'shape has' : 'shapes have'} edges that cell files cannot tell apart. Draw ${broken.length === 1 ? 'it' : 'them'} again more simply.`, broken, { for: 'cells' });
-  const odd = unwritable(doc); if (odd.length) say('error', 'unwritable', `${odd.length} ${odd.length === 1 ? 'feature' : 'features'} would read as something else in the cell files, because of what ${odd.length === 1 ? 'its' : 'their'} other tags say. Choose another type, or delete and draw ${odd.length === 1 ? 'it' : 'them'} again.`, odd);
+  const odd = unwritable(doc).filter(i => !bent.includes(i)); if (odd.length) say('error', 'unwritable', `${odd.length} ${odd.length === 1 ? 'feature' : 'features'} would read as something else in the cell files, because of what ${odd.length === 1 ? 'its' : 'their'} other tags say. Choose another type, or delete and draw ${odd.length === 1 ? 'it' : 'them'} again.`, odd, { for: 'cells' });
   for (const [key, all] of bySource) {
     const s = doc.sources[key] && Object.fromEntries(Object.entries(doc.sources[key]).map(([k, v]) => [k, String(v ?? '').trim()])), list = all.filter(Boolean), kept = all.length - list.length, n = [list.length && `${list.length} ${list.length === 1 ? 'feature' : 'features'}`, kept && `${kept} kept IMDF ${kept === 1 ? 'record' : 'records'}`].filter(Boolean).join(' and '), taken = s && forbiddenSource(s);
     if (!s || !s.name) say('error', 'source', `${n} ${all.length === 1 ? 'has' : 'have'} no source. Say where the drawing came from.`, list, { source: key });
@@ -211,7 +211,7 @@ export function checkDoc(doc, { profile = 'ogc' } = {}) {
   // Broken shapes were already named above.
   for (const i of checkImdf(imdf.data, { profile })) if (i.code !== 'FileMustBeValidGeoJSON') issues.push({ ...i, for: 'imdf' });
   const order = { error: 0, warn: 1, info: 2 }; issues.sort((a, b) => order[a.level] - order[b.level]);
-  return { issues, imdf, errors: { imdf: issues.filter(i => i.level === 'error').length, cells: issues.filter(i => i.level === 'error' && i.for !== 'imdf').length } };
+  return { issues, imdf, errors: { imdf: issues.filter(i => i.level === 'error' && i.for !== 'cells').length, cells: issues.filter(i => i.level === 'error' && i.for !== 'imdf').length } };
 }
 
 /** For the "Add floor area" fix: [{ outline, floor }] where places stand on a floor of a building with nothing under them. */

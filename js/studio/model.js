@@ -148,8 +148,9 @@ export function moveFloor(doc, id, by) {
 /** Features only on this floor; removing the floor removes them. */
 export const onlyOnFloor = (doc, id) => doc.features.filter(f => f.floors.length === 1 && f.floors[0] === id);
 export function removeFloor(doc, id) {
-  const gone = onlyOnFloor(doc, id).map(f => f.id), next = removeFeatures(doc, gone);
-  return { ...next, floors: next.floors.filter(f => f.id !== id), features: next.features.map(f => (f.floors.includes(id) ? { ...f, floors: f.floors.filter(x => x !== id) } : f)) };
+  const gone = onlyOnFloor(doc, id).map(f => f.id), next = removeFeatures(doc, gone), { level0 } = doc.floors.find(f => f.id === id) || {};
+  return { ...next, ...(level0 === undefined ? {} : { razed: [...(doc.razed || []), level0] }), // so that every published copy leaves it
+    floors: next.floors.filter(f => f.id !== id), features: next.features.map(f => (f.floors.includes(id) ? { ...f, floors: f.floors.filter(x => x !== id) } : f)) };
 }
 export const floorsOf = (doc, f) => doc.floors.filter(x => f.floors.includes(x.id));
 
@@ -294,6 +295,7 @@ export function readDoc(raw) {
   doc.removed = (Array.isArray(raw.removed) ? raw.removed : []).map(osm).filter(Boolean);
   if (raw.base && typeof raw.base === 'object') for (const [k, b] of Object.entries(raw.base)) if (/^-?\d+_-?\d+$/.test(k) && (b === null || typeof b === 'string')) doc.base[k] = b;
   doc.untold = (Array.isArray(raw.untold) ? raw.untold : []).filter(k => typeof k === 'string' && Object.hasOwn(doc.base, k));
+  const razed = (Array.isArray(raw.razed) ? raw.razed : []).filter(goodLevel).slice(0, 1000); if (razed.length) doc.razed = razed;
   for (const x of Array.isArray(raw.extra) ? raw.extra : []) {
     let src = x?.src; if (typeof src !== 'string' || !Object.hasOwn(doc.sources, src)) { src = 'kept'; doc.sources.kept ||= { name: '', license: '', attribution: '', url: '', collected: '', note: '', origin: 'Records kept from an IMDF file' }; }
     const f = cleanRecord(x, src); if (f) doc.extra.push(f); else dropped++;

@@ -492,6 +492,26 @@ const cellOut = d => JSON.parse(exportCells(d).files.find(f => f.key === KEY).te
   const p = [-73.873, 40.773], home = G.cellKey(...G.cellOf(p)), other = G.cellsTouching([...p, ...p]).find(k => k !== home), d = importCells(blank(), { [home]: cell([node(1, p, { amenity: 'atm', level: '1' })]), [other]: cell([node(1, p, { amenity: 'atm', level: '1', source: 'Google Maps' })]) }).doc, i = checkDoc(d).issues.find(i => i.code === 'source-forbidden'), v = openProject(JSON.parse(JSON.stringify(M.updateFeature(d, i.ids[0], { said: true })))).doc, files = exportCells(v).files;
   eq([i.fix, checkDoc(v).issues.some(i => /^source-forbidden/.test(i.code)), files.some(f => /Google/.test(f.text)), files.find(f => f.key === home).changed], ['own-source', false, false, false], 'a source from a neighbouring copy is cleared, and only there');
 }
+// ---- Review round 9 -----------------------------------------------------------------------------------------------------
+{ // A record without an ID is never lost without a word.
+  const { d, ids } = plan(), data = checkDoc(M.addFeature(d, M.makeFeature('unit', 'room', box(20, 20, 9, 9), { name: 'Office', src: 'survey', floors: [ids['3A']] }))).imdf.data, file = (t, edit) => { const x = JSON.parse(JSON.stringify(data)); edit(x[t].find(u => u.properties.name?.en === 'Office') || x[t][0], x); return [{ name: 'a.json', text: JSON.stringify(x) }]; };
+  throws(() => readImdf(file('unit', u => { delete u.id; })), /a\.json has a unit \("Office"\) without an ID/, 'a room'); throws(() => readImdf(file('occupant', u => { u.id = 5; })), /an occupant/, 'a number is no ID'); throws(() => readImdf(file('level', u => { delete u.properties; })), /without properties/, 'nor one without properties');
+  ok(importImdf(blank(), readImdf(file('unit', (u, x) => { x.unit.push({ id: 'x', feature_type: 'turnstile', properties: {} }); }))).notes.some(n => /1 record is of a type/.test(n)), 'unknown types are counted');
+}
+{ // Every copy follows a renumbered or removed floor, also when the one that counts has nothing to change.
+  const p = [-73.873, 40.773], home = G.cellKey(...G.cellOf(p)), other = G.cellsTouching([...p, ...p]).find(k => k !== home), g = box(0, 0, 1, 1), els = l => [way(1, g, { indoor: 'room', level: l }), node(2, p, { amenity: 'atm', level: '2' })], d = importCells(blank(), { [home]: cell(els('1')), [other]: cell(els('2')) }).doc, two = d.floors.find(f => f.level === 2).id;
+  const levels = n => { const files = exportCells(openProject(JSON.parse(JSON.stringify(n))).doc).files; return [home, other].map(k => JSON.parse(files.find(f => f.key === k).text).elements.map(e => e.tags.level)); };
+  eq([levels(d), levels(M.updateFloor(d, two, { level: 3, short: '3' })), levels(M.removeFloor(d, two))], [[['1', '2'], ['2', '2']], [['1', '3'], ['3', '3']], [['1'], ['1']]], 'in every cell');
+  const bent = importCells(blank(), { [home]: cell([way(1, g, { indoor: 'room', level: '1' })]), [other]: cell([way(1, { type: 'LineString', coordinates: g.coordinates[0].slice(0, 3) }, { indoor: 'wall', level: '1' })]) }).doc; eq([bent, M.updateFeature(bent, bent.features[0].id, { geom: box(1, 1, 1, 1) })].map(x => checkDoc(x).issues.some(i => i.code === 'unwritable')), [false, true], 'a move that would make a copy vanish is stopped');
+}
+{ // The same element with another direction or source is said; a wall that cells cannot hold does not hold up IMDF.
+  const steps = (id, t) => JSON.stringify({ osm_base: 'x', elements: [way(4, { type: 'LineString', coordinates: [at(0, 0), at(5, 0)] }, { highway: 'steps', level: '1;2', conveying: 'forward', ...t })] }), a = importElements(blank(), steps(4, { incline: 'up' })).doc; eq([{ incline: 'up' }, { incline: 'down' }, { incline: 'up', source: 'City', 'source:license': 'CC0-1.0' }].map(t => { const r = importElements(a, steps(4, t)); return [r.added, r.unlike]; }), [[0, 0], [0, 1], [0, 1]], 'one of them');
+  const { d, ids } = plan(), e = checkDoc(M.addFeature(d, M.makeFeature('line', 'wall', { type: 'LineString', coordinates: box(0, 0, 9, 9).coordinates[0] }, { src: 'survey', floors: [ids['3']] }))).errors; eq(e, { imdf: 0, cells: 1 }, 'a closed wall');
+}
+{ // Rooms from another tool get no tenant or pin the file did not have.
+  const data = JSON.parse(JSON.stringify(checkDoc(plan().d).imdf.data)); for (const f of Object.values(data).flat()) delete f[EXT]; data.occupant.find(o => o.properties.name.en === 'News & Co').properties.name.en = 'News Kiosk'; data.amenity = data.amenity.filter(a => a.properties.category !== 'restroom');
+  const r = importImdf(blank(), { data }), out = x => checkDoc(x).imdf.data, n = r.doc.features.find(f => f.type === 'unit' && f.cat === 'restroom'); eq([out(r.doc).occupant.length, out(r.doc).amenity.length, r.notes.some(x => /added/.test(x))], [data.occupant.length, data.amenity.length, false], 'when opened'); eq(out(M.updateFeature(r.doc, n.id, { name: 'WC' })).amenity.length, data.amenity.length, 'or renamed');
+}
 
 console.log(`${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

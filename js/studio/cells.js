@@ -229,15 +229,17 @@ export function importCells(doc, cells, origin = null) {
 }
 /** Adds a cell-format file that is not one published cell (imdf_to_indoor.py --single, or a renamed file). */
 export function importElements(doc, text, fileName = 'a cell file') {
-  const have = new Map(doc.features.filter(f => f.osm).map(f => [elKey(f.osm), { ...f, levels: floorsOf(doc, f).map(x => x.level) }])), published = readBase(doc.base).elements, entries = [], data = parseCell(text);
+  const have = new Map(doc.features.filter(f => f.osm).map(f => [elKey(f.osm), { ...f, levels: floorsOf(doc, f).map(x => x.level), from: doc.sources[f.src] }])), published = readBase(doc.base).elements, entries = [], data = parseCell(text);
   const told = saysOsm(data);
-  let skipped = 0;
+  let skipped = 0, unlike = 0;
   for (const el of data.elements) {
     const read = readElement(el), k = read && elKey(el); if (!read) { skipped++; continue; }
-    if (have.has(k) && ['type', 'cat', 'sub', 'name', 'ref'].every(n => have.get(k)[n] === read[n]) && have.get(k).levels.join() === read.levels.join() && sameGeometry(have.get(k).geom, read.geom)) continue; // here already
-    entries.push({ el, read, told, file: true, osm: !have.has(k) && !published.has(k) }); if (!have.has(k)) have.set(k, { ...read });
+    if (have.has(k) && ['type', 'cat', 'sub', 'name', 'ref'].every(n => have.get(k)[n] === read[n]) && have.get(k).levels.join() === read.levels.join() && sameGeometry(have.get(k).geom, read.geom)) { // here already
+      const s = sourceOf(read.tags), h = have.get(k); if ((h.dir || '') !== (read.dir || '') || (s && h.from && Object.keys(s).some(n => (h.from[n] || '') !== s[n]))) unlike++; continue;
+    }
+    entries.push({ el, read, told, file: true, osm: !have.has(k) && !published.has(k) }); if (!have.has(k)) have.set(k, { ...read, from: sourceOf(read.tags) });
   }
-  return { doc: addRead(doc, entries, 'Imported from ' + fileName), added: entries.length, kept: skipped };
+  return { doc: addRead(doc, entries, 'Imported from ' + fileName), added: entries.length, kept: skipped, unlike };
 }
 
 // ---- Writing elements ------------------------------------------------------------------------------------------------
@@ -309,7 +311,7 @@ function says(doc, f, tags, shape, e = EVERY, levels = levelsOf(doc, f)) {
  *  without "access", which only matters where it is what tells a restricted area from a public one. */
 function rewrite(doc, f, hit, patch, el, shape) {
   if (!patch) return el.tags;
-  const own = el === hit.el, e = own ? EVERY : editsOf(doc, f, hit.read), renumbered = !own && !e.floors && f.type !== 'outline' ? relevel(doc, el.tags) : null;
+  const own = el === hit.el, e = own ? EVERY : editsOf(doc, f, hit.read), renumbered = !own && !e.floors && f.type !== 'outline' ? relevel(doc, f, el.tags) : null;
   const first = { set: { ...patch.set }, drop: new Set(patch.drop) };
   if (renumbered) { for (const k of LEVEL_TAGS) { delete first.set[k]; first.drop.delete(k); } Object.assign(first.set, renumbered.set); for (const k of renumbered.drop) first.drop.add(k); }
   if (first.set.access && isPrivate(el.tags)) delete first.set.access; // restricted already, in its own words
@@ -321,19 +323,33 @@ function rewrite(doc, f, hit, patch, el, shape) {
 }
 /** A copy that names other floors than the one that counts, when floors were given new numbers or signs: each of its own
  *  floors follows, and the rest stay as they are. */
-function relevel(doc, tags) {
-  const levels = describe(tags, { type: 'unit' }).levels, refs = (tags['level:ref'] || '').split(';').map(s => s.trim()), told = refs.length === levels.length; let changed = false, signed = false;
-  const now = levels.map((l, i) => { const x = doc.floors.find(q => q.level0 === l), sign = told ? refs[i] : ''; if (!x || (x.level === l && x.short === x.sign0)) return { level: l, sign: sign || signOf(l), said: !!sign }; changed = true; return { level: x.level, sign: x.short || signOf(x.level), said: false }; }).sort((a, b) => a.level - b.level);
-  const out = now.filter((x, i) => !i || x.level !== now[i - 1].level); signed = out.some(x => x.said || x.sign !== signOf(x.level));
-  if (!changed) return { set: {}, drop: [], levels: levels.join() };
-  const set = { level: out.map(x => levelText(x.level)).join(';'), ...(signed ? { 'level:ref': out.map(x => x.sign).join(';') } : {}) };
-  return { set, drop: LEVEL_TAGS.filter(k => !(k in set)), levels: out.map(x => x.level).join() };
+function relevel(doc, f, tags) {
+  const levels = describe(tags, { type: 'unit' }).levels, refs = (tags['level:ref'] || '').split(';').map(s => s.trim()), told = refs.length === levels.length, removed = new Set(doc.razed); let changed = false;
+  const now = levels.flatMap((l, i) => {
+    const x = doc.floors.find(q => q.level0 === l), sign = told ? refs[i] : '';
+    if (!x && removed.has(l) && !doc.floors.some(q => q.level === l)) { changed = true; return []; } // a floor this draft took away
+    if (!x || (x.level === l && x.short === x.sign0)) return [{ level: l, sign: sign || signOf(l), said: !!sign }];
+    changed = true; return [{ level: x.level, sign: x.short || signOf(x.level), said: false }];
+  });
+  if (!changed) return { set: {}, drop: [], levels: levels.join(), changed };
+  const all = (now.length ? now : floorsOf(doc, f).map(x => ({ level: x.level, sign: x.short || signOf(x.level), said: false }))).sort((a, b) => a.level - b.level), out = all.filter((x, i) => !i || x.level !== all[i - 1].level);
+  const set = out.length ? { level: out.map(x => levelText(x.level)).join(';'), ...(out.some(x => x.said || x.sign !== signOf(x.level)) ? { 'level:ref': out.map(x => x.sign).join(';') } : {}) } : {};
+  return { set, drop: LEVEL_TAGS.filter(k => !(k in set)), levels: out.map(x => x.level).join(), changed };
 }
 const shapeIn = (f, hit, el) => (sameGeometry(f.geom, hit.read.geom) ? geometryOf(el).type : f.geom.type);
+/** One published copy with an edit made to it: { el, ok }. It is read again as written, whatever the edit was: `ok` is false
+ *  when it would be gone, or would say something other than what was drawn or what it said before. */
+function written(doc, { f, hit, patch, moved }, el) {
+  const was = readElement(el); if (!was) return { el, ok: true }; // a copy Studio cannot read is not the thing that was edited: it stays as it is
+  const tags = rewrite(doc, f, hit, patch, el, shapeIn(f, hit, el)), next = { ...el, tags: tags || patchTags(el.tags, patch) };
+  const out = moved ? shaped(next, f.geom) : JSON.stringify(next.tags) === JSON.stringify(el.tags) ? el : next; if (out === el) return { el, ok: !!tags };
+  const now = readElement(out), e = !patch ? {} : el === hit.el ? EVERY : editsOf(doc, f, hit.read);
+  return { el: out, ok: !!tags && !!now && (e.kind || ['type', 'cat', 'sub'].every(k => now[k] === was[k])) && ['name', 'ref'].every(k => e[k] || now[k] === was[k]) };
+}
 /** Features no cell file can describe as drawn, in one of the cells they are in: exporting would change what they are. */
 export function unwritable(doc) {
   const { added, changed } = changesOf(doc);
-  return [...added.filter(f => !says(doc, f, wanted(doc, { ...f, osm: null }), f.geom.type)), ...changed.filter(({ f, hit, patch }) => hit.copies.some(el => readElement(el) && !rewrite(doc, f, hit, patch, el, shapeIn(f, hit, el)))).map(c => c.f)].map(f => f.id);
+  return [...added.filter(f => !says(doc, f, wanted(doc, { ...f, osm: null }), f.geom.type)), ...changed.filter(c => (c.moved && shaped(c.hit.el, c.f.geom).type !== c.hit.el.type ? [c.hit.el] : c.hit.copies).some(el => !written(doc, c, el).ok)).map(c => c.f)].map(f => f.id);
 }
 /** Drawn shapes a cell file would give back as another: a line that ends where it began is an area there. */
 export function misshapen(doc) {
@@ -374,11 +390,13 @@ function newElement(f, taken, tags, more = {}) {
 
 /** What differs from the published cells: { added, changed, removed } as features and element keys. */
 export function changesOf(doc) {
-  const { elements } = readBase(doc.base), added = [], changed = [];
+  const { elements } = readBase(doc.base), added = [], changed = [], refloored = !!doc.razed?.length || doc.floors.some(x => x.level0 !== undefined && (x.level !== x.level0 || x.short !== x.sign0));
   for (const f of doc.features) {
     const hit = f.osm && elements.get(elKey(f.osm));
     if (!hit?.read) { added.push(f); continue; }
-    const patch = tagPatch(doc, f, hit.read), moved = !sameGeometry(f.geom, hit.read.geom);
+    // Another cell's copy may stand on a floor that was given a new number or sign, though the one that counts does not.
+    const other = () => refloored && f.type !== 'outline' && !editsOf(doc, f, hit.read).floors && hit.copies.some(el => el !== hit.el && readElement(el) && relevel(doc, f, el.tags).changed);
+    const patch = tagPatch(doc, f, hit.read) || (other() ? { set: {}, drop: new Set(), want: wanted(doc, f) } : null), moved = !sameGeometry(f.geom, hit.read.geom);
     if (patch || moved) changed.push({ f, hit, patch, moved });
   }
   return { added, changed, removed: doc.removed.map(o => elements.get(elKey(o))).filter(Boolean) };
@@ -392,8 +410,7 @@ export function exportCells(doc) {
   const addTo = (key, el) => { reach(key); if (!additions.has(key)) additions.set(key, []); additions.get(key).push(el); };
   for (const { el, read, cells: inCells } of removed) { edits.set(elKey(el), () => null); [...inCells, ...(read ? cellsTouching(bboxOf(read.geom)) : [])].forEach(reach); }
   for (const { f, hit, patch, moved } of changed) {
-    // A copy Studio cannot read is not the thing that was edited: it stays as it is.
-    const apply = el => { if (!readElement(el)) return el; const out = patch ? { ...el, tags: rewrite(doc, f, hit, patch, el, shapeIn(f, hit, el)) || patchTags(el.tags, patch) } : el; return moved ? shaped(out, f.geom) : JSON.stringify(out.tags) === JSON.stringify(el.tags) ? el : out; };
+    const apply = el => written(doc, { f, hit, patch, moved }, el).el;
     const now = new Set(cellsTouching(bboxOf(f.geom)));
     if (moved && shaped(hit.el, f.geom).type !== hit.el.type) { // a way given a hole becomes a relation: another element, so it needs its own id
       const { type, id, tags, ...more } = hit.el, el = newElement({ ...f, osm: null }, taken, rewrite(doc, f, hit, patch, hit.el, f.geom.type) || patchTags(tags, patch), more);
