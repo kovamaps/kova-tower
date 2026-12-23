@@ -413,6 +413,41 @@ const cellOut = d => JSON.parse(exportCells(d).files.find(f => f.key === KEY).te
   for (const el of [bare, { ...bare, tags: null }, { ...bare, tags: 'x' }]) { const d = importCells(blank(), { [home]: cell([node(1, p, { amenity: 'atm', level: '1' })]), [other]: cell([el]) }).doc, x = exportCells(M.updateFeature(d, d.features[0].id, { name: 'X' })); eq([JSON.parse(x.files.find(f => f.key === home).text).elements[0].tags.name, JSON.parse(x.files.find(f => f.key === other).text).elements], ['X', [el]], 'a copy that cannot be read stays as it is'); }
   const ids = ['001', 'w5', null, true, 1.5], d = importCells(blank(), around({ [KEY]: cell([node(1, at(0, 0), { amenity: 'atm', level: '1' }), ...ids.map(i => node(i, at(1, 1), { amenity: 'atm', level: '1' }))]) })).doc, x = exportCells(M.updateFeature(d, d.features[0].id, { name: 'X' })); eq([d.features.length, JSON.parse(x.files.find(f => f.key === KEY).text).elements.map(e => e.id)], [1, [1, ...ids]], 'odd ids are kept word for word');
 }
+// ---- Review round 6 -----------------------------------------------------------------------------------------------------
+{ // Changing what something is keeps who may enter it and what is written about it.
+  const tags = { indoor: 'room', shop: 'yes', access: 'customers', description: 'Airside only', craft: 'optician', level: '1' }, d = importCells(blank(), around({ [KEY]: cell([way(4, box(0, 0, 10, 10), tags)]) })).doc, out = p => cellOut(M.updateFeature(d, d.features[0].id, p))[0].tags;
+  eq(out({ sub: 'books' }), { ...tags, shop: 'books' }, 'another kind of shop'); const cafe = out({ cat: 'cafe', sub: '' }); eq([cafe.amenity, cafe.shop, cafe.craft, cafe.access, cafe.description], ['cafe', undefined, undefined, 'customers', 'Airside only'], 'a cafe instead');
+  const lost = []; for (const access of ['private', 'no', 'customers']) for (const from of [{ indoor: 'area' }, { indoor: 'room', shop: 'yes' }]) { const s = importCells(blank(), around({ [KEY]: cell([way(4, box(0, 0, 10, 10), { ...from, access, level: '1' })]) })).doc, f = s.features[0]; for (const [cat, c] of Object.entries(M.CATEGORIES)) if (c.shapes.includes('A')) { const n = M.updateFeature(s, f.id, { cat, sub: c.sub ? 'yes' : '' }), t = cellOut(n)[0].tags, r = importCells(blank(), around({ [KEY]: exportCells(n).files.find(x => x.key === KEY).text })).doc.features[0]; if (r.cat !== cat || (t.access !== access && !['area', 'restricted'].includes(cat) && f.cat !== 'restricted')) lost.push([access, f.cat, cat, r.cat, t]); } }
+  eq(lost, [], 'every kind reads back, and access stays unless it is what the kind means');
+}
+{ // What an import accepts, a saved draft keeps.
+  const d = plan().d, lift = d.features.find(f => f.cat === 'elevator'), read = x => importImdf(blank(), { data: x }), again = x => openProject(JSON.parse(JSON.stringify(x))), one = structuredClone(checkDoc(d).imdf.data), more = structuredClone(one);
+  for (const u of one.unit.filter(u => u.properties.category === 'elevator')) u.geometry = { type: 'MultiPolygon', coordinates: [u.geometry.coordinates] };
+  const a = read(one), b = again(a.doc); eq([b.dropped, feature(b.doc, 'Lift 1')?.geom.type, feature(b.doc, 'Lift 1')?.floors.length, a.notes.length], [0, 'Polygon', 3, 0], 'a shape in one piece is one shape'); void lift;
+  for (const u of more.unit.filter(u => u.properties.category === 'elevator')) u.geometry = { type: 'MultiPolygon', coordinates: [u.geometry.coordinates, box(30, 30, 4, 4).coordinates] };
+  const c = read(more); eq([again(c.doc).dropped, c.doc.features.some(f => f.cat === 'elevator' && f.type === 'connector' && f.geom.type === 'MultiPolygon'), c.notes.some(n => /separate pieces/.test(n))], [0, false, true], 'an elevator in two pieces is refused with a word');
+}
+{ // Naming something later does not change which record it is.
+  const data = structuredClone(checkDoc(plan().d).imdf.data), hall = data.unit.find(u => u.properties.category === 'walkway'), id = '00000000-0000-4000-8000-000000000009', base = data.amenity[0].properties;
+  data.amenity.push({ id, type: 'Feature', feature_type: 'amenity', geometry: { type: 'Point', coordinates: at(30, -30) }, properties: { ...base, category: 'foodservice', name: null, alt_name: null, accessibility: ['wheelchair'], unit_ids: [hall.id], correlation_id: null } });
+  const d = importImdf(blank(), { data }).doc, f = d.features.find(x => Object.values(x.imdf || {}).includes(id)), get = p => checkDoc(M.updateFeature(d, f.id, p)).imdf.data, a = get({ name: 'Food hall' }).amenity.find(x => x.id === id);
+  eq([a?.properties.category, a?.properties.name?.en, a?.properties.accessibility], ['foodservice', 'Food hall', ['wheelchair']], 'a named amenity'); ok(get({ name: 'X', cat: 'shop', sub: 'books' }).occupant.some(o => o.properties.name.en === 'X'), 'until it is made another kind');
+}
+{ // Differences of source, venue and address are said, and a draft's own records are not.
+  const d0 = plan().d, data = structuredClone(checkDoc(d0).imdf.data), notes = (edit, into = blank()) => { const x = structuredClone(data); edit(x); return importImdf(into, { data: x }).notes.join(' '); };
+  ok(/1 anchor \(source\)/.test(notes(x => { x.anchor[0][EXT] = { ...x.anchor[0][EXT], source: { name: 'City', license: 'CC0-1.0', attribution: 'City' } }; })), 'an anchor from elsewhere');
+  ok(/venue \(website\).*address \(unit\)/.test(notes(x => { x.venue[0].properties.website = 'https://x.y'; x.address[0].properties.unit = '4'; })), 'a venue website and an address unit');
+  let own = blank(); const r = M.addFloor(own, { short: '9', level: 9 }); own = M.addFeature(r.doc, M.makeFeature('outline', 'terminal', box(100, 100, 50, 50), { name: 'Mine', src: 'survey' })); own = M.addFeature(own, M.makeFeature('unit', 'room', box(110, 110, 9, 9), { name: 'Room', src: 'survey', floors: [r.id] })); eq(notes(() => {}, own), '', 'nothing is said about what was drawn before');
+}
+{ // A second shop in a room is another shop; a pin for the room itself is not.
+  const { d, ids } = plan(), inside = (cat, x, y, over) => checkDoc(M.addFeature(d, M.makeFeature('place', cat, { type: 'Point', coordinates: at(x, y) }, { src: 'survey', floors: [ids['3A']], ...over }))).imdf.data, shops = x => x.occupant.map(o => o.properties.name.en).filter(n => n !== 'Diner').sort();
+  eq([shops(inside('shop', -45, 5, { name: 'Other', sub: 'books' })), shops(inside('shop', -45, 5, { name: 'news & co', sub: 'newsagent' })), inside('restroom', -5, 5, {}).amenity.filter(a => a.properties.category === 'restroom').length, inside('gate', -25, 5, { ref: '52' }).amenity.filter(a => a.properties.category.startsWith('boardinggate')).length], [['News & Co', 'Other'], ['news & co'], 1, 1], 'shops, restrooms and gates');
+}
+{ // A commercial map is seen in copies Studio cannot read, and stays reported while they carry it.
+  const p = [-73.873, 40.773], home = G.cellKey(...G.cellOf(p)), other = G.cellsTouching([...p, ...p]).find(k => k !== home), codes = d => checkDoc(d).issues.filter(i => /^source-forbidden/.test(i.code)).map(i => i.level);
+  for (const odd of [{ height: 3 }, { name: 'x'.repeat(301) }]) { const d = importCells(blank(), { [home]: cell([node(1, p, { amenity: 'atm', level: '1' })]), [other]: cell([node(1, p, { amenity: 'atm', source: 'Google Maps', ...odd })]) }).doc, id = d.features[0].id; eq([codes(d), codes(M.updateFeature(d, id, { src: 'survey' })), codes(M.removeFeatures(d, [id]))], [['error'], ['warn'], []], 'until it is deleted'); }
+  const two = importCells(blank(), around({ [KEY]: cell([atm(1, 0), node('1', at(1, 1), { amenity: 'atm' })]) })).doc; eq(cellOut(M.removeFeatures(two, [two.features[0].id])).map(e => e.id), ['1'], 'the text "1" is not the element 1');
+}
 
 console.log(`${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

@@ -118,7 +118,9 @@ function sourceOf(t) {
   const rest = s.name.split(/[;,]/).filter(x => !/^\s*bing( (maps?|aerial|imagery|satellite))*\s*$/i.test(x)).join(';');
   return bare && !forbiddenSource({ name: rest }) ? null : s;
 }
-const elKey = el => el.type + '/' + el.id;
+const elKey = el => el.type + '/' + (oddIds.has(el) ? '?' + JSON.stringify(el.id) : el.id); // the text "1" is not the number 1
+
+const takenIn = el => { const t = el?.tags; return t && typeof t === 'object' ? forbiddenSource(sourceOf(Object.fromEntries(Object.entries(t).filter(([, v]) => typeof v === 'string')))) : null; };
 
 // Every element in the starting cells: its canonical copy (from the cell that holds its middle, when Studio can read that one) and the cells it is in.
 const parsedBase = new WeakMap();
@@ -130,12 +132,12 @@ export function readBase(base) {
     cells.set(key, data);
     for (const el of data?.elements || []) {
       const k = elKey(el), hit = elements.get(k);
-      const taken = el && stringTags(el.tags) ? forbiddenSource(sourceOf(el.tags)) : null; // named by any copy, not only the one that counts
-      if (hit) { hit.cells.push(key); hit.taken ||= taken; } if (hit?.settled) continue;
+      const taken = takenIn(el), stuck = taken && !readElement(el) ? taken : null; // named by any copy, not only the one that counts; `stuck` when an edit cannot reach it
+      if (hit) { hit.cells.push(key); hit.taken ||= taken; hit.stuck ||= stuck; } if (hit?.settled) continue;
       const read = hit && hit.read && hit.home !== key ? null : readElement(el); // the first copy Studio can read stands in until the one in its own cell
-      if (!read) { if (!hit) elements.set(k, { el, read, home: '', settled: false, taken, cells: [key] }); continue; }
+      if (!read) { if (!hit) elements.set(k, { el, read, home: '', settled: false, taken, stuck, cells: [key] }); continue; }
       const home = hit?.home || cellKey(...cellOf(centroid(read.geom))); read.cell = key;
-      if (hit) Object.assign(hit, { el, read, home, settled: home === key }); else elements.set(k, { el, read, home, settled: home === key, taken, cells: [key] });
+      if (hit) Object.assign(hit, { el, read, home, settled: home === key }); else elements.set(k, { el, read, home, settled: home === key, taken, stuck, cells: [key] });
     }
   }
   const out = { cells, elements };
@@ -268,7 +270,7 @@ function published(read) {
   return t;
 }
 const LEVEL_TAGS = ['level', 'level:ref', 'repeat_on', 'level:inferred', 'level:ways', 'level:jet_bridge'];
-const KIND_TAGS = ['aeroway', 'amenity', 'shop', 'room', 'indoor', 'highway', 'conveying', 'incline', 'female', 'male', 'craft', 'cuisine', 'railway', 'public_transport', 'station', 'parking', 'description', 'access'];
+const KIND_TAGS = ['aeroway', 'amenity', 'shop', 'room', 'indoor', 'highway', 'conveying', 'incline', 'female', 'male', 'craft', 'cuisine', 'railway', 'public_transport', 'station', 'parking'];
 /** What to change on an element's tags: { drop: [...], set: {...} }, or null. */
 function tagPatch(doc, f, read) {
   const want = wanted(doc, f), was = published(read), set = {}, drop = new Set();
@@ -278,7 +280,7 @@ function tagPatch(doc, f, read) {
   else if (f.src === 'osm' && theirs && ['name', 'license', 'attribution', 'url', 'collected', 'note'].every(k => theirs[k] === SOURCE_PRESETS.osm[k])) for (const tag of Object.values(SOURCE_TAGS)) if (read.tags[tag]) want[tag] = read.tags[tag]; // it already says so itself
   if (want.level === was.level && on.every(x => x.short === x.sign0 && x.level === x.level0)) { if (read.tags['level:ref']) want['level:ref'] = read.tags['level:ref']; else delete want['level:ref']; }
   if (f.cat === 'elevator' && !f.name && !read.name) delete want.name; // the stand-in name is for new pins only
-  if (f.type !== read.type || f.cat !== read.cat || f.sub !== read.sub) { // a different kind of thing: nothing of the old kind stays
+  if (f.type !== read.type || f.cat !== read.cat) { // a different kind of thing: nothing that named the old kind stays. Who may enter, a description and the like do.
     for (const k of KIND_TAGS) if (!(k in want)) drop.add(k);
     Object.assign(set, shapeTags(f));
   }
@@ -291,9 +293,9 @@ function tagPatch(doc, f, read) {
   if ('name' in set || drop.has('name')) for (const k of ['name:source', 'ref:overture', 'overture:added']) drop.add(k);
   if (!Object.keys(set).length && ![...drop].some(k => k in read.tags)) return null;
   // Read it back: whatever unusual tags it had, what is written must mean what was drawn. If not, write all of it afresh.
-  const tags = patchTags(read.tags, { set, drop }), kind = classify(tags, f.geom.type), got = kind && describe(tags, kind);
-  const right = kind && ['type', 'cat', 'sub'].every(k => kind[k] === (f[k] || '')) && got.ref === f.ref && (got.name === f.name || !f.name) && got.dir === (f.cat === 'escalator' ? f.dir || '' : '') && got.levels.join() === (f.type === 'outline' ? '' : on.map(x => x.level).join());
-  return right ? { set, drop } : { set: want, drop: new Set([...KIND_TAGS, ...LEVEL_TAGS, 'name', 'ref'].filter(k => !(k in want))) };
+  const right = patch => { const tags = patchTags(read.tags, patch), kind = classify(tags, f.geom.type), got = kind && describe(tags, kind); return kind && ['type', 'cat', 'sub'].every(k => kind[k] === (f[k] || '')) && got.ref === f.ref && (got.name === f.name || !f.name) && got.dir === (f.cat === 'escalator' ? f.dir || '' : '') && got.levels.join() === (f.type === 'outline' ? '' : on.map(x => x.level).join()); };
+  const afresh = { set: { ...want, ...set }, drop: new Set([...drop, ...KIND_TAGS, ...LEVEL_TAGS, 'name', 'ref'].filter(k => !(k in want))) };
+  return right({ set, drop }) ? { set, drop } : right(afresh) ? afresh : { ...afresh, drop: afresh.drop.add('access') }; // "access" is what tells a public area from a restricted one
 }
 /** The commercial map a published element's copies name, when this draft does not give the element another source. */
 export function takenFrom(doc, f) { const hit = f.osm && readBase(doc.base).elements.get(elKey(f.osm)); return hit?.taken && !(tagPatch(doc, f, hit.read)?.set.source && !forbiddenSource(doc.sources[f.src])) ? hit.taken : null; }
