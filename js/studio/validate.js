@@ -3,7 +3,7 @@
 'use strict';
 import { polygonsOf, runsOf, bboxOf, boxesTouch, ringProblem, tooBig, finite, covers, overlaps, inGeometry, areaM2, signedArea, distance } from './geo.js';
 import { LICENSES, forbiddenSource, labelOf, kindOf, isUuid, TYPES, OUTLINES, signOf } from './model.js';
-import { readBase, sameGeometry, takenFrom, unwritable } from './cells.js';
+import { readBase, sameGeometry, takenFrom, unwritable, misshapen } from './cells.js';
 import { buildImdf, FEATURE_TYPES, EXT } from './imdf.js';
 import { IMDF_CATEGORIES } from './imdf-categories.js';
 
@@ -182,10 +182,13 @@ export function checkDoc(doc, { profile = 'ogc' } = {}) {
   if (far.length) say('warn', 'far', `${far.length} drawn ${far.length === 1 ? 'feature is' : 'features are'} far from ${doc.venue.name}.`, far);
   const copied = new Map(), passed = new Map(), edited = new Set(doc.features.filter(f => f.osm).map(f => f.osm.type + '/' + f.osm.id)), gone = new Set(doc.removed.map(o => o.type + '/' + o.id));
   for (const f of doc.features) { const who = published.get(f.osm?.type + '/' + f.osm?.id)?.taken && !forbiddenSource(doc.sources[f.src]) && takenFrom(doc, f); if (who) copied.set(who, [...(copied.get(who) || []), f.id]); }
-  for (const [who, list] of copied) say('error', 'source-forbidden', `${list.length} published ${list.length === 1 ? 'feature names' : 'features name'} ${who} as a source in one of the cells. Delete ${list.length === 1 ? 'it' : 'them'}, or draw ${list.length === 1 ? 'it' : 'them'} from another source and choose that one.`, list);
+  for (const [who, list] of copied) say('error', 'source-forbidden', `${list.length} published ${list.length === 1 ? 'feature names' : 'features name'} ${who} as a source in one of the cells. Delete ${list.length === 1 ? 'it' : 'them'}, or draw ${list.length === 1 ? 'it' : 'them'} from another source and choose that one.`, list, { fix: 'own-source' });
   const named = new Set([...copied.values()].flat()), told = new Set(doc.features.filter(f => f.osm && named.has(f.id)).map(f => f.osm.type + '/' + f.osm.id));
   for (const [k, e] of published) if ((edited.has(k) ? e.stuck && !told.has(k) : e.taken) && !gone.has(k)) passed.set(e.taken, (passed.get(e.taken) || 0) + 1);
   for (const [who, n] of passed) say('warn', 'source-forbidden-kept', `${n} published ${n === 1 ? 'element' : 'elements'} Studio cannot edit, or cannot edit in every cell, ${n === 1 ? 'names' : 'name'} ${who} as a source. ${n === 1 ? 'It was' : 'They were'} there before this draft and should be taken out of the map.`);
+  const lines = new Set(doc.features.filter(f => f.geom.type === 'LineString').map(f => f.id)), bent = misshapen(doc), rings = bent.filter(i => lines.has(i)), broken = bent.filter(i => !lines.has(i) && !issues.some(x => x.level === 'error' && x.ids.includes(i)));
+  if (rings.length) say('error', 'closed-line', `${rings.length} ${rings.length === 1 ? 'line ends where it begins and' : 'lines end where they begin and'} would read as a room in the cell files. Leave a small gap, or draw ${rings.length === 1 ? 'it' : 'each'} as two lines.`, rings, { for: 'cells' });
+  if (broken.length) say('error', 'unwritable-shape', `${broken.length} ${broken.length === 1 ? 'shape has' : 'shapes have'} edges that cell files cannot tell apart. Draw ${broken.length === 1 ? 'it' : 'them'} again more simply.`, broken, { for: 'cells' });
   const odd = unwritable(doc); if (odd.length) say('error', 'unwritable', `${odd.length} ${odd.length === 1 ? 'feature' : 'features'} would read as something else in the cell files, because of what ${odd.length === 1 ? 'its' : 'their'} other tags say. Choose another type, or delete and draw ${odd.length === 1 ? 'it' : 'them'} again.`, odd);
   for (const [key, all] of bySource) {
     const s = doc.sources[key] && Object.fromEntries(Object.entries(doc.sources[key]).map(([k, v]) => [k, String(v ?? '').trim()])), list = all.filter(Boolean), kept = all.length - list.length, n = [list.length && `${list.length} ${list.length === 1 ? 'feature' : 'features'}`, kept && `${kept} kept IMDF ${kept === 1 ? 'record' : 'records'}`].filter(Boolean).join(' and '), taken = s && forbiddenSource(s);

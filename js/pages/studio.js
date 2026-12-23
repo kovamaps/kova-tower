@@ -4,7 +4,7 @@
 import { html, qs, qsa, href } from '../util.js';
 import * as api from '../api.js';
 import { icon } from '../icons.js';
-import { bboxOf, joinBoxes, cellsAround, toWorld, frame, tooBig, mapGeometry, round7, polygonsOf } from '../studio/geo.js';
+import { bboxOf, joinBoxes, cellsAround, toWorld, frame, tooBig, mapGeometry, round7, same, polygonsOf } from '../studio/geo.js';
 import * as M from '../studio/model.js';
 import { openProject, importCells, importElements, exportCells, kindWith, cellFile, cellKeyOf } from '../studio/cells.js';
 import { importImdf, readImdf, imdfFiles, imdfJson } from '../studio/imdf.js';
@@ -190,7 +190,9 @@ export async function studioVenue(ctx) {
   function drawn(geom) {
     if (!canDraw()) return;
     const [t, cat] = S.kind.split(':'), type = t === 'cat' ? (geom.type === 'Point' ? 'place' : 'unit') : t, f = M.makeFeature(type, cat, geom, { floors: type === 'outline' || !floorNow() ? [] : [S.floor], src: S.doc.src, sub: M.CATEGORIES[cat]?.sub === 'shop' && t === 'cat' ? 'yes' : M.CATEGORIES[cat]?.sub && t === 'cat' ? 'service' : '' });
-    S.skipStart = true; commit(M.addFeature(S.doc, f), { sel: [f.id], tab: 'details' });
+    // A line back to its start would read as a room in the cell files, so it is kept as two.
+    const line = geom.type === 'LineString' && geom.coordinates, half = line && line.length > 3 && same(line[0], line.at(-1)) ? line.length >> 1 : 0, parts = half ? [line.slice(0, half + 1), line.slice(half)].map((coordinates, i) => (i ? { ...f, id: M.uuid(), geom: { ...geom, coordinates } } : { ...f, geom: { ...geom, coordinates } })) : [f];
+    S.skipStart = true; if (commit(parts.reduce(M.addFeature, S.doc), { sel: parts.map(p => p.id), tab: 'details' }) && half) ctx.notice('A line back to its start is kept as two lines, so that it does not read as a room.');
   }
   function addHere() {
     const at = map.centre(), can = shapesFor(S.kind), f = frame(at), p = (x, y) => f.from([x, y]).map(round7), [t] = S.kind.split(':'), h = t === 'outline' ? 30 : t === 'connector' ? 2 : 5;
@@ -268,6 +270,8 @@ export async function studioVenue(ctx) {
       const home = i.floor && fs.some(f => f.floors.includes(i.floor)) ? i.floor : fs[0].type === 'outline' ? S.floor : fs[0].floors.includes(S.floor) ? S.floor : fs[0].floors[0] || 'none';
       S.floor = home; S.sel = fs.map(f => f.id); for (const f of fs) if (TYPE_LAYER[f.type]) S.show[TYPE_LAYER[f.type]] = true; if (S.tool !== 'select') setTool('select'); zoomTo(fs);
     },
+    // The person vouches for the source shown: it replaces what every published copy says.
+    'own-source'(id) { const ids = new Set(S.check?.issues[+id]?.ids || []); if (ids.size) commit({ ...S.doc, features: S.doc.features.map(f => (ids.has(f.id) ? { ...f, said: true } : f)) }); },
     'floor-areas'() { const need = floorAreasNeeded(S.doc); if (!need.length) { ctx.notice('These places are outside every building outline. Draw a room or area under them.'); return; } if (commit({ ...S.doc, features: [...S.doc.features, ...need.map(n => M.makeFeature('unit', 'area', n.outline.geom, { floors: [n.floor], src: n.outline.src }))] })) ctx.notice(`Added ${plural(need.length, 'floor area', 'floor areas')} shaped like the building outline.`); },
     load() { const keys = published(); if (keys.length) return load(keys); ctx.notice('Every published cell around this venue is already loaded.'); }, 'load-missing'() { return load(S.cells.missing); },
     blank() { S.skipStart = true; paint(); $('[data-k="fa-short"]')?.focus(); },

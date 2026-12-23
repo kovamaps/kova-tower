@@ -3,7 +3,7 @@
 // member on each record says which Studio feature it came from, so a Studio export reads back as the same features.
 'use strict';
 import { polygonsOf, runsOf, inGeometry, edgeDistance, insidePoint, centroid, covers, overlaps, hull, wind, areaM2, distance, same, round7 } from './geo.js';
-import { CATEGORIES, SHOPS, VENUE_CATEGORIES, ADDRESS_FIELDS, SOURCE_FIELDS, stableUuid, isUuid, shapeFits, makeFeature, makeFloor, orderFloors, cleanGeometry, floorsOf, labelOf, kindOf, signOf, levelFromSign, cleanStd, forbiddenSource, cleanRecord, MAX_TEXT, MAX_SIGN, recordLinks, goodLevel, goodOrdinal, tooMuch, IMDF_PROPS as PROPS } from './model.js';
+import { CATEGORIES, SHOPS, VENUE_CATEGORIES, ADDRESS_FIELDS, SOURCE_FIELDS, stableUuid, freeKey, isUuid, shapeFits, makeFeature, makeFloor, orderFloors, cleanGeometry, floorsOf, labelOf, kindOf, signOf, levelFromSign, cleanStd, forbiddenSource, cleanRecord, MAX_TEXT, MAX_SIGN, recordLinks, goodLevel, goodOrdinal, tooMuch, IMDF_PROPS as PROPS } from './model.js';
 import { IMDF_CATEGORIES } from './imdf-categories.js';
 import { bindElements } from './cells.js';
 
@@ -235,7 +235,7 @@ function differences(data, made, before) {
   const NAMES = { address: 'addresses', amenity: 'amenities', building: 'buildings', relationship: 'links between floors' };
   const list = [...found].map(([k, n]) => { const [t, what] = k.split('|'); return `${n} ${n === 1 ? (t === 'relationship' ? 'link between floors' : t) : NAMES[t] || t + 's'} (${what})`; });
   // Who made something matters more than a changed detail, so it is never at the end of a long list.
-  return [...[...credits].map(([who, n]) => `${n} ${n === 1 ? 'record' : 'records'} from "${String(who).slice(0, 80)}" would name another source`).slice(0, 20), ...(found.size ? [`Exported again, this file would not be quite the same: ${list.slice(0, 40).join(', ')}${found.size > 40 ? ' and more' : ''}.`] : [])];
+  return [...(credits.size ? [`${[...credits.values()].reduce((a, b) => a + b)} ${credits.size === 1 && [...credits.values()][0] === 1 ? 'record' : 'records'} would name another source than now: ${[...credits].map(([who, n]) => `"${String(who).slice(0, 80)}" (${n})`).join(', ')}. Change it under Sources if that is wrong.`] : []), ...(found.size ? [`Exported again, this file would not be quite the same: ${list.slice(0, 40).join(', ')}${found.size > 40 ? ' and more' : ''}.`] : [])];
 }
 /** Adds an IMDF archive to a document: { doc, added, skipped, notes }. Records already in the draft are left alone. */
 export function importImdf(doc, { data }, fileName = 'IMDF file') {
@@ -272,7 +272,7 @@ export function importImdf(doc, { data }, fileName = 'IMDF file') {
   function sourceKey(ext) {
     const s = ext?.source && typeof ext.source === 'object' ? Object.fromEntries(SOURCE_FIELDS.map(k => [k, typeof ext.source[k] === 'string' ? ext.source[k].slice(0, MAX_TEXT) : ''])) : { name: '', license: '', attribution: '', url: '', collected: '', note: '', origin: 'Imported from ' + fileName };
     for (const [k, have] of Object.entries(sources)) if (SOURCE_FIELDS.every(n => (have[n] || '') === s[n]) && (!s.origin || have.origin === s.origin)) return k;
-    const k = 'imdf-' + stableUuid(...Object.values(s)).slice(0, 8); sources[k] = s; return k;
+    const k = freeKey(sources, 'imdf-', ...Object.values(s)); sources[k] = s; return k;
   }
   const osmOf = ext => { const m = /^(node|way|relation)\/(-?\d{1,19})$/.exec(ext?.osm || ''); return m ? { type: m[1], id: m[2] } : null; };
   // Records of one thing on several floors become one feature with several floors.
@@ -375,7 +375,7 @@ export function importImdf(doc, { data }, fileName = 'IMDF file') {
     if (!makes(next, f)) return false;
     Object.assign(home, next); if (!home.std) delete home.std; return true;
   };
-  const connectorIn = (p, floorId, cat) => features.find(f => f.type === 'connector' && f.cat === cat && f.floors.includes(floorId) && polygonsOf(f.geom).length && inGeometry(p, f.geom));
+  const connectorIn = (p, floorId, cat) => [...features, ...doc.features].find(f => f.type === 'connector' && f.cat === cat && f.floors.includes(floorId) && polygonsOf(f.geom).length && inGeometry(p, f.geom));
 
   // The std of a place, noting which record it came as: naming it later does not turn an amenity into an occupant.
   const asIs = (o, std, type) => ({ ...(std || { cat: o.cat }), as: type });
@@ -390,7 +390,7 @@ export function importImdf(doc, { data }, fileName = 'IMDF file') {
     }
     if (!on.length) notes.push(`${nameOf(p.name) || 'An amenity'} is in no unit, so it has no floor here.`);
     const vertical = VERTICAL[p.category];
-    if (vertical && !ext) { const c = connectorIn(g.coordinates, on[0], vertical); if (c) { Object.assign(c.imdf, imdf); continue; } }
+    if (vertical && !ext) { const c = connectorIn(g.coordinates, on[0], vertical); if (c) { if (features.includes(c)) Object.assign(c.imdf, imdf); continue; } }
     const type = vertical ? 'connector' : 'place', cat = vertical || under(AMENITY_TO, p.category || '') || 'amenity';
     const o = own(a, ext, type, 'amenity') || { cat, name: cat === 'gate' ? nameOf(p.alt_name) : nameOf(p.name), ref: cat === 'gate' ? nameOf(p.name) : nameOf(p.alt_name), sub: cat === 'amenity' ? 'service' : '' };
     const line = ext && type === 'connector' && cleanGeometry({ type: 'LineString', coordinates: ext.line }), expected = line && line.coordinates[Math.floor((line.coordinates.length - 1) / 2)].map(round7);
@@ -427,9 +427,10 @@ export function importImdf(doc, { data }, fileName = 'IMDF file') {
   if (addr && !venue.address.address) for (const k of ADDRESS_FIELDS) venue.address[k] = typeof addr[k] === 'string' ? addr[k].slice(0, 200) : '';
   for (const f of features) { for (const k of ['imdf', 'std']) if (f[k] && (k === 'std' ? Object.keys(f.std).length < 2 : !Object.keys(f.imdf).length)) delete f[k]; f.floors.sort((a, b) => floors.findIndex(x => x.id === a) - floors.findIndex(x => x.id === b)); }
   const mine = new Set(doc.features.map(f => f.id));
+  const inUse = new Set([...features, ...extras].map(x => x.src)); for (const k of Object.keys(sources)) if (!inUse.has(k) && !Object.hasOwn(doc.sources, k)) delete sources[k]; // only what something came from
   const next = { ...doc, venue, floors: orderFloors(floors), sources, features: [...doc.features, ...features], extra: extras }, over = tooMuch(next); if (over) throw new Error(over + ' Nothing was added.');
   const bound = bindElements(next, f => mine.has(f.id)), again = buildImdf(bound).data, already = new Set(doc.features.length ? Object.values(buildImdf(doc).data).flat().map(f => f.id) : []);
-  notes.unshift(...differences(data, again, already).map(x => (x.endsWith('.') ? x : x + '. Change it under Sources if that is wrong.')));
+  notes.unshift(...differences(data, again, already));
   const out = new Set(Object.values(again).flat().map(f => f.id)), kept = extras.slice(doc.extra.length).filter(x => out.has(x.id)).length;
   if (kept) notes.push(`${kept} ${kept === 1 ? 'record' : 'records'} Studio cannot edit (doors, fixtures, structure) ${kept === 1 ? 'is' : 'are'} kept and will be written to IMDF again. Cell files leave ${kept === 1 ? 'it' : 'them'} out.`);
   return { doc: bound, added: features.length, notes: [...new Set(notes)] };
