@@ -3,7 +3,7 @@
 'use strict';
 import { polygonsOf, runsOf, bboxOf, boxesTouch, ringProblem, tooBig, finite, covers, overlaps, inGeometry, areaM2, signedArea, distance } from './geo.js';
 import { LICENSES, forbiddenSource, labelOf, kindOf, isUuid, TYPES, OUTLINES, signOf } from './model.js';
-import { readBase, sameGeometry, takenFrom } from './cells.js';
+import { readBase, sameGeometry, takenFrom, unwritable } from './cells.js';
 import { buildImdf, FEATURE_TYPES, EXT } from './imdf.js';
 import { IMDF_CATEGORIES } from './imdf-categories.js';
 
@@ -186,8 +186,9 @@ export function checkDoc(doc, { profile = 'ogc' } = {}) {
   const named = new Set([...copied.values()].flat()), told = new Set(doc.features.filter(f => f.osm && named.has(f.id)).map(f => f.osm.type + '/' + f.osm.id));
   for (const [k, e] of published) if ((edited.has(k) ? e.stuck && !told.has(k) : e.taken) && !gone.has(k)) passed.set(e.taken, (passed.get(e.taken) || 0) + 1);
   for (const [who, n] of passed) say('warn', 'source-forbidden-kept', `${n} published ${n === 1 ? 'element' : 'elements'} Studio cannot edit, or cannot edit in every cell, ${n === 1 ? 'names' : 'name'} ${who} as a source. ${n === 1 ? 'It was' : 'They were'} there before this draft and should be taken out of the map.`);
+  const odd = unwritable(doc); if (odd.length) say('error', 'unwritable', `${odd.length} ${odd.length === 1 ? 'feature' : 'features'} would read as something else in the cell files, because of what ${odd.length === 1 ? 'its' : 'their'} other tags say. Choose another type, or delete and draw ${odd.length === 1 ? 'it' : 'them'} again.`, odd);
   for (const [key, all] of bySource) {
-    const s = doc.sources[key], list = all.filter(Boolean), kept = all.length - list.length, n = [list.length && `${list.length} ${list.length === 1 ? 'feature' : 'features'}`, kept && `${kept} kept IMDF ${kept === 1 ? 'record' : 'records'}`].filter(Boolean).join(' and '), taken = s && forbiddenSource(s);
+    const s = doc.sources[key] && Object.fromEntries(Object.entries(doc.sources[key]).map(([k, v]) => [k, String(v ?? '').trim()])), list = all.filter(Boolean), kept = all.length - list.length, n = [list.length && `${list.length} ${list.length === 1 ? 'feature' : 'features'}`, kept && `${kept} kept IMDF ${kept === 1 ? 'record' : 'records'}`].filter(Boolean).join(' and '), taken = s && forbiddenSource(s);
     if (!s || !s.name) say('error', 'source', `${n} ${all.length === 1 ? 'has' : 'have'} no source. Say where the drawing came from.`, list, { source: key });
     if (!s) continue;
     if (taken) { say('error', 'source-forbidden', `The source "${s.name || taken}" names ${taken}. Their maps are copyrighted and must not be copied; draw from another source.`, list, { source: key }); continue; }

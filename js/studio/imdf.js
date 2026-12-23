@@ -32,7 +32,7 @@ function pinOf(f) {
 }
 
 // Whether a place drawn inside a room of its kind is the room's own pin, and not another shop or gate in there.
-const called = f => (f.cat === 'gate' ? f.ref || f.name : f.name || f.ref).trim().toLowerCase().replace(/^gate\s+/, '');
+const called = f => { const s = (f.cat === 'gate' ? f.ref || f.name : f.name || f.ref).trim().toLowerCase(); return f.cat === 'gate' ? s.replace(/^gate\s+/, '') : s; };
 const sameOne = (room, place, business) => called(room) === called(place) || (!business && (!called(room) || !called(place)));
 
 /** Builds the IMDF records of a document: { data: { venue: [...], ... }, notes: [{ code, text, ids, floor }] }.
@@ -213,7 +213,7 @@ export function readImdf(files) {
 /** What an export would write differently from the file it was read from, in words, or ''. Studio redraws some of IMDF
  *  (levels, label points, links); this is how a person learns that a change made elsewhere did not carry over. */
 function differences(data, made, before) {
-  const now = new Map(Object.values(made).flat().map(f => [f.id, f])), found = new Map();
+  const now = new Map(Object.values(made).flat().map(f => [f.id, f])), found = new Map(), credits = new Map();
   const WORD = { display_point: 'label point', unit_ids: 'room', unit_id: 'room', level_id: 'level', building_ids: 'building', alt_name: 'second name', short_name: 'sign', address_id: 'address' };
   const add = (type, what) => { const k = type + '|' + what; found.set(k, (found.get(k) || 0) + 1); };
   const flat = v => (v == null || v === '' || (Array.isArray(v) && !v.length) ? 'null' : JSON.stringify(v && typeof v === 'object' && !Array.isArray(v) ? Object.entries(v).sort((a, b) => (a[0] < b[0] ? -1 : 1)) : v));
@@ -227,13 +227,15 @@ function differences(data, made, before) {
   for (const t of FEATURE_TYPES) if (t !== 'venue' && t !== 'address') for (const f of data[t]) {
     const g = now.get(f.id); if (!g) { add(t, 'left out'); continue; }
     const a = cleanGeometry(f.geometry), b = cleanGeometry(g.geometry); if (JSON.stringify(a && wind(a)) !== JSON.stringify(b && wind(b))) add(t, 'shape');
-    if (credit(f) && credit(f) !== credit(g)) add(t, 'source');
+    if (credit(f) && credit(f) !== credit(g)) credits.set(f[EXT].source.name || 'an unnamed source', (credits.get(f[EXT].source.name || 'an unnamed source') || 0) + 1);
     if (f.properties.address_id != null && place(true, f.properties.address_id) !== place(false, g.properties.address_id)) add(t, 'address');
     for (const k of new Set([...Object.keys(f.properties), ...Object.keys(g.properties)])) if (k !== 'address_id' && flat(f.properties[k]) !== flat(g.properties[k]) && !(k === 'category' && f.properties[k] === 'gate')) add(t, WORD[k] || k.replace(/_/g, ' '));
   }
   const had = new Set(FEATURE_TYPES.flatMap(t => data[t]).map(f => f.id).concat([...before])); for (const [t, list] of Object.entries(made)) if (t !== 'venue' && t !== 'address') for (const g of list) if (!had.has(g.id)) add(t, 'added');
   const NAMES = { address: 'addresses', amenity: 'amenities', building: 'buildings', relationship: 'links between floors' };
-  return [...found].map(([k, n]) => { const [t, what] = k.split('|'); return `${n} ${n === 1 ? (t === 'relationship' ? 'link between floors' : t) : NAMES[t] || t + 's'} (${what})`; }).slice(0, 12).join(', ') + (found.size > 12 ? ' and more' : '');
+  const list = [...found].map(([k, n]) => { const [t, what] = k.split('|'); return `${n} ${n === 1 ? (t === 'relationship' ? 'link between floors' : t) : NAMES[t] || t + 's'} (${what})`; });
+  // Who made something matters more than a changed detail, so it is never at the end of a long list.
+  return [...[...credits].map(([who, n]) => `${n} ${n === 1 ? 'record' : 'records'} from "${String(who).slice(0, 80)}" would name another source`).slice(0, 20), ...(found.size ? [`Exported again, this file would not be quite the same: ${list.slice(0, 40).join(', ')}${found.size > 40 ? ' and more' : ''}.`] : [])];
 }
 /** Adds an IMDF archive to a document: { doc, added, skipped, notes }. Records already in the draft are left alone. */
 export function importImdf(doc, { data }, fileName = 'IMDF file') {
@@ -263,6 +265,7 @@ export function importImdf(doc, { data }, fileName = 'IMDF file') {
       floors.push(floor);
     }
     for (const x of ls) floorOfLevel.set(x.id, floor.id);
+    const open = ls.find(x => !x.properties.building_ids?.length && isUuid(x.id)); if (open && !floor.imdf?.['l/']) floors = floors.map(f => (f === floor ? { ...f, imdf: { ...f.imdf, 'l/': open.id } } : f)); // the level outside every building
   });
 
   const owned = new Set(doc.features.map(f => f.id)), fresh = new Set();
@@ -411,13 +414,11 @@ export function importImdf(doc, { data }, fileName = 'IMDF file') {
   for (const a of data.anchor) if (!usedAnchors.has(a.id)) keep(a);
   for (const t of ['opening', 'fixture', 'kiosk', 'section', 'geofence', 'detail']) data[t].forEach(keep);
 
-  const kept = extras.length - doc.extra.length;
   const tongues = FEATURE_TYPES.flatMap(t => data[t]).filter(f => ['name', 'alt_name', 'short_name'].some(k => { const l = f.properties[k]; return l && typeof l === 'object' && Object.keys(l).some(x => !/^en(-US)?$/.test(x)); })).length;
   if (tongues) notes.push(`${tongues} ${tongues === 1 ? 'record has a name' : 'records have names'} in a language other than English. Studio holds one name for each, and writes it as English.`);
   if (misfits) notes.push(`${misfits} ${misfits === 1 ? 'detail does' : 'details do'} not fit the IMDF standard (hours, phone, restriction, accessibility) and ${misfits === 1 ? 'was' : 'were'} dropped.`);
   if (uneven) notes.push('Some connectors are described differently on different floors. Studio keeps one description for each, from the first floor read.');
   if (damaged) notes.push(`${damaged} ${damaged === 1 ? 'record Studio cannot edit is' : 'records Studio cannot edit are'} damaged or incomplete and ${damaged === 1 ? 'was' : 'were'} skipped.`);
-  if (kept) notes.push(`${kept} records Studio cannot edit (doors, fixtures, structure) are kept and will be written to IMDF again. Cell files leave them out.`);
   if ([...features, ...extras].some(f => !sources[f.src]?.license)) notes.push('This file does not say who made it or under what license. Fill that in under Sources before you export.');
   // Venue details fill gaps only: Tower's own venue record decides what the venue is.
   const v = data.venue[0]?.properties, addr = byId.get(v?.address_id)?.properties, venue = { ...doc.venue, address: { ...doc.venue.address } };
@@ -427,7 +428,9 @@ export function importImdf(doc, { data }, fileName = 'IMDF file') {
   for (const f of features) { for (const k of ['imdf', 'std']) if (f[k] && (k === 'std' ? Object.keys(f.std).length < 2 : !Object.keys(f.imdf).length)) delete f[k]; f.floors.sort((a, b) => floors.findIndex(x => x.id === a) - floors.findIndex(x => x.id === b)); }
   const mine = new Set(doc.features.map(f => f.id));
   const next = { ...doc, venue, floors: orderFloors(floors), sources, features: [...doc.features, ...features], extra: extras }, over = tooMuch(next); if (over) throw new Error(over + ' Nothing was added.');
-  const bound = bindElements(next, f => mine.has(f.id)), already = new Set(doc.features.length ? Object.values(buildImdf(doc).data).flat().map(f => f.id) : []), unlike = differences(data, buildImdf(bound).data, already);
-  if (unlike) notes.unshift(`Exported again, this file would not be quite the same: ${unlike}.`);
+  const bound = bindElements(next, f => mine.has(f.id)), again = buildImdf(bound).data, already = new Set(doc.features.length ? Object.values(buildImdf(doc).data).flat().map(f => f.id) : []);
+  notes.unshift(...differences(data, again, already).map(x => (x.endsWith('.') ? x : x + '. Change it under Sources if that is wrong.')));
+  const out = new Set(Object.values(again).flat().map(f => f.id)), kept = extras.slice(doc.extra.length).filter(x => out.has(x.id)).length;
+  if (kept) notes.push(`${kept} ${kept === 1 ? 'record' : 'records'} Studio cannot edit (doors, fixtures, structure) ${kept === 1 ? 'is' : 'are'} kept and will be written to IMDF again. Cell files leave ${kept === 1 ? 'it' : 'them'} out.`);
   return { doc: bound, added: features.length, notes: [...new Set(notes)] };
 }

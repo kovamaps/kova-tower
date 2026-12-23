@@ -155,7 +155,14 @@ export const floorsOf = (doc, f) => doc.floors.filter(x => f.floors.includes(x.i
 
 // ---- Features ----------------------------------------------------------------------------------------------------
 export const makeFeature = (type, cat, geom, over = {}) => ({ id: uuid(), type, cat, sub: '', name: '', ref: '', floors: [], geom, src: 'osm', osm: null, ...over });
-export const updateFeature = (doc, id, patch) => ({ ...doc, features: doc.features.map(f => (f.id === id ? { ...f, ...patch } : f)) });
+/** A feature with a change made to it. A new shop or service type also ends the finer IMDF category a file gave the old one. */
+export function patched(f, patch) {
+  const out = { ...f, ...patch }; if (!f.std || out.sub === f.sub) return out;
+  const { occupant, amenity, ...rest } = f.std; out.std = f.sub === 'service' && amenity ? { ...rest, amenity } : rest;
+  if (Object.keys(out.std).length < 2) delete out.std;
+  return out;
+}
+export const updateFeature = (doc, id, patch) => ({ ...doc, features: doc.features.map(f => (f.id === id ? patched(f, patch) : f)) });
 export const addFeature = (doc, f) => ({ ...doc, features: [...doc.features, f] });
 export function removeFeatures(doc, ids) {
   const set = new Set(ids);

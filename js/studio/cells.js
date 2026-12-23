@@ -133,11 +133,11 @@ export function readBase(base) {
     for (const el of data?.elements || []) {
       const k = elKey(el), hit = elements.get(k);
       const taken = takenIn(el), stuck = taken && !readElement(el) ? taken : null; // named by any copy, not only the one that counts; `stuck` when an edit cannot reach it
-      if (hit) { hit.cells.push(key); hit.taken ||= taken; hit.stuck ||= stuck; } if (hit?.settled) continue;
+      if (hit) { hit.cells.push(key); hit.copies.push(el); hit.taken ||= taken; hit.stuck ||= stuck; } if (hit?.settled) continue;
       const read = hit && hit.read && hit.home !== key ? null : readElement(el); // the first copy Studio can read stands in until the one in its own cell
-      if (!read) { if (!hit) elements.set(k, { el, read, home: '', settled: false, taken, stuck, cells: [key] }); continue; }
+      if (!read) { if (!hit) elements.set(k, { el, read, home: '', settled: false, taken, stuck, cells: [key], copies: [el] }); continue; }
       const home = hit?.home || cellKey(...cellOf(centroid(read.geom))); read.cell = key;
-      if (hit) Object.assign(hit, { el, read, home, settled: home === key }); else elements.set(k, { el, read, home, settled: home === key, taken, stuck, cells: [key] });
+      if (hit) Object.assign(hit, { el, read, home, settled: home === key }); else elements.set(k, { el, read, home, settled: home === key, taken, stuck, cells: [key], copies: [el] });
     }
   }
   const out = { cells, elements };
@@ -292,13 +292,45 @@ function tagPatch(doc, f, read) {
   if ('level' in set || drop.has('level')) for (const k of LEVEL_TAGS) if (!(k in want)) drop.add(k);
   if ('name' in set || drop.has('name')) for (const k of ['name:source', 'ref:overture', 'overture:added']) drop.add(k);
   if (!Object.keys(set).length && ![...drop].some(k => k in read.tags)) return null;
-  // Read it back: whatever unusual tags it had, what is written must mean what was drawn. If not, write all of it afresh.
-  const right = patch => { const tags = patchTags(read.tags, patch), kind = classify(tags, f.geom.type), got = kind && describe(tags, kind); return kind && ['type', 'cat', 'sub'].every(k => kind[k] === (f[k] || '')) && got.ref === f.ref && (got.name === f.name || !f.name) && got.dir === (f.cat === 'escalator' ? f.dir || '' : '') && got.levels.join() === (f.type === 'outline' ? '' : on.map(x => x.level).join()); };
-  const afresh = { set: { ...want, ...set }, drop: new Set([...drop, ...KIND_TAGS, ...LEVEL_TAGS, 'name', 'ref'].filter(k => !(k in want))) };
-  return right({ set, drop }) ? { set, drop } : right(afresh) ? afresh : { ...afresh, drop: afresh.drop.add('access') }; // "access" is what tells a public area from a restricted one
+  return { set, drop, want };
 }
-/** The commercial map a published element's copies name, when this draft does not give the element another source. */
-export function takenFrom(doc, f) { const hit = f.osm && readBase(doc.base).elements.get(elKey(f.osm)); return hit?.taken && !(tagPatch(doc, f, hit.read)?.set.source && !forbiddenSource(doc.sources[f.src])) ? hit.taken : null; }
+const EVERY = { kind: true, name: true, ref: true, dir: true, floors: true };
+const levelsOf = (doc, f) => floorsOf(doc, f).map(x => x.level).join();
+/** What was changed about a published element. Its copies may already disagree about the rest, and keep doing so. */
+const editsOf = (doc, f, read) => ({ kind: ['type', 'cat', 'sub'].some(k => f[k] !== read[k]), name: f.name !== read.name, ref: f.ref !== read.ref, dir: (f.dir || '') !== (read.dir || ''), floors: levelsOf(doc, f) !== read.levels.join() });
+/** Whether tags on a shape say, when read again, what was drawn. */
+function says(doc, f, tags, shape, e = EVERY) {
+  const kind = classify(tags, shape), got = kind && describe(tags, kind), plain = s => s.replaceAll(MARK, ''), sub = f.type === 'unit' || f.type === 'place' ? CATEGORIES[f.cat].sub : ''; if (!kind) return false;
+  return (!e.kind || (kind.type === f.type && kind.cat === f.cat && kind.sub === (f.sub || (sub === 'shop' ? 'yes' : sub ? 'service' : '')))) && (!e.ref || got.ref === plain(f.ref))
+    && (!e.name || got.name === plain(f.name) || (!f.name && f.cat === 'elevator' && got.name === 'Elevator')) && (!e.dir || f.cat !== 'escalator' || got.dir === (f.dir || '')) && (!e.floors || f.type === 'outline' || got.levels.join() === levelsOf(doc, f));
+}
+/** One copy's tags with an edit made to them, or null when no tags would say what was drawn. Whatever unusual tags a copy
+ *  has, the edit is read back from it: first the plain change, then all of Studio's tags for what was edited, and last
+ *  without "access", which only matters where it is what tells a restricted area from a public one. */
+function rewrite(doc, f, hit, patch, el, shape) {
+  if (!patch) return el.tags;
+  const e = el === hit.el ? EVERY : editsOf(doc, f, hit.read), set = { ...patch.set }, drop = new Set(patch.drop), tries = [{ set: patch.set, drop: patch.drop }, { set, drop }];
+  for (const k of [...(e.kind ? [...KIND_TAGS, ...Object.keys(shapeTags(f))] : []), ...(e.floors ? LEVEL_TAGS : []), ...(e.name ? ['name'] : []), ...(e.ref ? ['ref'] : []), ...(e.dir ? ['conveying', 'incline'] : [])]) if (k in patch.want) set[k] = patch.want[k]; else drop.add(k);
+  if (f.cat === 'area') tries.push({ set, drop: new Set([...drop, 'access']) });
+  for (const p of tries) { const tags = patchTags(el.tags, p); if (says(doc, f, tags, shape, e)) return tags; }
+  return null;
+}
+const shapeIn = (f, hit, el) => (sameGeometry(f.geom, hit.read.geom) ? geometryOf(el).type : f.geom.type);
+/** Features no cell file can describe as drawn, in one of the cells they are in: exporting would change what they are. */
+export function unwritable(doc) {
+  const { added, changed } = changesOf(doc);
+  return [...added.filter(f => !says(doc, f, wanted(doc, { ...f, osm: null }), f.geom.type)), ...changed.filter(({ f, hit, patch }) => hit.copies.some(el => readElement(el) && !rewrite(doc, f, hit, patch, el, shapeIn(f, hit, el)))).map(c => c.f)].map(f => f.id);
+}
+/** What a kind with this subtype really is: { type, cat, sub }. "cafe" is no "other service" but a kind of its own. */
+export const kindWith = (f, sub) => classify(shapeTags({ ...f, sub }), f.geom.type);
+/** The commercial map a published element's copies would still name after an export, or null. */
+export function takenFrom(doc, f) {
+  const hit = f.osm && readBase(doc.base).elements.get(elKey(f.osm)); if (!hit?.taken || !hit.read) return null;
+  const patch = tagPatch(doc, f, hit.read);
+  if (hit.stuck && !Object.values(SOURCE_TAGS).some(k => patch && (k in patch.set || (patch.drop.has(k) && k in hit.read.tags)))) return hit.stuck;
+  for (const el of hit.copies) if (readElement(el)) { const who = takenIn({ tags: rewrite(doc, f, hit, patch, el, shapeIn(f, hit, el)) || patchTags(el.tags, patch) }); if (who) return who; }
+  return null;
+}
 const differs = (doc, f, read) => !!tagPatch(doc, f, read) || !sameGeometry(f.geom, read.geom);
 const patchTags = (tags, p) => { const out = {}; for (const [k, v] of Object.entries(tags)) if (!p.drop.has(k)) out[k] = v; return Object.assign(out, p.set); };
 /** The same shape, whichever way round its rings run (IMDF wants them one way, map data comes either way). */
@@ -342,10 +374,10 @@ export function exportCells(doc) {
   for (const { el, read, cells: inCells } of removed) { edits.set(elKey(el), () => null); [...inCells, ...(read ? cellsTouching(bboxOf(read.geom)) : [])].forEach(reach); }
   for (const { f, hit, patch, moved } of changed) {
     // A copy Studio cannot read is not the thing that was edited: it stays as it is.
-    const apply = el => { if (!readElement(el)) return el; const out = patch ? { ...el, tags: patchTags(el.tags, patch) } : el; return moved ? shaped(out, f.geom) : out; };
+    const apply = el => { if (!readElement(el)) return el; const out = patch ? { ...el, tags: rewrite(doc, f, hit, patch, el, shapeIn(f, hit, el)) || patchTags(el.tags, patch) } : el; return moved ? shaped(out, f.geom) : out; };
     const now = new Set(cellsTouching(bboxOf(f.geom)));
     if (moved && shaped(hit.el, f.geom).type !== hit.el.type) { // a way given a hole becomes a relation: another element, so it needs its own id
-      const { type, id, tags, ...more } = hit.el, el = newElement({ ...f, osm: null }, taken, patch ? patchTags(tags, patch) : tags, more);
+      const { type, id, tags, ...more } = hit.el, el = newElement({ ...f, osm: null }, taken, rewrite(doc, f, hit, patch, hit.el, f.geom.type) || patchTags(tags, patch), more);
       edits.set(elKey(hit.el), () => null); [...hit.cells, ...cellsTouching(bboxOf(hit.read.geom))].forEach(reach); for (const key of now) addTo(key, el);
       continue;
     }
