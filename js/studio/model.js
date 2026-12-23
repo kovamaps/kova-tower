@@ -84,6 +84,8 @@ export const SOURCE_PRESETS = {
   venue: { name: 'Venue floor plan', license: 'LicenseRef-Venue-Permission', attribution: '', url: '', collected: '', note: '' },
 };
 export const SOURCE_FIELDS = ['name', 'license', 'attribution', 'url', 'collected', 'note'];
+/** The longest text each field may hold. Editing, reading files and reading drafts share these, so nothing is cut short later. */
+export const MAX_TEXT = 300, MAX_SIGN = 20;
 const COMMERCIAL = /\b(apple|google|mapbox|tomtom|waze|bing|yandex|baidu|mapquest|navteq|here (maps|technologies|wego)|mazemap|pointr|locuslabs|mappedin)\b|gstatic|(^|\.)(here|apple|google)\.com/i;
 /** The commercial map a source names, or null. Their maps cannot be copied, whatever license is claimed. */
 export const forbiddenSource = s => { for (const k of ['name', 'attribution', 'url', 'note', 'license']) { const m = COMMERCIAL.exec(s?.[k] || ''); if (m) return m[0]; } return null; };
@@ -200,7 +202,7 @@ export function cleanStd(s) {
   if (!s || typeof s !== 'object' || typeof s.cat !== 'string') return null;
   const out = { cat: s.cat };
   for (const k of ['unit', 'amenity', 'occupant', 'building']) if (typeof s[k] === 'string' && IMDF_CATEGORIES[k].has(s[k])) out[k] = s[k];
-  const p = {}; for (const k of IMDF_PROPS) { const v = s.props?.[k]; if (typeof v === 'string' && v) p[k] = v.slice(0, 500); else if (k === 'accessibility' && Array.isArray(v) && v.length && v.every(x => typeof x === 'string')) p[k] = v.slice(0, 20); }
+  const p = {}; for (const k of IMDF_PROPS) { const v = PROPERTY[k](s.props?.[k]); if (v !== null) p[k] = v; }
   if (Object.keys(p).length) out.props = p;
   return Object.keys(out).length > 1 ? out : null;
 }
@@ -218,8 +220,8 @@ const isEnd = v => plain(v) && isUuid(v.id) && typeof v.feature_type === 'string
 // Each property read by its type. What does not fit is null, as the standard writes "not given".
 const labels = v => (plain(v) && Object.keys(v).length && Object.values(v).every(isText) ? { ...v } : null), one = test => v => (test(v) ? v : null);
 const PROPERTY = {
-  category: one(isText), restriction: one(isText), hours: one(isText), direction: one(v => v === 'directed' || v === 'undirected'),
-  accessibility: listOf(isText), access_control: listOf(isText), name: labels, alt_name: labels,
+  category: one(isText), restriction: one(v => IMDF_CATEGORIES.restriction.has(v)), hours: one(isText), phone: one(isText), website: one(isText), direction: one(v => v === 'directed' || v === 'undirected'),
+  accessibility: listOf(v => IMDF_CATEGORIES.accessibility.has(v)), access_control: listOf(v => IMDF_CATEGORIES.access_control.has(v)), name: labels, alt_name: labels,
   door: v => (plain(v) ? { type: one(isText)(v.type), automatic: one(x => typeof x === 'boolean')(v.automatic), material: one(isText)(v.material) } : null),
   display_point: v => { const g = cleanGeometry(v); return g?.type === 'Point' ? g : null; }, address_id: () => null, // addresses are not kept
   level_id: one(isUuid), unit_id: one(isUuid), anchor_id: one(isUuid), correlation_id: one(isUuid), building_ids: listOf(isUuid), level_ids: listOf(isUuid), parents: listOf(isUuid),
@@ -260,16 +262,16 @@ export function readDoc(raw) {
   const v = raw.venue, doc = newDoc({ short_name: text(v.short, 100), name: text(v.name, 300), kind: text(v.kind, 40), latitude: Number(v.lat), longitude: Number(v.lon), radius_m: Number(v.radius) });
   if (!doc.venue.short || !finite([doc.venue.lon, doc.venue.lat])) throw new Error('The project has no venue location.');
   doc.venue.category = Object.hasOwn(VENUE_CATEGORIES, v.category) ? v.category : '';
-  for (const k of ADDRESS_FIELDS) doc.venue.address[k] = text(v.address?.[k], 200);
+  for (const k of ADDRESS_FIELDS) doc.venue.address[k] = text(v.address?.[k], MAX_TEXT);
   if (isUuid(v.id)) doc.venue.id = v.id;
   const over = tooMuch({ ...raw, extra: Array.isArray(raw.extra) ? raw.extra : [] }); if (over) throw new Error(over);
   const ids = new Set();
   for (const f of raw.floors) {
     if (!f || !isUuid(f.id) || ids.has(f.id) || !goodLevel(f.level) || !goodOrdinal(f.ordinal)) throw new Error('A floor in the project is damaged.');
-    ids.add(f.id); doc.floors.push({ id: f.id, level: f.level, ordinal: f.ordinal, short: text(f.short, 20), name: text(f.name, 100), ...(typeof f.sign0 === 'string' ? { sign0: f.sign0.slice(0, 20) } : {}), outdoor: f.outdoor === true, category: text(f.category, 40) || 'unspecified', ...(uuids(f.imdf) ? { imdf: uuids(f.imdf) } : {}) });
+    ids.add(f.id); doc.floors.push({ id: f.id, level: f.level, ordinal: f.ordinal, short: text(f.short, 20), name: text(f.name, MAX_TEXT), ...(typeof f.sign0 === 'string' && goodLevel(f.level0) ? { sign0: f.sign0.slice(0, MAX_SIGN), level0: f.level0 } : {}), outdoor: f.outdoor === true, category: text(f.category, 40) || 'unspecified', ...(uuids(f.imdf) ? { imdf: uuids(f.imdf) } : {}) });
   }
   doc.floors.sort(byLevel);
-  if (raw.sources && typeof raw.sources === 'object') for (const [k, s] of Object.entries(raw.sources)) if (/^[\w-]{1,60}$/.test(k) && k !== '__proto__' && k !== 'osm' && s && typeof s === 'object') doc.sources[k] = Object.fromEntries(SOURCE_FIELDS.map(n => [n, text(s[n])]));
+  if (raw.sources && typeof raw.sources === 'object') for (const [k, s] of Object.entries(raw.sources)) if (/^[\w-]{1,60}$/.test(k) && k !== '__proto__' && k !== 'osm' && s && typeof s === 'object') doc.sources[k] = { ...Object.fromEntries(SOURCE_FIELDS.map(n => [n, text(s[n], MAX_TEXT)])), ...(s.origin ? { origin: text(s.origin, MAX_TEXT) } : {}) };
   const osm = o => (o && ['node', 'way', 'relation'].includes(o.type) && /^-?\d{1,19}$/.test(o.id) ? { type: o.type, id: String(o.id) } : null);
   const seen = new Set(); let dropped = 0;
   for (const f of raw.features) {
@@ -281,12 +283,14 @@ export function readDoc(raw) {
   doc.removed = (Array.isArray(raw.removed) ? raw.removed : []).map(osm).filter(Boolean);
   if (raw.base && typeof raw.base === 'object') for (const [k, b] of Object.entries(raw.base)) if (/^-?\d+_-?\d+$/.test(k) && (b === null || typeof b === 'string')) doc.base[k] = b;
   for (const x of Array.isArray(raw.extra) ? raw.extra : []) {
-    let src = x?.src; if (typeof src !== 'string' || !Object.hasOwn(doc.sources, src)) { src = 'kept'; doc.sources.kept ||= { name: '', license: '', attribution: '', url: '', collected: '', note: 'Records kept from an IMDF file' }; }
+    let src = x?.src; if (typeof src !== 'string' || !Object.hasOwn(doc.sources, src)) { src = 'kept'; doc.sources.kept ||= { name: '', license: '', attribution: '', url: '', collected: '', note: '', origin: 'Records kept from an IMDF file' }; }
     const f = cleanRecord(x, src); if (f) doc.extra.push(f); else dropped++;
   }
   if (Object.hasOwn(doc.sources, raw.src)) doc.src = raw.src;
   return { doc, dropped };
 }
+/** Whether nothing at all was done to a draft, down to its sources and address. */
+export const isPristine = (doc, venue) => isEmpty(doc) && JSON.stringify(doc) === JSON.stringify(newDoc(venue));
 export const isEmpty = doc => !doc.features.length && !doc.floors.length && !doc.removed.length;
 
 // ---- Undo ----------------------------------------------------------------------------------------------------------

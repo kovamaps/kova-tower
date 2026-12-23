@@ -144,4 +144,7 @@ export const IMDF_CATEGORIES = {
     'elevator escalator movingwalkway ramp stairs traversal traversal.path'),
   opening: set(
     'automobile bicycle emergencyexit pedestrian pedestrian.principal pedestrian.transit service'),
+  restriction: new Set(['employeesonly', 'restricted']),
+  accessibility: new Set(['assisted.listening', 'braille', 'hearing', 'hearingloop', 'signlanginterpreter', 'tactilepaving', 'tdd', 'trs', 'volume', 'wheelchair']),
+  access_control: new Set(['badgereader', 'fingerprintreader', 'guard', 'keyaccess', 'outofservice', 'passwordaccess', 'retinascanner', 'voicerecognition']),
 };

@@ -73,6 +73,9 @@ click(el, '[data-do=stale-keep]'); await wait(50);
   localStorage.setItem('tower-studio:LGA', JSON.stringify(many)); window.dispatchEvent(Object.assign(new window.Event('storage'), { key: 'tower-studio:LGA', newValue: 'x' })); await wait(20); click(el, '[data-do=stale-take]'); await wait(60); el = document.querySelector('main > div');
   click(el, `[data-do=floor][data-id="${d.floors[0].id}"]`); await wait(30); const n = () => el.querySelectorAll('.feature-list button').length; const was = n(); click(el, '[data-do=list-more]'); await wait(30);
   ok(was === 300 && n() === 301 && document.activeElement === el.querySelectorAll('.feature-list button')[300], 'the list shows the rest and moves focus to it'); }
+// Settings alone are worth keeping, and nothing longer than a field holds gets in.
+globalThis.__rows.push({ ...row, short_name: 'EWR', name: 'Newark' }); { const was = el; el = await page(studioVenue, ['EWR']); click(el, '[role=tab][data-id=setup]'); await wait(30); set(el, '[data-k="address.address"]', '3 Brewster Rd'); await wait(700); ok(draft('EWR')?.venue.address.address === '3 Brewster Rd', 'an address alone is saved');
+  set(el, '[data-k="source.survey.attribution"]', 'x'.repeat(301)); await wait(30); ok(/too long/.test(notices.at(-1)), 'a source longer than a cell tag is refused'); click(el, '[data-do=undo]'); await wait(700); ok(!draft('EWR'), 'and undoing everything leaves no draft'); void was; el = await page(studioVenue, ['LGA']); }
 // Files read slowly must not undo what was drawn meanwhile.
 { const input = el.querySelector('[data-panel=side] [data-file]') || (click(el, '[role=tab][data-id=files]'), await wait(30), el.querySelector('[data-panel=side] [data-file]'));
   let finish; const text = JSON.stringify({ osm_base: 'x', elements: [{ type: 'node', id: 77, lat: 40.773, lon: -73.873, tags: { amenity: 'atm', name: 'Late', level: '3' } }] });

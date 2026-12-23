@@ -90,7 +90,7 @@ export async function studioVenue(ctx) {
     const text = JSON.stringify(S.doc);
     try {
       const index = drafts();
-      if (M.isEmpty(S.doc)) { store.drop(DRAFT + S.key); delete index[S.key]; S.saved = null; S.status = 'new'; } else { store.set(DRAFT + S.key, text); index[S.key] = { at: new Date().toISOString(), n: S.doc.features.length }; S.saved = text; S.status = 'saved'; }
+      if (M.isPristine(S.doc, venue)) { store.drop(DRAFT + S.key); delete index[S.key]; S.saved = null; S.status = 'new'; } else { store.set(DRAFT + S.key, text); index[S.key] = { at: new Date().toISOString(), n: S.doc.features.length }; S.saved = text; S.status = 'saved'; }
       store.set(INDEX, JSON.stringify(index));
     } catch { S.status = 'failed'; }
     drawBar();
@@ -237,7 +237,7 @@ export async function studioVenue(ctx) {
           } else if (Array.isArray(head?.elements)) single.push(f); else imdf.push(f);
         }
       }
-      if (Object.keys(cells).length) { const r = importCells(doc, cells); doc = r.doc; said.push(`${plural(Object.keys(cells).length, 'cell file', 'cell files')}: ${plural(r.added, 'feature', 'features')} added`); if (r.kept) notes.push(`${r.kept} elements Studio does not edit stay in the files.`); }
+      if (Object.keys(cells).length) { const r = importCells(doc, cells, 'Imported from ' + (list.length === 1 ? list[0].name : 'cell files')); doc = r.doc; said.push(`${plural(Object.keys(cells).length, 'cell file', 'cell files')}: ${plural(r.added, 'feature', 'features')} added`); if (r.kept) notes.push(`${r.kept} elements Studio does not edit stay in the files.`); }
       for (const f of single) { const r = importElements(doc, f.text, f.name); doc = r.doc; said.push(`${f.name}: ${plural(r.added, 'feature', 'features')} added`); if (r.kept) notes.push(`${r.kept} elements in ${f.name} are of a kind Studio does not read.`); }
       if (imdf.length) { const r = importImdf(doc, readImdf(imdf), list.length === 1 ? list[0].name : 'IMDF files'); doc = r.doc; said.push(`IMDF: ${plural(r.added, 'feature', 'features')} added`); notes.push(...r.notes); }
       if (!alive()) return;
@@ -296,6 +296,7 @@ export async function studioVenue(ctx) {
   const patchAll = patch => { const ids = new Set(S.sel); commit({ ...S.doc, features: S.doc.features.map(f => (ids.has(f.id) ? { ...f, ...(typeof patch === 'function' ? patch(f) : patch) } : f)) }); };
   function set(k, input) {
     const v = input.type === 'checkbox' ? input.checked : input.value.trim(), refuse = why => { ctx.notice(why); for (const b of qsa('[data-panel]', root)) b.markup = null; draw(); };
+    if (typeof v === 'string' && v.length > (k === 'floor.short' ? M.MAX_SIGN : M.MAX_TEXT) && k !== 'coords') return refuse(`That is too long. ${k === 'floor.short' ? 'A sign' : 'This field'} holds ${k === 'floor.short' ? M.MAX_SIGN : M.MAX_TEXT} characters.`);
     if (k === 'tool-kind') { S.kind = v; if (SHAPES[S.tool] || S.tool === 'select') setTool(SHAPES[S.tool] ? S.tool : shapesFor(v)[0]); return draw(); }
     if (k === 'base') { S.base = v; map.setBasemap(v); const to = v === 'usgs' && S.doc.src === 'osm' ? 'usgs' : v === 'osm' && S.doc.src === 'usgs' ? 'osm' : null; if (to && S.doc.sources[to]) { commit({ ...S.doc, src: to }); ctx.notice(`New drawings will say they come from ${S.doc.sources[to].name}.`); } return draw(); }
     if (k === 'show') { S.show = { ...S.show, [input.dataset.id]: v }; return draw(); }
@@ -324,7 +325,7 @@ export async function studioVenue(ctx) {
       const g = runs.flat().includes(null) ? null : M.cleanGeometry({ type: f.geom.type, coordinates: area ? runs : f.geom.type === 'Point' ? runs[0]?.[0] : runs[0] });
       return g ? patchAll({ geom: g }) : refuse('Write one corner per line as latitude, longitude. Leave an empty line before a hole.');
     }
-    if (['name', 'ref', 'src'].includes(k)) patchAll({ [k]: v.slice(0, k === 'name' ? 300 : 60) });
+    if (['name', 'ref', 'src'].includes(k)) patchAll({ [k]: v });
   }
 
   // ---- Events ----------------------------------------------------------------------------------------------------------------

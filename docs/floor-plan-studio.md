@@ -31,9 +31,9 @@ The iOS and web apps do not read `level:ref` yet, so floor 3A shows as "3.5" in 
 
 ## Sources and licenses
 
-Every feature names a source with a license and an attribution; exports are blocked without them. The built-in OpenStreetMap source cannot be edited, because published map data relies on it. Accepted licenses are the list in `model.js` (ODbL, CC0, CC BY, CDLA, PDDL, US public domain, Kova's own survey, written venue permission). A source that names Apple, Google, Mapbox or another commercial map is refused whatever license it claims. A cell that says only `source=Google Maps` is refused too; any other bare `source` tag on a published element is an OpenStreetMap mapper's note and is left alone. An IMDF file, or a cell file that does not say it is OpenStreetMap data, has to have its source filled in. This is a check on what people *write*: it cannot see what someone traced. The only basemaps are OpenStreetMap and USGS imagery. Choosing USGS makes it the default source for new drawings.
+Every feature names a source with a license and an attribution; exports are blocked without them. The built-in OpenStreetMap source cannot be edited, because published map data relies on it. Accepted licenses are the list in `model.js` (ODbL, CC0, CC BY, CDLA, PDDL, US public domain, Kova's own survey, written venue permission). A source that names Apple, Google, Mapbox or another commercial map is refused whatever license it claims. A cell that says only `source=Google Maps` is refused too; any other bare `source` tag on a published element is an OpenStreetMap mapper's note and is left alone. An IMDF file, or a cell file opened from disk that does not say it is OpenStreetMap data, has to have its source filled in. This is a check on what people *write*: it cannot see what someone traced. The only basemaps are OpenStreetMap and USGS imagery. Choosing USGS makes it the default source for new drawings.
 
-IMDF carries this in the extension member; cell files carry `source`, `source:license`, `source:attribution`, `source:url` and `source:date` tags on drawn elements.
+IMDF carries this in the extension member; cell files carry `source`, `source:license`, `source:attribution`, `source:url`, `source:date` and `source:note` tags on drawn elements.
 
 ## Kova cells
 
@@ -43,6 +43,7 @@ Publishing a cell replaces the whole file, so:
 
 - a cell nobody edited comes back byte for byte;
 - an edit changes only the tags Studio owns, in each cell's own copy of the element (neighbouring cells hold copies that differ);
+- where neighbouring cells' copies disagree, the one in the element's own cell counts; loading it later updates what you have not edited and keeps what you have;
 - whole numbers too long for JavaScript (63-bit ids, member references) are carried as text;
 - export is blocked until every cell the plan reaches has been loaded, and asks first if a published cell changed since;
 - a floor's sign read from one element is not written onto the others: `level:ref` changes only when you change the sign or the element's floors;
@@ -63,6 +64,8 @@ An element belongs to every cell whose box, widened by 0.002°, its bounding box
 | Connector drawn as an area | a Unit and Amenity per floor and a Relationship from hall to hall |
 | Connector drawn as a line or point | an Amenity per floor |
 | Path, wall | left out, and said so |
+
+A room or pin that another tool changed on one floor only is split off, so the other floors keep theirs. An escalator's direction is a directed Relationship here and `conveying=forward` with `incline=up` or `down` in cells, which the apps do not read yet; a staircase's direction is IMDF only. Hours, phone, website, restriction and accessibility from an imported file are kept when they fit the standard.
 
 The venue shape is the convex hull of everything plus 10 m. IDs are v4-shaped UUIDs derived from Studio's own, or the ones an imported file had. A place with no room under it is left out and listed; "Add building-shaped areas" draws the missing floor area as a normal, editable feature.
 

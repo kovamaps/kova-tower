@@ -310,6 +310,44 @@ const cellOut = d => JSON.parse(exportCells(d).files.find(f => f.key === KEY).te
   eq([d.features.some(f => f.type === 'unit' && f.cat === 'restroom'), again.amenity.find(a => a.id === pin.id)?.properties.category, again.amenity.some(a => a.properties.category === 'restroom')], [true, 'atm', false], 'the room and the new pin are both there');
   data.amenity[0].properties.category = 'constructor'; data.unit[0].properties.category = '__proto__'; data.occupant[0].properties.category = 'toString'; ok(checkDoc(importImdf(blank(), { data }).doc).imdf, 'odd category names are only names');
 }
+// ---- Review round 3 -----------------------------------------------------------------------------------------------------
+{ // Neighbouring cells hold different copies of one element; the one in its own cell counts, whenever it arrives.
+  const p = [-73.873, 40.773], home = G.cellKey(...G.cellOf(p)), other = G.cellsTouching([...p, ...p]).find(k => k !== home), pin = tags => cell([node(1, p, { amenity: 'atm', ...tags })]);
+  const old = importCells(blank(), { [other]: pin({ name: 'OLD', level: '1' }) }).doc, now = { [home]: pin({ name: 'NEW', level: '2', source: 'Google Maps' }) };
+  let d = importCells(old, now).doc; eq([d.features.length, d.features[0].name, M.floorsOf(d, d.features[0]).map(f => f.level), exportCells(d).changed, checkDoc(d).issues.some(i => i.code === 'source-forbidden')], [1, 'NEW', [2], 0, true], 'an untouched feature follows it');
+  d = importCells(M.updateFeature(old, old.features[0].id, { ref: '7' }), now).doc; const out = JSON.parse(exportCells(d).files.find(f => f.key === home).text).elements[0].tags; eq(out, { amenity: 'atm', name: 'NEW', level: '2', source: 'Google Maps', ref: '7' }, 'an edited one keeps the edit and takes the rest');
+}
+{ // Floors that trade places take their signs along.
+  let d = importCells(blank(), around({ [KEY]: cell([atm(1, 0, { level: '1;2', 'level:ref': 'L1;L2' })]) })).doc; eq(exportCells(d).changed, 0, 'signs as published');
+  d = M.moveFloor(d, d.floors[0].id, 1); eq([d.floors.map(f => f.short), cellOut(d)[0].tags['level:ref']], [['L2', 'L1'], 'L2;L1'], 'moving a floor rewrites them'); eq(importCells(blank(), around({ [KEY]: exportCells(d).files.find(f => f.key === KEY).text })).doc.floors.map(f => f.short), ['L2', 'L1'], 'and they read back so');
+}
+{ // One floor's pin or room changed in another tool leaves the other floors alone.
+  const p0 = plan().d, room = p0.features.find(f => f.cat === 'restroom'), d0 = M.updateFeature(p0, room.id, { floors: [p0.floors[0].id, p0.floors[2].id] }), data = structuredClone(checkDoc(d0).imdf.data);
+  const pins = data.amenity.filter(a => a.properties.category === 'restroom'), cats = d => checkDoc(d).imdf.data.amenity.filter(a => pins.some(x => x.id === a.id)).map(a => a.properties.category), read = x => importImdf(blank(), { data: x }).doc;
+  eq(cats(read(data)), ['restroom', 'restroom'], 'unchanged pins');
+  let x = structuredClone(data); x.amenity.find(a => a.id === pins[1].id).properties.category = 'information'; eq(cats(read(x)), ['restroom', 'information'], 'one changed pin changes one floor');
+  x = structuredClone(data); for (const q of pins) x.amenity.find(a => a.id === q.id).properties.category = 'information'; eq([cats(read(x)), read(x).features.filter(f => f.cat === 'information' && f.type === 'unit').length], [['information', 'information'], 1], 'both changed change the room');
+  x = structuredClone(data); const rooms = x.unit.filter(u => u.properties.category === 'restroom'); rooms[1].properties.name = { en: 'Annex' }; const r = read(x); eq(checkDoc(r).imdf.data.unit.filter(u => u.properties.category === 'restroom').map(u => u.properties.name?.en || ''), ['', 'Annex'], 'one renamed room renames one floor');
+}
+{ // Details that are not IMDF never reach an export.
+  const data = structuredClone(checkDoc(plan().d).imdf.data), u = data.unit[0], v = data.unit[1]; delete u[EXT]; Object.assign(u.properties, { accessibility: 42, restriction: { bad: 1 } }); Object.assign(v.properties, { restriction: 'employeesonly', accessibility: ['wheelchair'] });
+  const r = importImdf(blank(), { data }), out = checkDoc(r.doc).imdf.data.unit, by = id => out.find(x => x.id === id).properties;
+  eq([by(u.id).accessibility, by(u.id).restriction, by(v.id).restriction, by(v.id).accessibility, r.notes.some(n => /2 details do not fit/.test(n))], [null, null, 'employeesonly', ['wheelchair'], true], 'bad ones are dropped and said, good ones are kept, edits to them included');
+  Object.assign(data.unit[2].properties, { accessibility: 5 }); ok(checkImdf(data).some(i => i.code === 'AccessibilityMustBeValid'), 'and the validator would name one');
+}
+{ // A file name says nothing about where data came from, and a note Studio wrote is no permission.
+  const files = around({ [KEY]: cell([atm(1, 0, { source: 'SurveyCo' })]) }), hand = importCells(blank(), files, 'Imported from x.json').doc; ok(checkDoc(hand).issues.some(i => i.code === 'license') && hand.sources[hand.features[0].src].name === 'SurveyCo', 'a cell opened from disk has to be explained');
+  eq(importCells(blank(), around({ [KEY]: cell([atm(1, 0)], OSM) }), 'Imported from x.json').doc.features[0].src, 'osm', 'unless it says it is OpenStreetMap data');
+  const venue = note => importCells(blank(), around({ [KEY]: cell([atm(1, 0, { source: 'Plan', 'source:license': 'LicenseRef-Venue-Permission', 'source:attribution': 'V', ...note })]) })).doc, codes = d => checkDoc(d).issues.map(i => i.code);
+  eq([codes(venue({})).includes('permission'), codes(venue({ 'source:note': 'Ms. A, 2026-12-01' })).includes('permission')], [true, false], 'permission needs its own words, which cells carry');
+}
+{ // Direction, reserved characters and untouched drafts.
+  const text = exportCells(importCells(plan().d, Object.fromEntries(exportCells(plan().d).missing.map(k => [k, null]))).doc).files.map(f => f.text).join(''); ok(/"conveying":"forward","incline":"up"/.test(text), 'an escalator says which way it goes');
+  const esc = tags => importCells(blank(), around({ [KEY]: cell([way(4, { type: 'LineString', coordinates: [at(0, 0), at(5, 0)] }, { highway: 'steps', level: '1;2', ...tags })]) })).doc, dir = t => esc(t).features[0].dir || '';
+  eq([dir({ conveying: 'yes' }), dir({ conveying: 'forward', incline: 'up' }), dir({ conveying: 'backward', incline: 'up' }), exportCells(esc({ conveying: 'backward', incline: 'up' })).changed], ['', 'up', 'down', 0], 'and is read back');
+  const odd = importCells(blank(), around({ [KEY]: cell([atm(1, 0)]) })).doc; eq(cellOut(M.updateFeature(odd, odd.features[0].id, { name: '\u0001123' }))[0].tags.name, '123', 'a name is never turned into a number');
+  const b = M.newDoc(VENUE); eq([M.isPristine(b, VENUE), M.isPristine({ ...b, venue: { ...b.venue, address } }, VENUE), M.isEmpty({ ...b, venue: { ...b.venue, address } })], [true, false, true], 'a draft with only an address is not untouched');
+}
 
 console.log(`${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

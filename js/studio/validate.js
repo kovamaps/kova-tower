@@ -30,6 +30,9 @@ export function checkImdf(data, { profile = 'ogc' } = {}) {
       else if (!list.has(p.category) && !(profile === 'kova' && ['gate', 'corridor', 'wall'].includes(p.category))) say('error', 'CategoryMustBeValid', `"${p.category}" is not an IMDF ${f.feature_type} category.`, f);
     }
     for (const k of ['name', 'alt_name', 'short_name']) if (p[k] != null && (typeof p[k] !== 'object' || !Object.keys(p[k]).length || Object.values(p[k]).some(v => typeof v !== 'string' || !v.trim()))) say('error', 'LabelMustNotBeBlank', `A ${f.feature_type} has a blank or malformed ${k}.`, f);
+    for (const k of ['hours', 'phone', 'website']) if (p[k] != null && (typeof p[k] !== 'string' || !p[k].trim())) say('error', 'PropertyMustBeText', `The ${k} of ${name(f)} is not text.`, f);
+    if (p.restriction != null && !IMDF_CATEGORIES.restriction.has(p.restriction)) say('error', 'RestrictionMustBeValid', `${name(f)} has a restriction IMDF does not know.`, f);
+    if (p.accessibility != null && !(Array.isArray(p.accessibility) && p.accessibility.length && p.accessibility.every(x => IMDF_CATEGORIES.accessibility.has(x)))) say('error', 'AccessibilityMustBeValid', `${name(f)} has accessibility details IMDF does not know.`, f);
     if (['venue', 'footprint', 'level', 'unit', 'fixture', 'kiosk', 'section', 'geofence'].includes(f.feature_type)) {
       if (!polygonsOf(g).length) { if (f.feature_type !== 'venue' || data.building?.length) say('error', 'MustHavePolygonalGeometry', `${name(f)} must be a polygon.`, f); }
       else { const bad = ringProblem(g); if (bad) say('error', 'FileMustBeValidGeoJSON', `The ${f.feature_type} ${name(f)} ${bad}.`, f); else if (polygonsOf(g).some(r => signedArea(r[0]) < 0)) say('warn', 'RingOrientation', `The outer ring of ${name(f)} runs clockwise.`, f); }

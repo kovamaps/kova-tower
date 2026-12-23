@@ -129,13 +129,14 @@ export function setupPanel(S) {
     <section><h3>Venue</h3><label>IMDF category<select data-set="venue.category" data-k="venue.category">${v.category ? '' : html`<option value="" selected disabled>Choose one</option>`}${Object.entries(VENUE_CATEGORIES).map(([k, l]) => opt(k, l, v.category))}</select></label>
       <div class="address">${ADDRESS_FIELDS.map(k => field(ADDRESS[k], 'address.' + k, v.address[k]))}</div>
       <p class="footnote">Used only in the IMDF file. The venue's name and location come from <a href="${href('/venues/' + encodeURIComponent(v.short))}">its Tower record</a>.</p></section>
-    <section><h3>Sources</h3><p class="muted small">Every feature says where it came from and under what license. Never trace Apple, Google or any other commercial map.</p>
+    <section><h3>Sources</h3><p class="muted small">Every feature says where it came from and under what license. Never trace Apple, Google or any other commercial map. Sources and their notes are written into the exported files, so keep private details out.</p>
       <label>New drawings come from<select data-set="default-src" data-k="default-src">${Object.entries(doc.sources).map(([k, s]) => opt(k, s.name || 'Unnamed source', doc.src))}</select></label>
       ${Object.entries(doc.sources).map(([k, s]) => html`<details class="collapse source" data-open="src-${k}" ${raw(S.open['src-' + k] ? 'open' : '')}><summary data-k="src-${k}"><span>${s.name || 'Unnamed source'}</span> <span class="small muted">${used.get(k) ? plural(used.get(k), 'feature', 'features') : 'not used'}</span></summary>${k === 'osm' ? html`<p class="footnote">${LICENSES[s.license]}. ${s.attribution}. Published map data carries this unless it says otherwise, so it cannot be changed. Add a source for anything else.</p>` : html`<div class="stack">
         ${field('Name', `source.${k}.name`, s.name)}
         <label>License<select data-set="source.${k}.license" data-k="source.${k}.license">${Object.hasOwn(LICENSES, s.license) ? '' : html`<option value="" selected disabled>${s.license ? s.license + ' (not accepted)' : 'Choose one'}</option>`}${Object.entries(LICENSES).map(([id, l]) => opt(id, l, s.license))}</select></label>
         ${field('Attribution', `source.${k}.attribution`, s.attribution)}${field('Link', `source.${k}.url`, s.url)}
         <div class="pair"><label>Collected on<input type="date" data-set="source.${k}.collected" data-k="source.${k}.collected" value="${s.collected}"></label>${field('Note', `source.${k}.note`, s.note)}</div>
+        ${s.origin ? html`<p class="footnote">${s.origin}.</p>` : ''}
         ${used.get(k) || Object.keys(doc.sources).length < 2 ? '' : html`<div class="row"><button type="button" class="sm danger" data-do="source-remove" data-id="${k}">Remove source</button></div>`}</div>`}</details>`)}
       <button type="button" class="sm" data-do="source-add" data-k="source-add">${icon('plus')}Add source</button></section>`;
 }
