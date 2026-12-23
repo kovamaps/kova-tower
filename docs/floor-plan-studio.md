@@ -1,0 +1,76 @@
+# Floor Plan Studio
+
+`#/studio` in Tower. Draw a venue's floors over a map, check them, and export **OGC IMDF 1.0.0** and **Kova cell JSON**. It is a browser tool: no table, function, migration or upload. Drafts live in `localStorage`; exports are downloads. Nothing in it publishes to R2 or kovamaps.com.
+
+| File | What it does |
+| --- | --- |
+| `js/pages/studio.js` | The venue picker and the editor: state, commands, files, autosave |
+| `js/studio/panels.js` | The side panels as `html` markup |
+| `js/studio/map.js` | Raster tiles under an SVG; select, move, corner and draw tools; snapping |
+| `js/studio/model.js` | The document, categories, licenses, floors, undo, reading saved drafts |
+| `js/studio/cells.js` | Kova cell JSON in and out |
+| `js/studio/imdf.js` | IMDF in and out |
+| `js/studio/validate.js` | Checks on the drawing, its sources and the IMDF records |
+| `js/studio/geo.js`, `zip.js`, `imdf-categories.js` | Geometry, ZIP, the spec's category lists |
+
+Tests: `tests/studio.test.mjs` (data rules, no dependencies) and `tests/studio-page.test.mjs` (the page in jsdom).
+
+## Document
+
+A draft is `{ venue, floors, features, sources, base, removed, extra }`. A feature is one of `outline` (a building), `unit` (a room or area), `place` (a point), `connector` (elevator, escalator, stairs) or `line` (path, wall), with a category, name, number, a list of floors and a source. `base` holds the text of the published cells it started from, `removed` the published elements it deletes, and `extra` the IMDF records Studio cannot edit.
+
+**Floors** have three separate labels, because the consumers differ:
+
+| Field | Used by | Example |
+| --- | --- | --- |
+| Sign (`short`) | IMDF `short_name`, cell `level:ref` | `3A` |
+| Number (`level`) | cell `level`; how the apps sort *and label* floors | `3.5` |
+| Order (`ordinal`) | IMDF `ordinal`, a whole number | `4` |
+
+The iOS and web apps do not read `level:ref` yet, so floor 3A shows as "3.5" in them. Studio says so in the checks.
+
+## Sources and licenses
+
+Every feature names a source with a license and an attribution; exports are blocked without them. Accepted licenses are the list in `model.js` (ODbL, CC0, CC BY, CDLA, PDDL, US public domain, Kova's own survey, written venue permission). A source that names Apple, Google, Mapbox or another commercial map is refused whatever license it claims. This is a check on what people *write*: it cannot see what someone traced. The only basemaps are OpenStreetMap and USGS imagery. Choosing USGS makes it the default source for new drawings.
+
+IMDF carries this in the extension member; cell files carry `source`, `source:license`, `source:attribution`, `source:url` and `source:date` tags on drawn elements.
+
+## Kova cells
+
+"Load published map" reads `https://kovamaps.com/indoor/indoor_<row>_<col>.json`. The apps' source of truth is `tiles.kovamaps.com/indoor/v1/` (R2), which sends no CORS header for Tower; if the two differ, open the R2 files with "Open files" instead.
+
+Publishing a cell replaces the whole file, so:
+
+- a cell nobody edited comes back byte for byte;
+- an edit changes only the tags Studio owns, in each cell's own copy of the element (neighbouring cells hold copies that differ);
+- 63-bit element ids are kept as text, never as JavaScript numbers;
+- export is blocked until every cell the plan reaches has been loaded, and asks first if a published cell changed since;
+- a new element gets a negative id made from its Studio ID, so exporting twice gives the same file.
+
+An element belongs to every cell whose box, widened by 0.002°, its bounding box touches, as in kova-maps-ios `Scripts/fetch_indoor_venues.py`.
+
+## IMDF
+
+| Studio | IMDF |
+| --- | --- |
+| Building outline | Building + ground Footprint |
+| Floor | one Level per building, plus an outdoor Level for areas outside every building |
+| Room or area | Unit; services also get an Amenity, named shops and food an Occupant on an Anchor |
+| Place | Amenity, or Occupant + Anchor for a named shop, food, bank or pharmacy |
+| Connector drawn as an area | a Unit and Amenity per floor and a Relationship from hall to hall |
+| Connector drawn as a line or point | an Amenity per floor |
+| Path, wall | left out, and said so |
+
+The venue shape is the convex hull of everything plus 10 m. IDs are v4-shaped UUIDs derived from Studio's own, or the ones an imported file had. A place with no room under it is left out and listed; "Add building-shaped areas" draws the missing floor area as a normal, editable feature.
+
+Each record carries a `kova_studio` member, declared in the manifest as `imdf:extension:kova-maps:studio#1.0.0`. It holds the Studio feature, its source and its map element, so an export reads back as the same features. If another tool changed the category or name, the change wins.
+
+**With `imdf_to_indoor.py`** (kova-maps-ios): it reads the strict export, but it uses the ordinal as the floor number (3A becomes 4), and drops standard categories it does not know (`boardinggate.aircraft`, `baggageclaim`, `privatelounge`, `taxi` …). The "Kova importer" format writes its `gate` category, which is not valid OGC. Export Kova cells directly when the target is the apps.
+
+## Limits
+
+- One shape per connector on all its floors; no doors (openings), so stairs and escalators link room to room.
+- An imported level's own polygon is replaced by the building outline.
+- The validator covers the rules in OGC's list that this data can break. It is not Apple's IMDF Sandbox; run a file through that before giving it to Apple.
+- `localStorage` holds about five airports. When it is full Studio says so and offers the project file.
+- On a phone the editor stacks into one page; it is meant for looking and small fixes.

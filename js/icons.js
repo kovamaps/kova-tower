@@ -40,6 +40,18 @@ export const icons = {
   download: wrap('<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5"/><path d="M4 19h16"/>'),
   message: wrap('<path d="M4 5.5A1.5 1.5 0 0 1 5.5 4h13A1.5 1.5 0 0 1 20 5.5v10a1.5 1.5 0 0 1-1.5 1.5H9l-5 4V5.5Z"/><path d="M8 9h8M8 12.5h5"/>'),
   plus: wrap('<path d="M12 5v14M5 12h14"/>'),
+  minus: wrap('<path d="M5 12h14"/>'),
+  plan: wrap('<path d="M4 4h16v16h-7v-4M4 4v16h4"/><path d="M4 11h6M13 4v7h7"/>'),
+  undo: wrap('<path d="M8.5 5 4 9.5 8.5 14"/><path d="M4 9.5h10a5.5 5.5 0 0 1 0 11h-3"/>'),
+  redo: wrap('<path d="M15.5 5 20 9.5 15.5 14"/><path d="M20 9.5H10a5.5 5.5 0 0 0 0 11h3"/>'),
+  cursor: wrap('<path d="m5 4 6 15 2.2-5.8L19 11 5 4Z"/>'),
+  hand: wrap('<path d="M12 3v18M3 12h18"/><path d="m9.5 5.5 2.5-2.5 2.5 2.5M9.5 18.5l2.5 2.5 2.5-2.5M5.5 9.5 3 12l2.5 2.5M18.5 9.5 21 12l-2.5 2.5"/>'),
+  rect: wrap('<rect x="4" y="6" width="16" height="12" rx="1"/>'),
+  poly: wrap('<path d="m5 9 8-5 7 7-4 9H6L5 9Z"/>'),
+  line: wrap('<path d="m5.5 17.5 5-8 4 5 4-8"/><circle cx="5" cy="18.5" r="1.2"/><circle cx="19" cy="5.5" r="1.2"/>'),
+  point: wrap('<path d="M12 21c4-4.5 6.5-7.8 6.5-11a6.5 6.5 0 0 0-13 0c0 3.2 2.5 6.5 6.5 11Z"/><circle cx="12" cy="10" r="2.2"/>'),
+  fit: wrap('<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>'),
+  layers: wrap('<path d="m12 4 8.5 4.5L12 13 3.5 8.5 12 4Z"/><path d="m3.5 13 8.5 4.5 8.5-4.5"/>'),
 };
 // Icons are constant markup from this file, so they are trusted (Raw) and can be interpolated directly.
 export const icon = name => raw(Object.hasOwn(icons, name) ? icons[name] : icons.dot); // lint-allow-raw: constant icon table

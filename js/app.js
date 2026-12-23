@@ -15,6 +15,7 @@ const feedback = lazy('feedback'), feedbackDetail = lazy('feedback', 'feedbackDe
 const venues = lazy('venues'), venueDetail = lazy('venues', 'venueDetail'), feeds = lazy('feeds'), feedDetail = lazy('feeds', 'feedDetail');
 const mapDataPage = lazy('mapdata'), healthPage = lazy('health'), errorsPage = lazy('errors'), moderationPage = lazy('moderation');
 const admins = lazy('admins'), search = lazy('search'), controls = lazy('controls'), system = lazy('system'), messagesPage = lazy('messages');
+const studio = lazy('studio'), studioVenue = lazy('studio', 'studioVenue');
 
 const routes = [
   [/^\/?$/, home, 'Home'],
@@ -31,6 +32,8 @@ const routes = [
   [/^\/moderation$/, moderationPage, 'Moderation', 'editor'],  // reporter ids and hidden report locations: editors and owners
   [/^\/venues$/, venues, 'Venues'],
   [/^\/venues\/([^/]+)$/, venueDetail, 'Venue'],
+  [/^\/studio$/, studio, 'Floor Plan Studio'],
+  [/^\/studio\/([^/]+)$/, studioVenue, 'Floor Plan Studio'],
   [/^\/feeds$/, feeds, 'Incident feeds'],
   [/^\/feeds\/([^/]+)$/, feedDetail, 'Incident feed'],
   [/^\/admins$/, admins, 'Admins'],
@@ -44,7 +47,7 @@ const NAV = [
   ['/', 'Home', 'home'], ['/activity', 'Activity', 'activity'],
   ['group', 'Records'],
   ['/users', 'Users', 'users'], ['/feedback', 'Feedback', 'feedback', 'feedback_new'], ['/reports', 'Reports', 'reports'], ['/moderation', 'Moderation', 'flag', null, 'editor'],
-  ['/health', 'Data health', 'pulse'], ['/map-data', 'Map data', 'map'], ['/venues', 'Venues', 'venues'], ['/feeds', 'Incident feeds', 'feeds'],
+  ['/health', 'Data health', 'pulse'], ['/map-data', 'Map data', 'map'], ['/venues', 'Venues', 'venues'], ['/studio', 'Floor Plan Studio', 'plan'], ['/feeds', 'Incident feeds', 'feeds'],
   ['group', 'Console'],
   ['/messages', 'Messages', 'message'], ['/controls', 'App controls', 'controls'], ['/system', 'System', 'system'], ['/errors', 'Errors', 'bug'], ['/admins', 'Admins', 'admins'],
 ];

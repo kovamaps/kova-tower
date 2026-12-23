@@ -2,6 +2,15 @@
 
 Tower uses the shared Kova version (semantic version plus a build number that only goes up). Releases are tagged `tower-v<version>`. Database migrations in `supabase/migrations/` are numbered separately.
 
+## Unreleased · Floor Plan Studio v1 (no migration)
+
+- New **Floor Plan Studio** (`#/studio`, in the sidebar and linked from Venues, each venue and Map data). Pick a venue (JFK, LGA and EWR are one click), start from the published indoor map, an IMDF archive, cell files or an empty floor, and draw building outlines, rooms, places, and elevators, escalators and stairs between floors. Floors can be added, renamed and reordered, with signs such as `3A` or `M` kept apart from the number the apps use and the whole-number IMDF order. Undo, snapping, keyboard drawing, coordinate editing, light and dark.
+- Checks run as you draw: broken shapes, missing floors, sources and licenses, and the OGC IMDF 1.0.0 rules this data can break. Selecting an issue goes to it. Every feature names its source, license and attribution; sources that name Apple, Google, Mapbox or another commercial map are refused.
+- Exports OGC IMDF 1.0.0 (`.zip` or one JSON file) and Kova cell files (`indoor_<row>_<col>.json`). Cells nobody edited come back byte for byte, edits touch only what changed, and export waits until every cell the plan reaches is loaded, so a file cannot wipe out what is already published. IMDF, cells and project files all read back.
+- Browser only: drafts autosave in `localStorage`, exports are downloads, and nothing is written to the database or published. The Content-Security-Policy `img-src` adds `tile.openstreetmap.org` and `basemap.nationalmap.gov` for the basemaps; the page sends its origin (no path) to those two hosts, as OpenStreetMap's tile policy asks.
+- Known gaps: the apps show floor 3A as "3.5" until they read `level:ref`; stairs drawn as lines are left out of IMDF links; no doors. See [docs/floor-plan-studio.md](docs/floor-plan-studio.md).
+- Tests: `tests/studio.test.mjs` and `tests/studio-page.test.mjs`; the page is in the page smoke test.
+
 ## Unreleased · UI overhaul (no migration)
 
 - New look for every page, both themes, desktop, collapsed sidebar and phone. Same routes, data, controls and roles; no schema, RPC or migration change. `styles.css` is rewritten as one set of tokens: Geist for text and Geist Mono for numbers, versions, coordinates, IDs and times; six font sizes and three weights; a 4px spacing grid; flat panels with hairlines instead of gradients, shadows and boxes inside boxes.

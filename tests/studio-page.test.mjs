@@ -1,0 +1,71 @@
+// Floor Plan Studio in jsdom: hostile venue and file text stays text, drafts save and come back, tools and floors
+// work from the page's own controls. Needs jsdom: npm install, then node tests/studio-page.test.mjs
+import { registerHooks } from 'node:module';
+import { JSDOM } from 'jsdom';
+
+const EVIL = '"><img src=x onerror="window.__xss=1">';
+const row = { short_name: EVIL, name: EVIL, kind: 'airport', latitude: 40.773, longitude: -73.873, radius_m: 300, enabled: true };
+globalThis.__rows = [row, { ...row, short_name: 'LGA', name: 'LaGuardia Airport' }];
+registerHooks({
+  resolve(spec, ctx, next) { const r = next(spec, ctx); return r.url.endsWith('/js/api.js') ? { ...r, url: 'data:text/javascript,' + encodeURIComponent('export const venues = async () => globalThis.__rows; export const venueOne = async s => globalThis.__rows.find(r => r.short_name === s) || null;') } : r; },
+});
+const { window } = new JSDOM('<!doctype html><html><body><main id="main"></main></body></html>', { url: 'https://tower.kovamaps.com/#/studio', pretendToBeVisual: true });
+for (const k of ['window', 'document', 'location', 'Node', 'Event', 'localStorage', 'Image', 'AbortController', 'requestAnimationFrame', 'cancelAnimationFrame']) Object.defineProperty(globalThis, k, { value: window[k], configurable: true, writable: true });
+globalThis.matchMedia = window.matchMedia = () => ({ matches: false }); globalThis.devicePixelRatio = 1; globalThis.confirm = () => true; globalThis.prompt = () => null;
+let served = {}; globalThis.fetch = async url => { const k = /indoor_(.+)\.json$/.exec(url)[1]; return k in served ? { ok: true, status: 200, text: async () => served[k] } : { ok: false, status: 404 }; };
+
+let passed = 0, failed = 0;
+const ok = (c, m) => { if (c) passed++; else { failed++; console.log('FAIL ' + m); } };
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const { default: studio, studioVenue } = await import('../js/pages/studio.js');
+const G = await import('../js/studio/geo.js');
+const notices = [], fails = [];
+let live = 0;
+async function page(fn, params = []) { const el = document.createElement('div'); document.querySelector('main').replaceChildren(el); const me = ++live; await fn({ el, params, query: {}, alive: () => me === live, title() {}, notice: t => notices.push(t), fail: e => fails.push(e) }); await wait(40); return el; }
+const audit = (el, m) => ok(!window.__xss && ![...el.querySelectorAll('*')].some(n => (n.tagName === 'IMG' && n.getAttribute('src') === 'x') || [...n.attributes].some(a => /^on/i.test(a.name))), m + ': no live markup from data');
+const click = (el, sel) => { const b = el.querySelector(sel); if (!b) throw new Error('no ' + sel); b.click(); };
+const set = (el, sel, v) => { const i = el.querySelector(sel); if (!i) throw new Error('no ' + sel); if (i.type === 'checkbox') i.checked = v; else i.value = v; i.dispatchEvent(new window.Event('change', { bubbles: true })); };
+const draft = k => JSON.parse(localStorage.getItem('tower-studio:' + k));
+
+let el = await page(studio); audit(el, 'picker');
+ok(el.querySelector('a[href="#/studio/LGA"]') && /JFK is not in/.test(el.textContent), 'the picker jumps to the airports that exist and says which do not');
+el = await page(studioVenue, [EVIL]); audit(el, 'editor with a hostile venue name');
+el = await page(studioVenue, ['nope']); ok(/not found/i.test(el.textContent), 'an unknown venue says so');
+
+// Start empty, add floors, draw without a pointer.
+el = await page(studioVenue, ['LGA']); ok(!el.querySelector('[data-start]').hidden, 'a new venue offers a start');
+click(el, '[data-start] [data-do=blank]');
+const addFloor = async s => { const f = el.querySelector('[data-form=floor]'); f.elements.short.value = s; f.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true })); await wait(20); };
+await addFloor('3'); await addFloor('3A'); await addFloor('3');
+ok(/already number 3/.test(notices.at(-1)), 'a second floor 3 is refused');
+click(el, '[data-do=add-here]'); await wait(20);
+set(el, '[data-k=name]', EVIL); await wait(20); audit(el, 'a hostile room name');
+set(el, '[data-k=coords]', '40.7,-73.8\n40.7 nonsense'); await wait(20); ok(/one corner per line/.test(notices.at(-1)), 'bad coordinates are refused');
+await wait(700); let d = draft('LGA'); ok(d.features.length === 1 && d.features[0].name === EVIL && d.floors.map(f => f.level).join() === '3,3.5' && d.features[0].floors[0] === d.floors[1].id, 'the draft saves itself, room on 3A');
+ok(d.features[0].geom.coordinates[0].length === 5, 'the refused coordinates changed nothing');
+click(el, '[data-do=undo]'); click(el, '[data-do=undo]'); await wait(700); ok(draft('LGA').features.length === 0, 'undo takes the room away again');
+click(el, '[data-do=redo]'); await wait(700); ok(draft('LGA').features.length === 1, 'redo brings it back');
+for (const t of ['details', 'checks', 'files', 'setup']) { click(el, `[role=tab][data-id=${t}]`); await wait(20); audit(el, 'the ' + t + ' tab'); ok(el.querySelector('[data-panel=side]').textContent.length > 40, t + ' has content'); }
+set(el, '[data-k="floor.level"]', '3'); await wait(20); ok(/already number 3/.test(notices.at(-1)), 'a floor cannot take another floor\'s number');
+
+// Published cells: loaded with their text kept, exported unchanged, and never overwritten unseen.
+const key = G.cellKey(...G.cellOf([-73.873, 40.773]));
+served = { [key]: JSON.stringify({ version: 0.6, elements: [{ type: 'node', id: 1, lat: 40.773, lon: -73.873, tags: { amenity: 'atm', name: EVIL, level: '3' } }] }) };
+click(el, '[role=tab][data-id=files]'); await wait(300); click(el, '[data-panel=side] [data-do=load]'); await wait(400);
+ok(/1 published cell: 1 feature added/.test(notices.at(-1)), 'loading says what it found (' + notices.at(-1) + ')'); audit(el, 'hostile cell text');
+await wait(700); ok(draft('LGA').base[key] === served[key], 'the published text is kept word for word');
+
+// The page redrawn (Tower's refresh button): the session, undo and all, is still there.
+el = await page(studioVenue, ['LGA']); ok(!el.querySelector('[data-do=undo]').disabled && el.querySelectorAll('[data-do=pick]').length > 0, 'a refresh keeps undo and the drawing');
+// Another tab saved the same draft: this one stops saving until told.
+window.dispatchEvent(Object.assign(new window.Event('storage'), { key: 'tower-studio:LGA', newValue: '{}' })); await wait(20);
+ok(/changed in another tab/.test(el.textContent), 'a change in another tab is noticed');
+const before = localStorage.getItem('tower-studio:LGA'); click(el, '[data-do=add-here]'); await wait(700); ok(localStorage.getItem('tower-studio:LGA') === before, 'and nothing is written over it');
+click(el, '[data-do=stale-keep]'); await wait(50); ok(localStorage.getItem('tower-studio:LGA') !== before, 'until this copy is chosen');
+// No room in the browser: the failure is shown, with a way out.
+const real = window.Storage.prototype.setItem; window.Storage.prototype.setItem = () => { throw new Error('quota'); }; click(el, '[data-do=add-here]'); await wait(700); window.Storage.prototype.setItem = real;
+ok(/no room left/.test(el.textContent) && el.querySelector('[data-alert] [data-do=project]'), 'a failed save says so and offers the project file');
+ok(!fails.length, 'no errors (' + fails.map(e => e.stack || e).join(' | ') + ')');
+
+console.log(`${passed} passed, ${failed} failed`);
+process.exit(failed ? 1 : 0);
