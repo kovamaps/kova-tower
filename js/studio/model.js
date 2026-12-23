@@ -1,7 +1,7 @@
 // Floor Plan Studio's own document: a venue, its floors, features and where each came from. It is neither IMDF nor
 // cell JSON; cells.js and imdf.js translate. Documents are never changed in place: every edit returns a new one.
 'use strict';
-import { finite, same, closeRing, polygonsOf } from './geo.js';
+import { finite, same, closeRing, polygonsOf, tooBig, ringProblem } from './geo.js';
 import { IMDF_CATEGORIES } from './imdf-categories.js';
 
 export const DOC_VERSION = 1;
@@ -89,6 +89,8 @@ const COMMERCIAL = /\b(apple|google|mapbox|tomtom|waze|bing|yandex|baidu|mapques
 export const forbiddenSource = s => { for (const k of ['name', 'attribution', 'url', 'note', 'license']) { const m = COMMERCIAL.exec(s?.[k] || ''); if (m) return m[0]; } return null; };
 
 // ---- Levels ------------------------------------------------------------------------------------------------------
+export const MAX_LEVEL = 200, MAX_FEATURES = 20000; // no venue comes near these; damaged files do
+export const goodLevel = n => Number.isFinite(n) && Math.abs(n) <= MAX_LEVEL;
 export const levelText = n => String(Object.is(n, -0) ? 0 : n);
 /** How the iOS app labels a floor number: 3 → "3", -1 → "B1". A floor's sign starts as this. */
 export const signOf = n => (n < 0 ? 'B' + levelText(-n) : levelText(n));
@@ -104,13 +106,14 @@ export function parseLevels(raw) {
       const m = /^([+-]?\d+(?:\.\d+)?)-([+-]?\d+(?:\.\d+)?)$/.exec(text);
       if (!m) continue;
       const lo = Math.min(+m[1], +m[2]), hi = Math.max(+m[1], +m[2]);
-      if (hi - lo <= 60) for (let v = lo; v <= hi; v++) out.add(v);
+      if (hi - lo <= 60) for (let i = 0; i <= hi - lo; i++) out.add(lo + i);
     }
   }
-  return [...out].map(n => (n === 0 ? 0 : n)).sort((a, b) => a - b);
+  return [...out].filter(goodLevel).map(n => (n === 0 ? 0 : n)).sort((a, b) => a - b);
 }
 /** The app's number for a floor from its sign: "3" → 3, "B1" → -1, "G" → 0, "3A" and "3M" → 3.5, else null. */
-export function levelFromSign(sign) {
+export function levelFromSign(sign) { const n = signLevel(sign); return n !== null && goodLevel(n) ? n : null; }
+function signLevel(sign) {
   const s = String(sign).trim().toUpperCase(); let m;
   if (/^-?\d+(\.\d+)?$/.test(s)) return Number(s);
   if ((m = /^B(\d+)$/.exec(s))) return -m[1];
@@ -178,7 +181,8 @@ export function newDoc(v) {
 // ---- Reading a saved document back -------------------------------------------------------------------------------
 // Drafts and project files are data from outside: anything unexpected is dropped or refused, never trusted.
 const text = (v, max = 500) => (typeof v === 'string' ? v.slice(0, max) : '');
-export function cleanGeometry(g) {
+export function cleanGeometry(g) { const out = readGeometry(g); return out && !tooBig(out) ? out : null; }
+function readGeometry(g) {
   if (!g || typeof g !== 'object') return null;
   const run = (r, min) => { if (!Array.isArray(r) || !r.every(finite)) return null; const out = r.map(p => [p[0], p[1]]); return out.length >= min ? out : null; };
   const rings = p => { if (!Array.isArray(p) || !p.length) return null; const out = p.map(r => run(r, 3)).map(r => r && closeRing(r)); return out.every(r => r && r.length >= 4) ? out : null; };
@@ -199,6 +203,38 @@ export function cleanStd(s) {
   if (Object.keys(p).length) out.props = p;
   return Object.keys(out).length > 1 ? out : null;
 }
+// IMDF records Studio has no tool for (doors, fixtures, walls…): the shape each must have, and the records it must name.
+const RECORDS = { opening: 'LineString', detail: 'LineString', fixture: 'Polygon', kiosk: 'Polygon', section: 'Polygon', geofence: 'Polygon', unit: 'Polygon', footprint: 'Polygon', anchor: 'Point', relationship: null };
+/** One of those records with everything unsafe or malformed gone, or null when it cannot be a valid record. */
+export function cleanRecord(f, src) {
+  if (!f || typeof f !== 'object' || !isUuid(f.id) || !Object.hasOwn(RECORDS, f.feature_type) || !f.properties || typeof f.properties !== 'object' || Array.isArray(f.properties)) return null;
+  const type = f.feature_type, shape = RECORDS[type], geometry = shape ? cleanGeometry(f.geometry) : null, p = structuredClone(f.properties);
+  if (shape && (!geometry || (shape === 'Polygon' ? !polygonsOf(geometry).length || ringProblem(geometry) : geometry.type !== shape))) return null;
+  if (Object.hasOwn(IMDF_CATEGORIES, type) && !IMDF_CATEGORIES[type].has(p.category)) return null;
+  const list = v => Array.isArray(v) && v.length > 0 && v.every(isUuid);
+  if (['opening', 'detail', 'fixture', 'kiosk', 'section', 'unit'].includes(type) && !isUuid(p.level_id)) return null;
+  if (type === 'anchor' && !isUuid(p.unit_id)) return null;
+  if (type === 'footprint' && !list(p.building_ids)) return null;
+  for (const k of ['anchor_id']) if (p[k] != null && !isUuid(p[k])) return null;
+  if (type !== 'footprint') for (const k of ['building_ids', 'level_ids', 'parents']) if (p[k] != null && !list(p[k])) return null;
+  if (type === 'relationship') {
+    const end = e => e && typeof e === 'object' && isUuid(e.id) && typeof e.feature_type === 'string', free = /^traversal(\.|$)/.test(p.category);
+    if (!['directed', 'undirected'].includes(p.direction) || (p.category === 'elevator' && p.direction !== 'undirected')) return null;
+    if (p.intermediary != null && !(Array.isArray(p.intermediary) && p.intermediary.every(end))) return null;
+    for (const k of ['origin', 'destination']) if (p[k] == null ? !free : !end(p[k])) return null;
+  }
+  for (const k of ['name', 'alt_name', 'short_name']) if (p[k] != null && (typeof p[k] !== 'object' || Array.isArray(p[k]) || !Object.keys(p[k]).length || Object.values(p[k]).some(v => typeof v !== 'string' || !v.trim()))) p[k] = null;
+  if (p.display_point != null) { const g = cleanGeometry(p.display_point); p.display_point = g?.type === 'Point' ? g : null; }
+  if (p.address_id != null) p.address_id = null; // addresses are not kept
+  return { id: f.id, type: 'Feature', feature_type: type, geometry, properties: p, src };
+}
+/** The records a kept record names: [[id, feature type or null for any], ...]. */
+export function recordLinks({ properties: p }) {
+  const out = [], add = (v, t) => { for (const id of Array.isArray(v) ? v : v == null ? [] : [v]) out.push([id, t]); };
+  add(p.level_id, 'level'); add(p.level_ids, 'level'); add(p.unit_id, 'unit'); add(p.anchor_id, 'anchor'); add(p.building_ids, 'building'); add(p.parents, null);
+  for (const e of [p.origin, ...(p.intermediary || []), p.destination]) if (e) out.push([e.id, e.feature_type]);
+  return out;
+}
 const uuids = o => (o && typeof o === 'object' ? Object.fromEntries(Object.entries(o).filter(([k, v]) => k.length < 120 && isUuid(v))) : null);
 export function readDoc(raw) {
   if (!raw || typeof raw !== 'object' || raw.v !== DOC_VERSION || !raw.venue || !Array.isArray(raw.features) || !Array.isArray(raw.floors)) throw new Error('This is not a Floor Plan Studio project, or it was made by a newer version.');
@@ -207,10 +243,11 @@ export function readDoc(raw) {
   doc.venue.category = Object.hasOwn(VENUE_CATEGORIES, v.category) ? v.category : '';
   for (const k of ADDRESS_FIELDS) doc.venue.address[k] = text(v.address?.[k], 200);
   if (isUuid(v.id)) doc.venue.id = v.id;
+  if (raw.features.length > MAX_FEATURES || raw.floors.length > MAX_LEVEL) throw new Error('The project has more in it than any venue could. It is damaged.');
   const ids = new Set();
   for (const f of raw.floors) {
-    if (!f || !isUuid(f.id) || ids.has(f.id) || !Number.isFinite(f.level) || !Number.isInteger(f.ordinal)) throw new Error('A floor in the project is damaged.');
-    ids.add(f.id); doc.floors.push({ id: f.id, level: f.level, ordinal: f.ordinal, short: text(f.short, 20), name: text(f.name, 100), outdoor: f.outdoor === true, category: text(f.category, 40) || 'unspecified', ...(uuids(f.imdf) ? { imdf: uuids(f.imdf) } : {}) });
+    if (!f || !isUuid(f.id) || ids.has(f.id) || !goodLevel(f.level) || !goodLevel(f.ordinal) || !Number.isInteger(f.ordinal)) throw new Error('A floor in the project is damaged.');
+    ids.add(f.id); doc.floors.push({ id: f.id, level: f.level, ordinal: f.ordinal, short: text(f.short, 20), name: text(f.name, 100), ...(typeof f.sign0 === 'string' ? { sign0: f.sign0.slice(0, 20) } : {}), outdoor: f.outdoor === true, category: text(f.category, 40) || 'unspecified', ...(uuids(f.imdf) ? { imdf: uuids(f.imdf) } : {}) });
   }
   doc.floors.sort(byLevel);
   if (raw.sources && typeof raw.sources === 'object') for (const [k, s] of Object.entries(raw.sources)) if (/^[\w-]{1,60}$/.test(k) && s && typeof s === 'object') doc.sources[k] = Object.fromEntries(SOURCE_FIELDS.map(n => [n, text(s[n])]));
@@ -224,7 +261,10 @@ export function readDoc(raw) {
   }
   doc.removed = (Array.isArray(raw.removed) ? raw.removed : []).map(osm).filter(Boolean);
   if (raw.base && typeof raw.base === 'object') for (const [k, b] of Object.entries(raw.base)) if (/^-?\d+_-?\d+$/.test(k) && (b === null || typeof b === 'string')) doc.base[k] = b;
-  doc.extra = (Array.isArray(raw.extra) ? raw.extra : []).filter(f => f && typeof f === 'object' && typeof f.feature_type === 'string' && isUuid(f.id));
+  for (const x of Array.isArray(raw.extra) ? raw.extra : []) {
+    let src = x?.src; if (typeof src !== 'string' || !Object.hasOwn(doc.sources, src)) { src = 'kept'; doc.sources.kept ||= { name: '', license: '', attribution: '', url: '', collected: '', note: 'Records kept from an IMDF file' }; }
+    const f = cleanRecord(x, src); if (f) doc.extra.push(f); else dropped++;
+  }
   if (Object.hasOwn(doc.sources, raw.src)) doc.src = raw.src;
   return { doc, dropped };
 }

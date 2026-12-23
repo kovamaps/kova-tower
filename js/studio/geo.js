@@ -38,6 +38,11 @@ export function bboxOf(g) {
   for (const run of runsOf(g)) for (const [x, y] of run) { if (x < b[0]) b[0] = x; if (y < b[1]) b[1] = y; if (x > b[2]) b[2] = x; if (y > b[3]) b[3] = y; }
   return b;
 }
+/** Larger than any building: a shape this wide or detailed is damaged data, and walking its cells or edges would hang the page. */
+export function tooBig(g) {
+  if (runsOf(g).reduce((n, r) => n + r.length, 0) > 5000) return true;
+  const b = bboxOf(g); return b[2] - b[0] > .2 || b[3] - b[1] > .2;
+}
 export const joinBoxes = boxes => boxes.reduce((a, b) => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])], [Infinity, Infinity, -Infinity, -Infinity]);
 export const boxesTouch = (a, b) => a[0] <= b[2] && b[0] <= a[2] && a[1] <= b[3] && b[1] <= a[3];
 
@@ -175,6 +180,24 @@ export function overlaps(a, b, tol = .1) {
   return probe(A, B) || probe(B, A) || deepIn(f.to(insidePoint(a)), B, tol) || deepIn(f.to(insidePoint(b)), A, tol);
 }
 
+/** What is wrong with a polygon's rings, or ''. */
+export function ringProblem(g) {
+  const polys = polygonsOf(g), solid = r => ({ type: 'Polygon', coordinates: [r] });
+  for (const p of polys) for (const r of p) {
+    if (!r.every(finite)) return 'has a corner that is not a position on Earth';
+    if (r.length < 4 || !same(r[0], r.at(-1))) return 'is not closed: its last corner must be its first';
+    if (selfIntersects(r)) return 'crosses or doubles back on itself';
+    if (areaM2(r) < .01) return 'has no area';
+  }
+  for (const [outer, ...holes] of polys) {
+    if (holes.some(h => !covers(solid(outer), solid(h), .001))) return 'has a hole that reaches outside it';
+    if (holes.some((h, i) => holes.slice(i + 1).some(k => overlaps(solid(h), solid(k), .001)))) return 'has holes that overlap';
+    if (holes.length && areaM2(outer) - holes.reduce((n, h) => n + areaM2(h), 0) < .01) return 'has no area';
+  }
+  if (polys.some((a, i) => polys.slice(i + 1).some(b => overlaps({ type: 'Polygon', coordinates: a }, { type: 'Polygon', coordinates: b }, .001)))) return 'has parts that overlap';
+  return '';
+}
+
 /** The convex hull of positions as a closed counterclockwise ring, grown by `grow` metres. */
 export function hull(points, grow = 0) {
   if (!points.length) return null;
@@ -203,7 +226,7 @@ export function cellsTouching(b) {
 }
 /** The cells under a circle: what to load for a venue. */
 export function cellsAround([lon, lat], radius) {
-  const dy = radius / M_PER_DEG, dx = dy / Math.cos(lat * RAD), out = [];
+  const dy = radius / M_PER_DEG, dx = dy / Math.max(.05, Math.cos(lat * RAD)), out = [];
   const [r0, c0] = cellOf([lon - dx, lat - dy]), [r1, c1] = cellOf([lon + dx, lat + dy]);
   for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) out.push(cellKey(r, c));
   return out;

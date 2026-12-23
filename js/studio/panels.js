@@ -41,13 +41,13 @@ export function floorsPanel(S) {
       <div class="row"><button type="button" class="sm" data-do="floor-up" data-k="floor-up" ${raw(i === doc.floors.length - 1 ? 'disabled' : '')}>Move up</button><button type="button" class="sm" data-do="floor-down" data-k="floor-down" ${raw(i === 0 ? 'disabled' : '')}>Move down</button><button type="button" class="sm danger" data-do="floor-remove" data-k="floor-remove">Delete floor</button></div>
     </div></details>` : ''}`;
 }
-const LIMIT = 300;
+export const LIMIT = 300;
 export function listPanel(S) {
   const q = S.filter.trim().toLowerCase(), all = S.doc.features.filter(f => (f.type === 'outline' ? S.floor !== 'none' : S.floor === 'none' ? !f.floors.length : f.floors.includes(S.floor)));
   const rows = all.filter(f => !q || (labelOf(f) + ' ' + f.ref + ' ' + (kindOf(f)?.label || '')).toLowerCase().includes(q)).sort((a, b) => (a.type === 'outline' ? 0 : 1) - (b.type === 'outline' ? 0 : 1) || labelOf(a).localeCompare(labelOf(b), undefined, { numeric: true }));
   return html`<div class="card-head"><h2>On this floor</h2><span class="small muted mono">${rows.length}</span></div>
     <input type="search" data-filter data-k="filter" value="${S.filter}" placeholder="Filter by name or kind" aria-label="Filter features">
-    ${rows.length ? html`<ul class="feature-list" data-scroll="list">${rows.slice(0, LIMIT).map(f => html`<li><button type="button" data-do="pick" data-id="${f.id}" data-k="f-${f.id}" aria-pressed="${S.sel.includes(f.id)}"><i class="swatch ${tone(f)}"></i><span class="grow">${labelOf(f)}</span><span class="muted">${labelOf(f) === kindOf(f)?.label ? '' : kindOf(f)?.label}</span></button></li>`)}</ul>${rows.length > LIMIT ? html`<p class="footnote">${rows.length - LIMIT} more. Filter to find them.</p>` : ''}` : html`<p class="muted small">${q ? 'Nothing matches.' : 'Nothing drawn here yet.'}</p>`}`;
+    ${rows.length ? html`<ul class="feature-list" data-scroll="list">${rows.slice(0, S.listed || LIMIT).map(f => html`<li><button type="button" data-do="pick" data-id="${f.id}" data-k="f-${f.id}" aria-pressed="${S.sel.includes(f.id)}"><i class="swatch ${tone(f)}"></i><span class="grow">${labelOf(f)}</span><span class="muted">${labelOf(f) === kindOf(f)?.label ? '' : kindOf(f)?.label}</span></button></li>`)}</ul>${rows.length > (S.listed || LIMIT) ? html`<button type="button" class="sm" data-do="list-more" data-k="list-more">Show ${Math.min(LIMIT, rows.length - (S.listed || LIMIT))} more of ${rows.length}</button>` : ''}` : html`<p class="muted small">${q ? 'Nothing matches.' : 'Nothing drawn here yet.'}</p>`}`;
 }
 /** The color family of a feature, shared by the map and the list. */
 export function tone(f) {
@@ -66,7 +66,7 @@ export function detailsPanel(S) {
     <dl class="kv keys"><dt><kbd>V</kbd></dt><dd>Select and move</dd><dt><kbd>R</kbd> <kbd>P</kbd></dt><dd>Rectangle, polygon</dd><dt><kbd>L</kbd> <kbd>O</kbd></dt><dd>Line, point</dd><dt><kbd>Space</kbd></dt><dd>Hold to pan while drawing</dd><dt><kbd>Shift</kbd></dt><dd>Keep a side square</dd><dt><kbd>Alt</kbd></dt><dd>Turn snapping off</dd><dt><kbd>Enter</kbd></dt><dd>Finish a shape</dd><dt><kbd>⌫</kbd></dt><dd>Remove the last corner, or the selection</dd></dl>`;
   const floorBoxes = html`<fieldset class="floors"><legend>Floors</legend>${doc.floors.map(x => { const n = chosen.filter(f => f.floors.includes(x.id)).length; return html`<label class="inline"><input type="checkbox" data-set="on-floor" data-id="${x.id}" data-k="on-${x.id}" ${raw(n === chosen.length ? 'checked' : '')} ${raw(n && n < chosen.length ? 'data-some' : '')}><span class="mono">${x.short}</span></label>`; })}</fieldset>`;
   const same = k => (chosen.every(f => f[k] === chosen[0][k]) ? chosen[0][k] : ''), src = same('src');
-  const sourceField = html`<label>Source<select data-set="src" data-k="src">${src ? '' : html`<option value="" selected disabled>${chosen.length > 1 ? 'Different sources' : 'Choose a source'}</option>`}${sources.map(([k, s]) => opt(k, s.name || 'Unnamed source', src))}</select></label>${src && doc.sources[src] ? html`<p class="footnote">${LICENSES[doc.sources[src].license] || 'No license set.'} ${doc.sources[src].attribution} <button type="button" class="ghost sm" data-do="tab" data-id="setup">Edit sources</button></p>` : ''}`;
+  const sourceField = html`<label>Source<select data-set="src" data-k="src">${src ? '' : html`<option value="" selected disabled>${chosen.length > 1 ? 'Different sources' : 'Choose a source'}</option>`}${sources.map(([k, s]) => opt(k, s.name || 'Unnamed source', src))}</select></label>${src && doc.sources[src] ? html`<p class="footnote">${LICENSES[doc.sources[src].license] || 'No license set'}${doc.sources[src].attribution ? ' · ' + doc.sources[src].attribution : ''}. <button type="button" class="ghost sm" data-do="tab" data-id="setup">Edit sources</button></p>` : ''}`;
   const actions = html`<div class="row"><button type="button" class="sm" data-do="duplicate" data-k="duplicate">${icon('copy')}Duplicate</button><button type="button" class="sm" data-do="zoom-sel" data-k="zoom-sel">Zoom to</button><button type="button" class="sm danger" data-do="remove" data-k="remove">${icon('trash')}Delete</button></div>
     ${doc.floors.length > 1 && chosen.some(f => f.type !== 'outline') ? html`<label>Copy to floor<select data-set="copy-to" data-k="copy-to"><option value="">Choose a floor</option>${doc.floors.filter(x => x.id !== S.floor).map(x => opt(x.id, `${x.short} ${x.name}`.trim()))}</select></label>` : ''}`;
   if (chosen.length > 1) return html`<h2>${chosen.length} selected</h2>${chosen.every(f => f.type !== 'outline') ? floorBoxes : ''}${sourceField}${actions}`;
@@ -124,7 +124,7 @@ export function filesPanel(S) {
 // ---- Setup: the venue and where drawings come from ------------------------------------------------------------------------
 const ADDRESS = { address: 'Address, or the venue name', locality: 'City', province: 'State (ISO 3166-2)', country: 'Country', postal_code: 'Postal code' };
 export function setupPanel(S) {
-  const { doc } = S, v = doc.venue, used = new Map(); for (const f of doc.features) used.set(f.src, (used.get(f.src) || 0) + 1);
+  const { doc } = S, v = doc.venue, used = new Map(); for (const f of [...doc.features, ...doc.extra]) used.set(f.src, (used.get(f.src) || 0) + 1);
   return html`<h2>Setup</h2>
     <section><h3>Venue</h3><label>IMDF category<select data-set="venue.category" data-k="venue.category">${v.category ? '' : html`<option value="" selected disabled>Choose one</option>`}${Object.entries(VENUE_CATEGORIES).map(([k, l]) => opt(k, l, v.category))}</select></label>
       <div class="address">${ADDRESS_FIELDS.map(k => field(ADDRESS[k], 'address.' + k, v.address[k]))}</div>

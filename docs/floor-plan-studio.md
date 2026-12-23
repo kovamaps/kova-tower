@@ -31,7 +31,7 @@ The iOS and web apps do not read `level:ref` yet, so floor 3A shows as "3.5" in 
 
 ## Sources and licenses
 
-Every feature names a source with a license and an attribution; exports are blocked without them. Accepted licenses are the list in `model.js` (ODbL, CC0, CC BY, CDLA, PDDL, US public domain, Kova's own survey, written venue permission). A source that names Apple, Google, Mapbox or another commercial map is refused whatever license it claims. This is a check on what people *write*: it cannot see what someone traced. The only basemaps are OpenStreetMap and USGS imagery. Choosing USGS makes it the default source for new drawings.
+Every feature names a source with a license and an attribution; exports are blocked without them. Accepted licenses are the list in `model.js` (ODbL, CC0, CC BY, CDLA, PDDL, US public domain, Kova's own survey, written venue permission). A source that names Apple, Google, Mapbox or another commercial map is refused whatever license it claims. A cell that says only `source=Google Maps` is refused too; any other bare `source` tag on a published element is an OpenStreetMap mapper's note and is left alone. An IMDF file, or a cell file that does not say it is OpenStreetMap data, has to have its source filled in. This is a check on what people *write*: it cannot see what someone traced. The only basemaps are OpenStreetMap and USGS imagery. Choosing USGS makes it the default source for new drawings.
 
 IMDF carries this in the extension member; cell files carry `source`, `source:license`, `source:attribution`, `source:url` and `source:date` tags on drawn elements.
 
@@ -45,6 +45,9 @@ Publishing a cell replaces the whole file, so:
 - an edit changes only the tags Studio owns, in each cell's own copy of the element (neighbouring cells hold copies that differ);
 - 63-bit element ids are kept as text, never as JavaScript numbers;
 - export is blocked until every cell the plan reaches has been loaded, and asks first if a published cell changed since;
+- a floor's sign read from one element is not written onto the others: `level:ref` changes only when you change the sign or the element's floors;
+- element ids in other files (IMDF, `--single` output) are matched to published elements only when they are plainly the same thing, so equal numbers never edit or delete the wrong one;
+- a published way that becomes a different element type (a room given a hole) gets an id of its own;
 - a new element gets a negative id made from its Studio ID, so exporting twice gives the same file.
 
 An element belongs to every cell whose box, widened by 0.002°, its bounding box touches, as in kova-maps-ios `Scripts/fetch_indoor_venues.py`.
@@ -63,12 +66,15 @@ An element belongs to every cell whose box, widened by 0.002°, its bounding box
 
 The venue shape is the convex hull of everything plus 10 m. IDs are v4-shaped UUIDs derived from Studio's own, or the ones an imported file had. A place with no room under it is left out and listed; "Add building-shaped areas" draws the missing floor area as a normal, editable feature.
 
-Each record carries a `kova_studio` member, declared in the manifest as `imdf:extension:kova-maps:studio#1.0.0`. It holds the Studio feature, its source and its map element, so an export reads back as the same features. If another tool changed the category or name, the change wins.
+Each record carries a `kova_studio` member, declared in the manifest as `imdf:extension:kova-maps:studio#1.0.0`. It holds the Studio feature, its source and its map element, so an export reads back as the same features. If another tool changed the category or name, the change wins, in the cell files too.
+
+Doors, fixtures, walls and other records Studio has no tool for are kept and written back while the floors, rooms and buildings they name are still there. Malformed ones are skipped on import, and both cases are reported.
 
 **With `imdf_to_indoor.py`** (kova-maps-ios): it reads the strict export, but it uses the ordinal as the floor number (3A becomes 4), and drops standard categories it does not know (`boardinggate.aircraft`, `baggageclaim`, `privatelounge`, `taxi` …). The "Kova importer" format writes its `gate` category, which is not valid OGC. Export Kova cells directly when the target is the apps.
 
 ## Limits
 
+- Shapes over 0.2° or 5,000 corners, floor numbers past ±200 and files with over 20,000 features are treated as damaged.
 - One shape per connector on all its floors; no doors (openings), so stairs and escalators link room to room.
 - An imported level's own polygon is replaced by the building outline.
 - The validator covers the rules in OGC's list that this data can break. It is not Apple's IMDF Sandbox; run a file through that before giving it to Apple.

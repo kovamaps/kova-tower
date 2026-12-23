@@ -2,7 +2,7 @@
 // No dependencies: node tests/studio.test.mjs
 import * as M from '../js/studio/model.js';
 import * as G from '../js/studio/geo.js';
-import { importCells, importElements, exportCells, parseCell, cellFile, cellKeyOf, hiddenIn } from '../js/studio/cells.js';
+import { importCells, importElements, exportCells, parseCell, cellFile, cellKeyOf, hiddenIn, openProject } from '../js/studio/cells.js';
 import { buildImdf, imdfFiles, imdfJson, readImdf, importImdf, EXT, EXTENSION } from '../js/studio/imdf.js';
 import { checkDoc, checkImdf, floorAreasNeeded, ringProblem } from '../js/studio/validate.js';
 import { readZip, writeZip } from '../js/studio/zip.js';
@@ -207,6 +207,71 @@ eq([cellKeyOf('x/indoor_6795_-12312.json'), cellKeyOf('indoor.json'), cellFile('
   const hurt = bytes.slice(); hurt[40] ^= 1; for (const [b, m] of [[hurt, 'a damaged ZIP'], [bytes.subarray(0, 60), 'a cut-off ZIP']]) { let e = null; try { await readZip(b); } catch (x) { e = x; } ok(/cannot be read/.test(e?.message), m + ' is refused'); }
 }
 { for (const [k, c] of Object.entries({ ...M.CATEGORIES, ...M.CONNECTORS })) for (const t of ['unit', 'amenity', 'occupant']) if (c[t]) ok(IMDF_CATEGORIES[t].has(c[t]), `${k}: ${c[t]} is an IMDF ${t} category`); ok(Object.values(M.SHOPS).every(v => IMDF_CATEGORIES.occupant.has(v)) && Object.keys(M.VENUE_CATEGORIES).every(v => IMDF_CATEGORIES.venue.has(v)), 'shop and venue categories are IMDF ones'); }
+{ // Found by random edits and damaged files
+  const { doc } = importCells(blank(), around({ [KEY]: cell([terminal, node(7, at(0, 0), { highway: 'elevator', level: '3' })]) })), lift = doc.features.find(f => f.cat === 'elevator');
+  const out = JSON.parse(exportCells(M.updateFeature(doc, lift.id, { ref: 'E1' })).files.find(f => f.key === KEY).text).elements.find(e => e.id === 7);
+  eq(out.tags, { highway: 'elevator', level: '3', ref: 'E1' }, 'numbering a published elevator adds the number and nothing else');
+  throws(() => readImdf([{ name: 'unit.geojson', text: '{"type":"FeatureCollection","features":{"a":1}}' }]), /not a list/, 'IMDF features that are not a list are refused in words');
+  throws(() => openProject({ ...doc, base: { ...doc.base, [KEY]: '{"elements":' } }), /published cells saved/, 'a project with damaged cells is refused when opened');
+}
+// ---- Review round 1 -----------------------------------------------------------------------------------------------------
+const atm = (id, x, tags = {}) => node(id, at(x, 0), { amenity: 'atm', level: '1', ...tags }), OSM = { osm_base: '2026-12-01T00:00:00Z' };
+const cellOut = d => JSON.parse(exportCells(d).files.find(f => f.key === KEY).text).elements;
+{ // Element numbers in a file that is not a published cell never stand for published elements.
+  let d = importElements(blank(), cell([atm(1, 0, { name: 'A' })], OSM), 'a.json').doc; d = M.removeFeatures(d, [d.features[0].id]);
+  d = importCells(d, around({ [KEY]: cell([atm(1, 20, { name: 'B' })]) })).doc;
+  eq([d.features.map(f => f.name), cellOut(d).length, exportCells(d).removed], [['B'], 1, 0], 'deleting a feature from another file deletes nothing published');
+  let e = importElements(blank(), cell([atm(1, 0, { name: 'A' })], OSM), 'a.json').doc; e = importCells(e, around({ [KEY]: cell([atm(1, 20, { name: 'B' })]) })).doc;
+  eq([e.features.map(f => [f.name, !!f.osm]), exportCells(e).changed, cellOut(e).map(x => x.tags.name).sort(), new Set(cellOut(e).map(x => x.id)).size], [[['A', false], ['B', true]], 0, ['A', 'B'], 2], 'the same number for two things makes two things');
+  let g = importCells(blank(), around({ [KEY]: cell([atm(1, 20, { name: 'B' })]) })).doc; g = importElements(g, cell([atm(1, 0, { name: 'A' }), atm(1, 20, { name: 'B' })], OSM), 'a.json').doc;
+  eq([g.features.map(f => f.name), exportCells(g).changed], [['B', 'A'], 0], 'in either order, and the same thing is not added twice');
+  let h = importCells(blank(), around({ [KEY]: cell([atm(1, 20, { name: 'B' })]) })).doc; h = M.removeFeatures(h, [h.features[0].id]); eq([exportCells(h).removed, cellOut(h)], [1, []], 'a published feature can still be deleted');
+}
+{ // A sign read from one element is not written onto its neighbours.
+  const text = cell([atm(1, 0, { 'level:ref': 'G' }), atm(2, 20)]); let d = importCells(blank(), around({ [KEY]: text })).doc;
+  eq([d.floors[0].short, exportCells(d).changed, exportCells(d).files.find(f => f.key === KEY).text === text], ['G', 0, true], 'an unedited cell with one signed element is untouched');
+  d = M.updateFloor(d, d.floors[0].id, { short: 'L' }); eq(cellOut(d).map(e => e.tags['level:ref']), ['L', 'L'], 'changing the sign writes it');
+  d = openProject(JSON.parse(JSON.stringify(importCells(blank(), around({ [KEY]: text })).doc))).doc; eq(exportCells(d).changed, 0, 'also after the draft is saved and read back');
+}
+{ // Damaged numbers and shapes end quickly.
+  eq([M.parseLevels('9007199254740992-9007199254740992'), M.parseLevels('1e9'), M.parseLevels('99999'), M.parseLevels('-1-1'), M.levelFromSign('99999')], [[], [], [], [-1, 0, 1], null], 'impossible floor numbers are not floors');
+  const world = { type: 'Polygon', coordinates: [[[-179, -89], [179, -89], [179, 89], [-179, 89], [-179, -89]]] };
+  const r = importElements(blank(), cell([way(1, world, { indoor: 'room', level: '1' })], OSM)); eq([r.added, r.kept, M.cleanGeometry(world)], [0, 1, null], 'a room as large as the world is not read');
+  ok(checkDoc(M.addFeature(blank(), M.makeFeature('unit', 'room', world))).issues.some(i => i.code === 'too-big'), 'and the checks name one');
+}
+{ // Where a file says it came from.
+  const load = tags => importCells(blank(), around({ [KEY]: cell([atm(1, 0, tags)]) })).doc, codes = d => checkDoc(d).issues.filter(i => i.level === 'error' && i.for === 'both').map(i => i.code);
+  ok(codes(load({ source: 'Google Maps' })).includes('source-forbidden') && checkDoc(load({ source: 'Google Maps' })).errors.cells > 0, 'a cell that names Google Maps is refused, license or not');
+  eq([load({ source: 'survey' }).features[0].src, load({ source: 'Bing' }).features[0].src, exportCells(load({ source: 'survey' })).changed], ['osm', 'osm', 0], 'an OpenStreetMap mapper\'s own note is left alone');
+  ok(codes(load({ 'source:attribution': 'Someone' })).includes('license'), 'half a source has to be completed');
+  const u = importElements(blank(), cell([atm(1, 0)]), 'mystery.json').doc; ok(u.features[0].src !== 'osm' && codes(u).includes('source') && codes(u).includes('license'), 'a file of unknown origin has to be explained');
+  eq(importElements(blank(), cell([atm(1, 0)], OSM), 'x.json').doc.features[0].src, 'osm', 'one from the pipeline does not');
+}
+{ // IMDF records Studio cannot edit: kept when sound, dropped when not, never a crash.
+  const built = checkDoc(plan().d).imdf, id = n => M.stableUuid('kept', n), files = extra => [...imdfFiles(built, 'x'), { name: 'more.json', text: JSON.stringify({ type: 'FeatureCollection', features: extra }) }];
+  const rec = (n, type, geometry, properties) => ({ id: id(n), type: 'Feature', feature_type: type, geometry, properties }), door = { type: 'LineString', coordinates: [at(0, -10), at(2, -10)] }, level = built.data.level[0].id, units = built.data.unit.map(u => ({ id: u.id, feature_type: 'unit' }));
+  const read = extra => importImdf(blank(), readImdf(files(extra)), 'other.zip').doc;
+  eq(read([rec(1, 'opening', door, { category: 'pedestrian' }), rec(2, 'relationship', null, { category: 'stairs', direction: 'undirected', origin: units[0], destination: units[1], intermediary: 1 }), rec(3, 'opening', null, { category: 'pedestrian', level_id: level }), rec(4, 'fixture', door, { category: 'wall', level_id: level })]).extra, [], 'incomplete or malformed records are skipped');
+  let d = read([rec(1, 'opening', door, { category: 'pedestrian', level_id: level })]); const c = checkDoc(d);
+  eq([d.extra.length, c.imdf.data.opening.length, 'src' in c.imdf.data.opening[0], c.issues.filter(i => /license|source/.test(i.code)).length > 0], [1, 1, false, true], 'a sound door is kept, and its source has to be named');
+  const k = d.extra[0].src; d = { ...d, sources: { ...d.sources, [k]: { ...M.SOURCE_PRESETS.survey } } }; const c2 = checkDoc(d); eq([c2.errors.imdf, c2.imdf.data.opening[0][EXT].source.license], [0, 'LicenseRef-Kova-Survey'], 'then it exports with it');
+  const gone = checkDoc(M.removeFloor(d, d.floors.find(f => Object.values(f.imdf || {}).includes(level)).id)); eq([gone.imdf.data.opening.length, gone.errors.imdf, gone.issues.some(i => i.code === 'kept-out')], [0, 0, true], 'a door whose floor is deleted goes with it, and is named');
+  eq(openProject(JSON.parse(JSON.stringify({ ...d, extra: [...d.extra, { id: id(9), feature_type: 'opening', properties: {} }] }))).doc.extra.length, 1, 'a project cannot bring one in damaged');
+}
+{ // Holes.
+  const holed = (...holes) => ({ type: 'Polygon', coordinates: [box(0, 0, 20, 20).coordinates[0], ...holes.map(h => h.coordinates[0])] });
+  eq([ringProblem(holed(box(5, 5, 5, 5))), /outside/.test(ringProblem(holed(box(40, 40, 5, 5)))), /outside/.test(ringProblem(holed(box(15, 5, 10, 5)))), /overlap/.test(ringProblem(holed(box(5, 5, 5, 5), box(7, 7, 5, 5)))), /area/.test(ringProblem(holed(box(0, 0, 20, 20))))], ['', true, true, true, true], 'holes must be inside and apart');
+  let d = importCells(blank(), around({ [KEY]: cell([way(3, box(0, 0, 20, 20), { indoor: 'room', level: '1', wheelchair: 'yes' }), { type: 'relation', id: 3, tags: { type: 'route' }, members: [] }]) })).doc;
+  d = M.updateFeature(d, d.features[0].id, { geom: holed(box(5, 5, 5, 5)) }); const out = cellOut(d), rel = out.find(e => e.tags.type === 'multipolygon');
+  eq([out.length, out.some(e => e.type === 'way'), rel.type, rel.id !== 3, rel.tags.wheelchair, exportCells(d).missing], [2, false, 'relation', true, 'yes', []], 'a room given a hole becomes a relation with an id of its own');
+}
+{ // A category changed in another tool wins, in Studio and in cells.
+  const built = checkDoc(plan().d).imdf, data = structuredClone(built.data);
+  data.amenity.find(a => a.properties.category === 'atm').properties.category = 'information'; data.occupant.find(o => o.properties.name.en === 'Diner').properties.category = 'cafe';
+  const d = importImdf(blank(), { data }).doc; eq([d.features.some(f => f.cat === 'atm'), d.features.some(f => f.type === 'place' && f.cat === 'information'), feature(d, 'Diner').cat], [false, true, 'cafe'], 'pins and tenants take the new category');
+  data.amenity.filter(a => a[EXT].derived && a.properties.category === 'restroom').forEach(a => { a.properties.category = 'information'; });
+  ok(importImdf(blank(), { data }).doc.features.some(f => f.type === 'unit' && f.cat === 'information'), 'a room takes its pin\'s');
+}
 
 console.log(`${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

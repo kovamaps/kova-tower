@@ -4,9 +4,9 @@
 import { html, qs, qsa, href } from '../util.js';
 import * as api from '../api.js';
 import { icon } from '../icons.js';
-import { bboxOf, joinBoxes, cellsAround, toWorld, frame, mapGeometry, round7, polygonsOf } from '../studio/geo.js';
+import { bboxOf, joinBoxes, cellsAround, toWorld, frame, tooBig, mapGeometry, round7, polygonsOf } from '../studio/geo.js';
 import * as M from '../studio/model.js';
-import { importCells, importElements, exportCells, cellFile, cellKeyOf } from '../studio/cells.js';
+import { openProject, importCells, importElements, exportCells, cellFile, cellKeyOf } from '../studio/cells.js';
 import { importImdf, readImdf, imdfFiles, imdfJson } from '../studio/imdf.js';
 import { checkDoc, floorAreasNeeded } from '../studio/validate.js';
 import { readZip, writeZip } from '../studio/zip.js';
@@ -37,11 +37,14 @@ export default async function studio(ctx) {
 // A session outlives a redraw of the page (Tower's refresh button, coming back to the tab), so undo and the view stay.
 const sessions = new Map();
 let open = null; // the editor on screen
+// Where a venue is comes from Tower's record, not from a file.
+const placed = (doc, v) => ({ ...doc, venue: { ...doc.venue, name: v.name, kind: v.kind, lat: +v.latitude, lon: +v.longitude, radius: +v.radius_m || 200 } });
+const elsewhere = S => store.get(DRAFT + S.key) !== S.saved; // another tab saved this draft since we last read or wrote it
 function sessionFor(venue) {
-  const key = venue.short_name; if (sessions.has(key)) return sessions.get(key);
+  const key = venue.short_name; if (sessions.has(key)) { const S = sessions.get(key); if (elsewhere(S)) S.stale = true; return S; }
   let doc = M.newDoc(venue), problem = '';
   const saved = store.get(DRAFT + key);
-  if (saved) try { const r = M.readDoc(JSON.parse(saved)); doc = { ...r.doc, venue: { ...r.doc.venue, name: venue.name, kind: venue.kind, lat: +venue.latitude, lon: +venue.longitude, radius: +venue.radius_m || 200 } }; if (r.dropped) problem = `${plural(r.dropped, 'damaged feature was', 'damaged features were')} left out of the saved draft.`; } catch (e) { problem = 'The saved draft could not be read, so it was set aside. ' + e.message; try { store.set(DRAFT + key + ':damaged', saved); } catch {} }
+  if (saved) try { const r = openProject(JSON.parse(saved)); doc = placed(r.doc, venue); if (r.dropped) problem = `${plural(r.dropped, 'damaged feature was', 'damaged features were')} left out of the saved draft.`; } catch (e) { problem = 'The saved draft could not be read, so it was set aside. ' + e.message; try { store.set(DRAFT + key + ':damaged', saved); } catch {} }
   const w = toWorld([doc.venue.lon, doc.venue.lat]);
   const S = { key, hist: M.history(doc), get doc() { return this.hist.doc; }, view: { x: w[0], y: w[1], z: 16 }, fresh: true, floor: doc.floors.find(f => f.level >= 0)?.id || doc.floors[0]?.id || null, sel: [], tool: 'select', kind: 'cat:room', base: 'osm', show: { rooms: true, places: true, connectors: true, paths: false, below: false, loose: true }, tab: 'details', filter: '', open: {}, profile: 'ogc', check: null, cells: null, busy: '', report: null, saved, status: saved ? 'saved' : 'new', problem, stale: false };
   sessions.set(key, S); return S;
@@ -70,14 +73,18 @@ export async function studioVenue(ctx) {
   // ---- Changing the document ---------------------------------------------------------------------------------------
   const feature = id => S.doc.features.find(f => f.id === id), floorNow = () => S.doc.floors.find(f => f.id === S.floor);
   const chosen = () => S.sel.map(feature).filter(Boolean);
-  function commit(next, more = {}) { S.hist.commit(next); Object.assign(S, more); changed(); }
+  function commit(next, more = {}) {
+    const had = new Set(S.doc.features); if (next.features.some(f => !had.has(f) && tooBig(f.geom))) { ctx.notice('That shape is larger than any building could be, so nothing was changed. Zoom in and draw it again.'); for (const b of qsa('[data-panel]', root)) b.markup = null; draw(); return; }
+    S.hist.commit(next); Object.assign(S, more); changed();
+  }
   function changed() {
     S.sel = S.sel.filter(id => feature(id)); if (S.floor !== 'none' && !floorNow()) S.floor = S.doc.floors[0]?.id || null;
-    S.check = null; S.cells = null; itemsFor = null; later('check', recheck, 250); later('save', save, 500); if (!S.stale) S.status = 'saving'; draw();
+    S.check = null; S.cells = null; itemsFor = null; later('check', recheck, 250); later('save', () => save(), 500); if (!S.stale) S.status = 'saving'; draw();
   }
   function later(k, fn, ms) { clearTimeout(timers[k]); timers[k] = setTimeout(() => { if (!abort.signal.aborted) fn(); }, ms); }
   function recheck() { S.check = checkDoc(S.doc, { profile: S.profile }); try { S.cells = exportCells(S.doc); } catch (e) { S.cells = null; ctx.fail(e); } itemsFor = null; draw(); }
-  function save() {
+  function save(force) {
+    if (!force && !S.stale && elsewhere(S)) { S.stale = true; drawBar(); }
     if (S.stale) return;
     const text = JSON.stringify(S.doc);
     try {
@@ -223,14 +230,14 @@ export async function studioVenue(ctx) {
           const key = cellKeyOf(f.name); if (key) { cells[key] = f.text; continue; }
           let head; try { head = JSON.parse(f.text); } catch { throw new Error(`${f.name} is not valid JSON.`); }
           if (head?.v && head.venue && head.features) {
-            const r = M.readDoc(head); if (r.doc.venue.short !== S.doc.venue.short) throw new Error(`${f.name} is a project for ${r.doc.venue.short}. Open that venue in Studio first.`);
+            const r = openProject(head); if (r.doc.venue.short !== S.doc.venue.short) throw new Error(`${f.name} is a project for ${r.doc.venue.short}. Open that venue in Studio first.`);
             if (!was && !confirm('Replace this draft with the project file? Undo brings the current draft back.')) return;
-            if (!alive()) return; doc = r.doc; said.push(`Opened ${f.name}`); if (r.dropped) notes.push(`${plural(r.dropped, 'feature was', 'features were')} damaged and left out.`);
+            if (!alive()) return; doc = placed(r.doc, venue); said.push(`Opened ${f.name}`); if (r.dropped) notes.push(`${plural(r.dropped, 'feature was', 'features were')} damaged and left out.`);
           } else if (Array.isArray(head?.elements)) single.push(f); else imdf.push(f);
         }
       }
       if (Object.keys(cells).length) { const r = importCells(doc, cells); doc = r.doc; said.push(`${plural(Object.keys(cells).length, 'cell file', 'cell files')}: ${plural(r.added, 'feature', 'features')} added`); if (r.kept) notes.push(`${r.kept} elements Studio does not edit stay in the files.`); }
-      for (const f of single) { const r = importElements(doc, f.text); doc = r.doc; said.push(`${f.name}: ${plural(r.added, 'feature', 'features')} added`); if (r.kept) notes.push(`${r.kept} elements in ${f.name} are of a kind Studio does not read.`); }
+      for (const f of single) { const r = importElements(doc, f.text, f.name); doc = r.doc; said.push(`${f.name}: ${plural(r.added, 'feature', 'features')} added`); if (r.kept) notes.push(`${r.kept} elements in ${f.name} are of a kind Studio does not read.`); }
       if (imdf.length) { const r = importImdf(doc, readImdf(imdf), list.length === 1 ? list[0].name : 'IMDF files'); doc = r.doc; said.push(`IMDF: ${plural(r.added, 'feature', 'features')} added`); notes.push(...r.notes); }
       if (!alive()) return;
       S.report = { text: said.join('. ') + '.', notes }; S.skipStart = true; commit(doc, { tab: 'files', ...(was ? { floor: doc.floors.find(f => f.level === 1)?.id || doc.floors[0]?.id || null } : {}) });
@@ -244,7 +251,8 @@ export async function studioVenue(ctx) {
   const COMMANDS = {
     undo() { S.hist.undo(); changed(); }, redo() { S.hist.redo(); changed(); },
     tab(id) { S.tab = id; if (matchMedia('(max-width: 900px)').matches) $('.studio-right').scrollIntoView({ block: 'start' }); },
-    floor(id) { S.floor = id; S.sel = S.sel.filter(x => { const f = feature(x); return f?.type === 'outline' || (id === 'none' ? !f?.floors.length : f?.floors.includes(id)); }); if (S.tool !== 'hand' && S.tool !== 'select' && id === 'none') setTool('select'); },
+    'list-more'() { const n = S.listed || P.LIMIT; S.listed = n + P.LIMIT; paint(); qsa('.feature-list button', root)[n]?.focus(); },
+    floor(id) { S.floor = id; S.listed = P.LIMIT; S.sel = S.sel.filter(x => { const f = feature(x); return f?.type === 'outline' || (id === 'none' ? !f?.floors.length : f?.floors.includes(id)); }); if (S.tool !== 'hand' && S.tool !== 'select' && id === 'none') setTool('select'); },
     'floor-up'() { commit(M.moveFloor(S.doc, S.floor, 1)); }, 'floor-down'() { commit(M.moveFloor(S.doc, S.floor, -1)); },
     'floor-remove'() { const n = M.onlyOnFloor(S.doc, S.floor).length, f = floorNow(); commit(M.removeFloor(S.doc, S.floor)); ctx.notice(`Deleted floor ${f.short}${n ? ` and ${plural(n, 'feature', 'features')} only on it` : ''}. Undo brings it back.`); },
     pick(id, e) { const f = feature(id); if (!f) return; S.sel = e.shiftKey || e.metaKey || e.ctrlKey ? (S.sel.includes(id) ? S.sel.filter(x => x !== id) : [...S.sel, id]) : [id]; S.tab = 'details'; if (S.tool !== 'select') setTool('select'); if (!map.sees(f.geom)) zoomTo([f]); },
@@ -269,7 +277,7 @@ export async function studioVenue(ctx) {
     reset() { if (!confirm(`Clear the whole ${S.doc.venue.short} draft? Undo brings it back until you leave Tower.`)) return; commit(M.newDoc(venue), { sel: [], report: null, tab: 'details', skipStart: false }); },
     'source-add'() { const k = 'src-' + M.uuid().slice(0, 8); S.open['src-' + k] = true; commit({ ...S.doc, sources: { ...S.doc.sources, [k]: { name: '', license: '', attribution: '', url: '', collected: '', note: '' } } }); paint(); $(`[data-k="source.${k}.name"]`)?.focus(); },
     'source-remove'(k) { const { [k]: _, ...sources } = S.doc.sources; commit({ ...S.doc, sources, src: S.doc.src === k ? Object.keys(sources)[0] : S.doc.src }); },
-    'stale-take'() { sessions.delete(S.key); const old = S.view; S.stale = false; close(); sessionFor(venue).view = old; if (ctx.alive()) studioVenue(ctx); }, 'stale-keep'() { S.stale = false; save(); },
+    'stale-take'() { sessions.delete(S.key); const old = S.view; S.stale = false; close(); sessionFor(venue).view = old; if (ctx.alive()) studioVenue(ctx); }, 'stale-keep'() { S.stale = false; save(true); },
   };
   // Exports are made from the draft as it is now, never from a check that is still catching up.
   function current() { clearTimeout(timers.check); recheck(); if (S.check.errors.imdf) { S.tab = 'checks'; return null; } return S.check; }
@@ -321,7 +329,7 @@ export async function studioVenue(ctx) {
   const listen = (on, type, fn, o) => on.addEventListener(type, fn, { ...o, signal: abort.signal });
   listen(root, 'click', e => { const b = e.target.closest('[data-do]'); if (!b || b.disabled) return; const r = COMMANDS[b.dataset.do]?.(b.dataset.id, e); draw(); r?.catch?.(ctx.fail); });
   listen(root, 'change', e => { held = false; const i = e.target; if (i.matches('[data-file]')) { const files = [...i.files]; i.value = ''; if (files.length) openFiles(files); return; } if (i.dataset.set) set(i.dataset.set, i); });
-  listen(root, 'input', e => { if (e.target.matches('[data-filter]')) { S.filter = e.target.value; draw(); } });
+  listen(root, 'input', e => { if (e.target.matches('[data-filter]')) { S.filter = e.target.value; S.listed = P.LIMIT; draw(); } });
   listen(root, 'submit', e => {
     if (e.target.dataset.form !== 'floor') return; e.preventDefault();
     const short = e.target.elements.short.value.trim(), name = e.target.elements.name.value.trim(); if (!short) return;

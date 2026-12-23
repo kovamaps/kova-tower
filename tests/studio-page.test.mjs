@@ -62,6 +62,17 @@ window.dispatchEvent(Object.assign(new window.Event('storage'), { key: 'tower-st
 ok(/changed in another tab/.test(el.textContent), 'a change in another tab is noticed');
 const before = localStorage.getItem('tower-studio:LGA'); click(el, '[data-do=add-here]'); await wait(700); ok(localStorage.getItem('tower-studio:LGA') === before, 'and nothing is written over it');
 click(el, '[data-do=stale-keep]'); await wait(50); ok(localStorage.getItem('tower-studio:LGA') !== before, 'until this copy is chosen');
+// The same, while this tab was on another page and heard nothing: it notices on return, and before it writes.
+await page(studio); { const other = draft('LGA'); other.floors[0].short = 'Other'; localStorage.setItem('tower-studio:LGA', JSON.stringify(other)); }
+el = await page(studioVenue, ['LGA']); ok(/changed in another tab/.test(el.textContent), 'a change made while away is noticed on return');
+await addFloor('7'); await wait(700); ok(draft('LGA').floors[0].short === 'Other', 'and is not written over'); click(el, '[data-do=stale-keep]'); await wait(50); ok(draft('LGA').floors.some(f => f.short === '7'), 'until told to');
+{ const other = draft('LGA'); other.floors[0].short = 'Quiet'; localStorage.setItem('tower-studio:LGA', JSON.stringify(other)); } await addFloor('8'); await wait(700); ok(draft('LGA').floors[0].short === 'Quiet' && /changed in another tab/.test(el.textContent), 'a change nobody announced stops the next save too');
+click(el, '[data-do=stale-keep]'); await wait(50);
+// A long list is reachable without a pointer.
+{ const d = draft('LGA'), f = d.features[0], many = { ...d, features: Array.from({ length: 301 }, (_, i) => ({ ...f, id: crypto.randomUUID(), osm: null, name: 'Room ' + i, type: 'unit', cat: 'room', floors: [d.floors[0].id], geom: { type: 'Polygon', coordinates: [[[-73.873, 40.773], [-73.872, 40.773], [-73.872, 40.774], [-73.873, 40.773]]] } })) };
+  localStorage.setItem('tower-studio:LGA', JSON.stringify(many)); window.dispatchEvent(Object.assign(new window.Event('storage'), { key: 'tower-studio:LGA', newValue: 'x' })); await wait(20); click(el, '[data-do=stale-take]'); await wait(60); el = document.querySelector('main > div');
+  click(el, `[data-do=floor][data-id="${d.floors[0].id}"]`); await wait(30); const n = () => el.querySelectorAll('.feature-list button').length; const was = n(); click(el, '[data-do=list-more]'); await wait(30);
+  ok(was === 300 && n() === 301 && document.activeElement === el.querySelectorAll('.feature-list button')[300], 'the list shows the rest and moves focus to it'); }
 // No room in the browser: the failure is shown, with a way out.
 const real = window.Storage.prototype.setItem; window.Storage.prototype.setItem = () => { throw new Error('quota'); }; click(el, '[data-do=add-here]'); await wait(700); window.Storage.prototype.setItem = real;
 ok(/no room left/.test(el.textContent) && el.querySelector('[data-alert] [data-do=project]'), 'a failed save says so and offers the project file');

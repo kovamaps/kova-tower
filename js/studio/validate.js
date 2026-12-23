@@ -1,7 +1,7 @@
 // Checks a floor plan: the drawing itself, where it came from, and the IMDF records it makes. The IMDF rules are the ones
 // in the "Validations" list of OGC IMDF 1.0.0 that this data can break; a rule's name is its `code`.
 'use strict';
-import { polygonsOf, runsOf, bboxOf, boxesTouch, selfIntersects, finite, same, covers, overlaps, inGeometry, areaM2, signedArea, distance } from './geo.js';
+import { polygonsOf, runsOf, bboxOf, boxesTouch, ringProblem, tooBig, finite, covers, overlaps, inGeometry, areaM2, signedArea, distance } from './geo.js';
 import { LICENSES, forbiddenSource, labelOf, kindOf, isUuid, TYPES, OUTLINES, signOf } from './model.js';
 import { readBase, sameGeometry } from './cells.js';
 import { buildImdf, FEATURE_TYPES, EXT } from './imdf.js';
@@ -11,16 +11,7 @@ export const LEVELS = { error: 'Errors', warn: 'Warnings', info: 'Notes' };
 const COUNTRY = /^[A-Z]{2}$/, PROVINCE = /^[A-Z]{2}-[A-Z0-9]{1,3}$/;
 const STRUCTURE = new Set(['brick', 'column', 'concrete', 'drywall', 'glass', 'structure', 'wood']);
 
-/** What is wrong with a polygon's rings, or ''. */
-export function ringProblem(g) {
-  for (const p of polygonsOf(g)) for (const r of p) {
-    if (!r.every(finite)) return 'has a corner that is not a position on Earth';
-    if (r.length < 4 || !same(r[0], r.at(-1))) return 'is not closed: its last corner must be its first';
-    if (selfIntersects(r)) return 'crosses or doubles back on itself';
-    if (areaM2(r) < .01) return 'has no area';
-  }
-  return '';
-}
+export { ringProblem };
 
 /** IMDF rules on finished records. Issues: { level, code, text, ids: [Studio feature ids], floor }. */
 export function checkImdf(data, { profile = 'ogc' } = {}) {
@@ -39,12 +30,13 @@ export function checkImdf(data, { profile = 'ogc' } = {}) {
       else if (!list.has(p.category) && !(profile === 'kova' && ['gate', 'corridor', 'wall'].includes(p.category))) say('error', 'CategoryMustBeValid', `"${p.category}" is not an IMDF ${f.feature_type} category.`, f);
     }
     for (const k of ['name', 'alt_name', 'short_name']) if (p[k] != null && (typeof p[k] !== 'object' || !Object.keys(p[k]).length || Object.values(p[k]).some(v => typeof v !== 'string' || !v.trim()))) say('error', 'LabelMustNotBeBlank', `A ${f.feature_type} has a blank or malformed ${k}.`, f);
-    if (['venue', 'footprint', 'level', 'unit'].includes(f.feature_type)) {
+    if (['venue', 'footprint', 'level', 'unit', 'fixture', 'kiosk', 'section', 'geofence'].includes(f.feature_type)) {
       if (!polygonsOf(g).length) { if (f.feature_type !== 'venue' || data.building?.length) say('error', 'MustHavePolygonalGeometry', `${name(f)} must be a polygon.`, f); }
       else { const bad = ringProblem(g); if (bad) say('error', 'FileMustBeValidGeoJSON', `The ${f.feature_type} ${name(f)} ${bad}.`, f); else if (polygonsOf(g).some(r => signedArea(r[0]) < 0)) say('warn', 'RingOrientation', `The outer ring of ${name(f)} runs clockwise.`, f); }
     }
     if (['amenity', 'anchor'].includes(f.feature_type) && (g?.type !== 'Point' || !finite(g.coordinates))) say('error', 'MustHavePointGeometry', `${name(f)} must be a point.`, f);
-    if (['building', 'address', 'occupant'].includes(f.feature_type) && g) say('error', 'GeometryMustBeNull', `A ${f.feature_type} must have no geometry.`, f);
+    if (['opening', 'detail'].includes(f.feature_type) && (g?.type !== 'LineString' || !(g.coordinates?.length > 1) || !g.coordinates.every(finite))) say('error', 'MustHaveLineStringGeometry', `${name(f)} must be a line.`, f);
+    if (['building', 'address', 'occupant', 'relationship'].includes(f.feature_type) && g) say('error', 'GeometryMustBeNull', `A ${f.feature_type} must have no geometry.`, f);
     if (p.display_point && (p.display_point.type !== 'Point' || !finite(p.display_point.coordinates))) say('error', 'DisplayPointMustBePointGeometry', `The label point of ${name(f)} is not a point.`, f);
     else if (p.display_point && polygonsOf(g).length && !covers(g, p.display_point, .1)) say(f.feature_type === 'venue' ? 'error' : 'warn', 'DisplayPointMustBeInside', `The label point of ${name(f)} is outside it.`, f);
   }
@@ -140,13 +132,15 @@ export function checkImdf(data, { profile = 'ogc' } = {}) {
   for (const r of data.relationship || []) {
     const p = r.properties;
     if (!['directed', 'undirected'].includes(p.direction)) say('error', 'DirectionMustBeValid', `The link ${name(r)} has no valid direction.`, r);
-    const ends = [p.origin, ...(p.intermediary || []), p.destination];
+    const ends = [p.origin, ...(Array.isArray(p.intermediary) ? p.intermediary : []), p.destination];
+    if (p.intermediary != null && !Array.isArray(p.intermediary)) say('error', 'IntermediaryMustBeList', `The link ${name(r)} has a malformed list of stops.`, r);
     if (p.category !== 'traversal' && !p.category?.startsWith('traversal.') && (!p.origin || !p.destination)) say('error', 'RelationshipMustHaveEnds', `The link ${name(r)} is missing an end.`, r);
     for (const e of ends) if (e) link(r, e.id, e.feature_type);
     if (p.category === 'elevator' && p.direction !== 'undirected') say('error', 'ElevatorMustBeUndirected', 'An elevator link must work both ways.', r);
     if (r[EXT] && ['escalator', 'stairs'].includes(p.category)) say('info', 'EscalatorConvention', `${labelFor(r)} is linked room to room. IMDF prefers links to the doors at each end, which Studio does not draw.`, r);
   }
-  for (const f of [...(data.opening || []), ...(data.fixture || []), ...(data.kiosk || [])]) if (f.properties.level_id) link(f, f.properties.level_id, 'level');
+  for (const t of ['opening', 'fixture', 'kiosk', 'section', 'detail']) for (const f of data[t] || []) if (f.properties.level_id) link(f, f.properties.level_id, 'level'); else say('error', 'MustReferenceLevel', `${name(f)} (${t}) is on no level.`, f);
+  for (const f of data.geofence || []) for (const [k, t] of [['level_ids', 'level'], ['building_ids', 'building']]) for (const id of f.properties[k] || []) link(f, id, t);
   if (venue && polygonsOf(venue.geometry).length) for (const f of all) if (f !== venue && f.geometry && !covers(venue.geometry, f.geometry, .1)) say('error', 'FeatureMustBeWithinVenue', `${name(f)} is outside the venue.`, f);
   return out;
 }
@@ -169,6 +163,7 @@ export function checkDoc(doc, { profile = 'ogc' } = {}) {
     const bad = polygonsOf(f.geom).length ? ringProblem(f.geom) : runsOf(f.geom).every(r => r.every(finite)) ? '' : 'has a point that is not on Earth';
     // A shape that is already broken in the published cells cannot go into IMDF, but it does not hold up a cell export.
     const before = f.osm && published.get(f.osm.type + '/' + f.osm.id)?.read, asPublished = before && sameGeometry(before.geom, f.geom);
+    if (tooBig(f.geom)) { say('error', 'too-big', `${labelOf(f)} is larger or more detailed than any building could be.`, [f.id]); }
     if (bad) say('error', 'geometry', `${labelOf(f)} ${bad}.`, [f.id], asPublished ? { for: 'imdf' } : {});
     if (f.floors.some(x => !doc.floors.some(y => y.id === x))) say('error', 'floor-missing', `${labelOf(f)} is on a floor that no longer exists.`, [f.id]);
     if (!f.floors.length && f.type === 'unit' && !kindOf(f)?.ground && !(before && !before.levels.length)) noFloor.push(f.id); // published ones are named with the IMDF notes below
@@ -178,21 +173,22 @@ export function checkDoc(doc, { profile = 'ogc' } = {}) {
     const k = f.type + f.cat + f.floors.join() + JSON.stringify(f.geom), twin = geomSeen.get(k); if (twin) say('warn', 'duplicate', `${labelOf(f)} is drawn twice in the same place.`, [f.id, twin]); geomSeen.set(k, f.id);
     if (doc.venue.radius && f.osm === null && distance(runsOf(f.geom)[0][0], [doc.venue.lon, doc.venue.lat]) > doc.venue.radius * 2 + 500) far.push(f.id);
   }
+  for (const x of doc.extra) { if (!bySource.has(x.src)) bySource.set(x.src, []); bySource.get(x.src).push(null); } // kept IMDF records need a source too
   if (noFloor.length) say('error', 'unit-floor', `${noFloor.length} ${noFloor.length === 1 ? 'room or area has' : 'rooms and areas have'} no floor.`, noFloor);
   if (oneFloor.length) say('warn', 'connector-floors', `${oneFloor.length} ${oneFloor.length === 1 ? 'connector is' : 'connectors are'} on one floor only. Give each every floor it serves.`, oneFloor);
   if (far.length) say('warn', 'far', `${far.length} drawn ${far.length === 1 ? 'feature is' : 'features are'} far from ${doc.venue.name}.`, far);
-  for (const [key, list] of bySource) {
-    const s = doc.sources[key], n = `${list.length} ${list.length === 1 ? 'feature' : 'features'}`, taken = s && forbiddenSource(s);
-    if (!s || !s.name) say('error', 'source', `${n} ${list.length === 1 ? 'has' : 'have'} no source. Say where the drawing came from.`, list, { source: key });
+  for (const [key, all] of bySource) {
+    const s = doc.sources[key], list = all.filter(Boolean), kept = all.length - list.length, n = [list.length && `${list.length} ${list.length === 1 ? 'feature' : 'features'}`, kept && `${kept} kept IMDF ${kept === 1 ? 'record' : 'records'}`].filter(Boolean).join(' and '), taken = s && forbiddenSource(s);
+    if (!s || !s.name) say('error', 'source', `${n} ${all.length === 1 ? 'has' : 'have'} no source. Say where the drawing came from.`, list, { source: key });
     if (!s) continue;
     if (taken) { say('error', 'source-forbidden', `The source "${s.name || taken}" names ${taken}. Their maps are copyrighted and must not be copied; draw from another source.`, list, { source: key }); continue; }
-    if (!Object.hasOwn(LICENSES, s.license)) say('error', 'license', `${n} from "${s.name || 'an unnamed source'}" ${list.length === 1 ? 'has' : 'have'} no license we accept.`, list, { source: key });
+    if (!Object.hasOwn(LICENSES, s.license)) say('error', 'license', `${n} from "${s.name || 'an unnamed source'}" ${all.length === 1 ? 'has' : 'have'} no license we accept.`, list, { source: key });
     if (!s.attribution) say('error', 'attribution', `The source "${s.name || 'unnamed'}" has no attribution.`, list, { source: key });
     if (s.license === 'LicenseRef-Venue-Permission' && !s.note && !s.url) say('error', 'permission', `The source "${s.name}" relies on the venue's permission. Say in its note who gave it and when.`, list, { source: key });
   }
   const imdf = buildImdf(doc, { profile });
   // Notes that lose drawn work are warnings; the rest is expected.
-  const LEVEL = { 'no-unit': 'warn', 'no-floor': 'warn', 'level-grown': 'warn', 'no-landing': 'warn', 'empty-building': 'info', line: 'info' }, perFloor = new Map();
+  const LEVEL = { 'no-unit': 'warn', 'no-floor': 'warn', 'level-grown': 'warn', 'no-landing': 'warn', 'kept-out': 'warn', 'empty-building': 'info', line: 'info' }, perFloor = new Map();
   for (const n of imdf.notes) {
     if (n.code === 'no-unit') { if (!perFloor.has(n.floor)) perFloor.set(n.floor, new Set()); n.ids.forEach(i => perFloor.get(n.floor).add(i)); continue; }
     say(LEVEL[n.code], n.code, n.text, n.ids, { floor: n.floor, for: 'imdf' });
