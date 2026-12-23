@@ -528,6 +528,23 @@ const cellOut = d => JSON.parse(exportCells(d).files.find(f => f.key === KEY).te
   const data = JSON.parse(JSON.stringify(checkDoc(plan().d).imdf.data)); data.amenity = data.amenity.filter(a => a.properties.category !== 'restroom'); const d = openProject(JSON.parse(JSON.stringify(importImdf(blank(), { data }).doc))).doc, r = d.features.find(f => f.cat === 'restroom'), pins = x => checkDoc(x).imdf.data.amenity.filter(a => a.properties.category === 'restroom').length;
   eq([pins(d), pins(M.updateFeature(d, r.id, { floors: [d.floors.at(-1).id] })), pins(M.updateFeature(M.updateFeature(d, r.id, { cat: 'room' }), r.id, { cat: 'restroom' }))], [0, 0, 1], 'until it is made another kind');
 }
+// ---- Review round 11 ----------------------------------------------------------------------------------------------------
+{ // Floors only a neighbouring copy names are floors, and a removed floor stays removed, whatever is loaded when.
+  const p = [-73.873, 40.773], home = G.cellKey(...G.cellOf(p)), other = G.cellsTouching([...p, ...p]).find(k => k !== home), lift = l => cell([node(1, p, { highway: 'elevator', level: l })]), by = (x, l) => x.floors.find(f => f.level === l).id, stops = x => { const f = exportCells(x).files; return [home, other].map(k => JSON.parse(f.find(y => y.key === k).text).elements.map(e => e.tags.level).join()); };
+  const d = importCells(blank(), { [home]: lift('1;2'), [other]: lift('1;2;3') }).doc; eq([d.floors.map(f => f.level), exportCells(d).changed], [[1, 2, 3], 0], 'a floor in one copy only is listed'); eq(stops(M.updateFloor(M.updateFloor(d, by(d, 3), { level: 5 }), by(d, 2), { level: 3 })), ['1;3', '1;3;5'], 'so two floors never become one');
+  const n = importCells(blank(), { [other]: lift('1;2') }).doc, cut = importCells(M.removeFloor(n, by(n, 1)), { [home]: lift('1;2;3') }).doc; eq([stops(cut), cut.floors.map(f => f.level)], [['2;3', '2'], [2, 3]], 'removed before the element\'s own cell was loaded');
+  const gone = importCells(M.removeFloor(n, by(n, 1)), { [home]: cell([node(1, p, { highway: 'elevator', level: '1;2' }), node(9, p, { amenity: 'atm', level: '1' })]) }); eq([gone.gone, stops(gone.doc)[0]], [1, '2'], 'what stands only there goes too, and is counted');
+  const only = importCells(blank(), { [other]: lift('1') }).doc, back = importCells(openProject(JSON.parse(JSON.stringify(M.removeFloor(only, by(only, 1))))).doc, { [home]: lift('3') }).doc; eq(stops(back)[0], '3', 'unless its own cell has it on another floor');
+}
+{ // Unknown and blank sources.
+  const p = [-73.873, 40.773], home = G.cellKey(...G.cellOf(p)), other = G.cellsTouching([...p, ...p]).find(k => k !== home), t = m => [node(1, p, { amenity: 'atm', level: '1', ...m })], city = { source: 'City', 'source:license': 'CC0-1.0', 'source:attribution': 'City' }, has = x => checkDoc(x).issues.some(i => i.code === 'copy-source');
+  for (const [more, about] of [[{ source: 'Private survey' }, {}], [{ ...city, 'source:attribution': '  ' }, OSM]]) { const d = importCells(blank(), { [home]: cell(t(), OSM), [other]: cell(t(more), about) }, 'files').doc, n = M.updateFeature(d, d.features[0].id, { name: 'A' }), v = M.updateFeature(n, n.features[0].id, { said: true }); eq([has(d), has(n), has(v), checkDoc(v).errors.cells], [false, true, false, 0], 'a written copy has to say where it is from'); }
+  const one = m => JSON.stringify({ elements: t(m) }); eq([[{}, city], [city, {}], [{}, {}]].map(([a, b]) => importElements(importElements(blank(), one(a)).doc, one(b)).unlike), [1, 1, 0], 'unknown and known sources differ in either order');
+}
+{ // A pin another tool puts back is back.
+  const data = JSON.parse(JSON.stringify(checkDoc(plan().d).imdf.data)), pin = data.amenity.find(a => a.properties.category === 'restroom'), read = x => checkDoc(importImdf(blank(), { data: JSON.parse(JSON.stringify(x)) }).doc).imdf.data, less = read({ ...data, amenity: data.amenity.filter(a => a !== pin) });
+  eq([less.amenity.length, read({ ...less, amenity: [...less.amenity, pin] }).amenity.some(a => a.id === pin.id)], [data.amenity.length - 1, true], 'a restroom');
+}
 
 console.log(`${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

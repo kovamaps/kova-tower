@@ -215,7 +215,7 @@ export async function studioVenue(ctx) {
       const { out, failed } = await fetchCells(keys); if (!alive()) return;
       if (failed) throw new Error(`${plural(failed, 'cell', 'cells')} could not be loaded from kovamaps.com, so nothing was added. Try again.`);
       const found = Object.values(out).filter(Boolean).length, was = M.isEmpty(S.doc), r = importCells(S.doc, out);
-      S.report = { text: found ? `Loaded ${plural(found, 'published cell', 'published cells')}: ${plural(r.added, 'feature', 'features')} added${r.kept ? `, ${r.kept} other elements kept as they are` : ''}.` : `Kova has no published indoor map here yet (${plural(keys.length, 'cell', 'cells')} checked). Draw it from the start.` };
+      S.report = { text: found ? `Loaded ${plural(found, 'published cell', 'published cells')}: ${plural(r.added, 'feature', 'features')} added${r.kept ? `, ${r.kept} other elements kept as they are` : ''}.${r.gone ? ` ${plural(r.gone, 'feature', 'features')} on floors you removed ${r.gone === 1 ? 'was' : 'were'} left out, and will leave the published cells too.` : ''}` : `Kova has no published indoor map here yet (${plural(keys.length, 'cell', 'cells')} checked). Draw it from the start.` };
       S.skipStart = true; commit(r.doc, was ? { floor: r.doc.floors.find(f => f.level === 1)?.id || r.doc.floors[0]?.id || null } : {});
       if (was && r.added) { paint(); const o = r.doc.features.filter(f => f.type === 'outline'); zoomTo(o.length ? o : r.doc.features); }
       ctx.notice(S.report.text);
@@ -239,7 +239,7 @@ export async function studioVenue(ctx) {
           } else if (Array.isArray(head?.elements)) single.push(f); else imdf.push(f);
         }
       }
-      if (Object.keys(cells).length) { const r = importCells(doc, cells, 'Imported from ' + (list.length === 1 ? list[0].name : 'cell files')); doc = r.doc; said.push(`${plural(Object.keys(cells).length, 'cell file', 'cell files')}: ${plural(r.added, 'feature', 'features')} added`); if (r.kept) notes.push(`${r.kept} elements Studio does not edit stay in the files.`); }
+      if (Object.keys(cells).length) { const r = importCells(doc, cells, 'Imported from ' + (list.length === 1 ? list[0].name : 'cell files')); doc = r.doc; said.push(`${plural(Object.keys(cells).length, 'cell file', 'cell files')}: ${plural(r.added, 'feature', 'features')} added`); if (r.gone) notes.push(`${plural(r.gone, 'feature', 'features')} on floors you removed ${r.gone === 1 ? 'was' : 'were'} left out, and will leave the published cells too.`); if (r.kept) notes.push(`${r.kept} elements Studio does not edit stay in the files.`); }
       for (const f of single) { const r = importElements(doc, f.text, f.name); doc = r.doc; said.push(`${f.name}: ${plural(r.added, 'feature', 'features')} added`); if (r.kept) notes.push(`${r.kept} elements in ${f.name} are of a kind Studio does not read.`); if (r.unlike) notes.push(`${plural(r.unlike, 'element', 'elements')} in ${f.name} ${r.unlike === 1 ? 'is' : 'are'} here already with another direction or source. What was here is kept.`); }
       if (imdf.length) { const r = importImdf(doc, readImdf(imdf), list.length === 1 ? list[0].name : 'IMDF files'); doc = r.doc; said.push(`IMDF: ${plural(r.added, 'feature', 'features')} added`); notes.push(...r.notes); }
       if (!alive()) return;

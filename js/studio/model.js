@@ -148,7 +148,7 @@ export function moveFloor(doc, id, by) {
 /** Features only on this floor; removing the floor removes them. */
 export const onlyOnFloor = (doc, id) => doc.features.filter(f => f.floors.length === 1 && f.floors[0] === id);
 export function removeFloor(doc, id) {
-  const gone = onlyOnFloor(doc, id).map(f => f.id), next = removeFeatures(doc, gone), { level0 } = doc.floors.find(f => f.id === id) || {};
+  const gone = onlyOnFloor(doc, id).map(f => f.id), cut = removeFeatures(doc, gone), had = new Set(doc.removed), next = { ...cut, removed: cut.removed.map(o => (had.has(o) ? o : { ...o, floor: true })) }, { level0 } = doc.floors.find(f => f.id === id) || {};
   return { ...next, ...(level0 === undefined ? {} : { razed: [...(doc.razed || []), level0] }), // so that every published copy leaves it
     floors: next.floors.filter(f => f.id !== id), features: next.features.map(f => (f.floors.includes(id) ? { ...f, floors: f.floors.filter(x => x !== id) } : f)) };
 }
@@ -156,6 +156,11 @@ export const floorsOf = (doc, f) => doc.floors.filter(x => f.floors.includes(x.i
 
 // ---- Features ----------------------------------------------------------------------------------------------------
 export const makeFeature = (type, cat, geom, over = {}) => ({ id: uuid(), type, cat, sub: '', name: '', ref: '', floors: [], geom, src: 'osm', osm: null, ...over });
+/** What a source still has to say before anything from it may be exported: any of name, license, attribution, permission. */
+export function sourceGaps(s) {
+  const has = k => typeof s?.[k] === 'string' && s[k].trim() !== '';
+  return [...['name', 'attribution'].filter(k => !has(k)), ...(Object.hasOwn(LICENSES, s?.license) ? [] : ['license']), ...(s?.license === 'LicenseRef-Venue-Permission' && !has('note') && !has('url') ? ['permission'] : [])];
+}
 /** A key for a source read from a file, always the same one, unless something else has it by now. */
 export const freeKey = (sources, start, ...parts) => { let id = stableUuid(...parts), k; while (Object.hasOwn(sources, k = start + id.slice(0, 8))) id = stableUuid(id); return k; };
 /** A feature with a change made to it. A new shop or service type also ends the finer IMDF category a file gave the old one. */
@@ -292,7 +297,7 @@ export function readDoc(raw) {
     if (!out || !Object.hasOwn(TYPES, f.type) || !kindOf(out) || !shapeFits(out) || !isUuid(f.id) || seen.has(f.id)) { dropped++; continue; }
     seen.add(f.id); doc.features.push(out);
   }
-  doc.removed = (Array.isArray(raw.removed) ? raw.removed : []).map(osm).filter(Boolean);
+  doc.removed = (Array.isArray(raw.removed) ? raw.removed : []).map(o => { const x = osm(o); return x && o.floor === true ? { ...x, floor: true } : x; }).filter(Boolean); // `floor`: it went with its floor
   if (raw.base && typeof raw.base === 'object') for (const [k, b] of Object.entries(raw.base)) if (/^-?\d+_-?\d+$/.test(k) && (b === null || typeof b === 'string')) doc.base[k] = b;
   doc.untold = (Array.isArray(raw.untold) ? raw.untold : []).filter(k => typeof k === 'string' && Object.hasOwn(doc.base, k));
   const razed = (Array.isArray(raw.razed) ? raw.razed : []).filter(goodLevel).slice(0, 1000); if (razed.length) doc.razed = razed;

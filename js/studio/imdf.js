@@ -357,7 +357,7 @@ export function importImdf(doc, { data, unknown = 0 }, fileName = 'IMDF file') {
     const o = own(u, ext, 'unit', 'unit') || { cat, name: nameOf(p.name), ref: nameOf(p.alt_name) };
     take(ext?.id || u.id, 'unit', o.cat, geom, floorId, { ...o, ext, imdf, std: detail(o, p, IMDF_CATEGORIES.unit.has(p.category) && CATEGORIES[o.cat].unit !== p.category ? { unit: p.category } : {}) });
   }
-  const pinned = new Set(), pin = (home, on) => { for (const x of on) pinned.add(home.id + x); };
+  const pinned = new Set(), pin = (home, on) => { for (const x of on) pinned.add(home.id + x); delete home.pinless; if (home.nopin) { home.nopin = home.nopin.filter(x => !on.includes(x)); if (!home.nopin.length) delete home.nopin; } }; // the file has it again
   const alone = (home, key, on) => { home.nopin = [...new Set([...(home.nopin || []), ...on])]; for (const f of on) delete home.imdf[key + f]; };
   // A room keeps its pin or tenant only while it would write exactly what the file says. When another tool changed those on
   // every floor of the room alike, the room takes the new kind and details; anything else stays a place of its own.

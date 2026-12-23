@@ -2,7 +2,7 @@
 // in the "Validations" list of OGC IMDF 1.0.0 that this data can break; a rule's name is its `code`.
 'use strict';
 import { polygonsOf, runsOf, bboxOf, boxesTouch, ringProblem, tooBig, finite, covers, overlaps, inGeometry, areaM2, signedArea, distance } from './geo.js';
-import { LICENSES, forbiddenSource, labelOf, kindOf, isUuid, TYPES, OUTLINES, signOf } from './model.js';
+import { sourceGaps, forbiddenSource, labelOf, kindOf, isUuid, TYPES, OUTLINES, signOf } from './model.js';
 import { readBase, sameGeometry, takenFrom, unwritable, misshapen, copySources } from './cells.js';
 import { buildImdf, FEATURE_TYPES, EXT } from './imdf.js';
 import { IMDF_CATEGORIES } from './imdf-categories.js';
@@ -186,20 +186,20 @@ export function checkDoc(doc, { profile = 'ogc' } = {}) {
   const named = new Set([...copied.values()].flat()), told = new Set(doc.features.filter(f => f.osm && named.has(f.id)).map(f => f.osm.type + '/' + f.osm.id));
   for (const [k, e] of published) if ((edited.has(k) ? e.stuck && !told.has(k) : e.taken) && !gone.has(k)) passed.set(e.taken, (passed.get(e.taken) || 0) + 1);
   for (const [who, n] of passed) say('warn', 'source-forbidden-kept', `${n} published ${n === 1 ? 'element' : 'elements'} Studio cannot edit, or cannot edit in every cell, ${n === 1 ? 'names' : 'name'} ${who} as a source. ${n === 1 ? 'It was' : 'They were'} there before this draft and should be taken out of the map.`);
-  const unsure = [...new Set(copySources(doc).filter(({ source: s }) => !forbiddenSource(s) && (!s.name || !s.attribution || !Object.hasOwn(LICENSES, s.license) || (s.license === 'LicenseRef-Venue-Permission' && !s.note && !s.url))).map(x => x.id))];
+  const unsure = [...new Set(copySources(doc).filter(({ source: s }) => !forbiddenSource(s) && sourceGaps(s).length).map(x => x.id))];
   if (unsure.length) say('error', 'copy-source', `${unsure.length} edited ${unsure.length === 1 ? 'feature has' : 'features have'} a copy in a neighbouring cell that names a source without a license or attribution we accept.`, unsure, { for: 'cells', fix: 'own-source' });
   const lines = new Set(doc.features.filter(f => f.geom.type === 'LineString').map(f => f.id)), bent = misshapen(doc), rings = bent.filter(i => lines.has(i)), broken = bent.filter(i => !lines.has(i) && !issues.some(x => x.level === 'error' && x.ids.includes(i)));
   if (rings.length) say('error', 'closed-line', `${rings.length} ${rings.length === 1 ? 'line ends where it begins and' : 'lines end where they begin and'} would read as a room in the cell files. Leave a small gap, or draw ${rings.length === 1 ? 'it' : 'each'} as two lines.`, rings, { for: 'cells' });
   if (broken.length) say('error', 'unwritable-shape', `${broken.length} ${broken.length === 1 ? 'shape has' : 'shapes have'} edges that cell files cannot tell apart. Draw ${broken.length === 1 ? 'it' : 'them'} again more simply.`, broken, { for: 'cells' });
   const odd = unwritable(doc).filter(i => !bent.includes(i)); if (odd.length) say('error', 'unwritable', `${odd.length} ${odd.length === 1 ? 'feature' : 'features'} would read as something else in the cell files, because of what ${odd.length === 1 ? 'its' : 'their'} other tags say. Choose another type, or delete and draw ${odd.length === 1 ? 'it' : 'them'} again.`, odd, { for: 'cells' });
   for (const [key, all] of bySource) {
-    const s = doc.sources[key] && Object.fromEntries(Object.entries(doc.sources[key]).map(([k, v]) => [k, String(v ?? '').trim()])), list = all.filter(Boolean), kept = all.length - list.length, n = [list.length && `${list.length} ${list.length === 1 ? 'feature' : 'features'}`, kept && `${kept} kept IMDF ${kept === 1 ? 'record' : 'records'}`].filter(Boolean).join(' and '), taken = s && forbiddenSource(s);
-    if (!s || !s.name) say('error', 'source', `${n} ${all.length === 1 ? 'has' : 'have'} no source. Say where the drawing came from.`, list, { source: key });
+    const s = doc.sources[key], gaps = sourceGaps(s), list = all.filter(Boolean), kept = all.length - list.length, n = [list.length && `${list.length} ${list.length === 1 ? 'feature' : 'features'}`, kept && `${kept} kept IMDF ${kept === 1 ? 'record' : 'records'}`].filter(Boolean).join(' and '), taken = s && forbiddenSource(s);
+    if (gaps.includes('name')) say('error', 'source', `${n} ${all.length === 1 ? 'has' : 'have'} no source. Say where the drawing came from.`, list, { source: key });
     if (!s) continue;
     if (taken) { say('error', 'source-forbidden', `The source "${s.name || taken}" names ${taken}. Their maps are copyrighted and must not be copied; draw from another source.`, list, { source: key }); continue; }
-    if (!Object.hasOwn(LICENSES, s.license)) say('error', 'license', `${n} from "${s.name || 'an unnamed source'}" ${all.length === 1 ? 'has' : 'have'} no license we accept.`, list, { source: key });
-    if (!s.attribution) say('error', 'attribution', `The source "${s.name || 'unnamed'}" has no attribution.`, list, { source: key });
-    if (s.license === 'LicenseRef-Venue-Permission' && !s.note && !s.url) say('error', 'permission', `The source "${s.name}" relies on the venue's permission. Say in its note who gave it and when.`, list, { source: key });
+    if (gaps.includes('license')) say('error', 'license', `${n} from "${s.name || 'an unnamed source'}" ${all.length === 1 ? 'has' : 'have'} no license we accept.`, list, { source: key });
+    if (gaps.includes('attribution')) say('error', 'attribution', `The source "${s.name || 'unnamed'}" has no attribution.`, list, { source: key });
+    if (gaps.includes('permission')) say('error', 'permission', `The source "${s.name}" relies on the venue's permission. Say in its note who gave it and when.`, list, { source: key });
   }
   const imdf = buildImdf(doc, { profile });
   // Notes that lose drawn work are warnings; the rest is expected.
