@@ -321,11 +321,11 @@ export async function studioVenue(ctx) {
     if (!S.sel.length) return;
     if (k === 'on-floor') { const id = input.dataset.id, order = S.doc.floors.map(f => f.id); return patchAll(f => (f.type === 'outline' ? {} : { floors: v ? order.filter(x => x === id || f.floors.includes(x)) : f.floors.filter(x => x !== id) })); }
     if (k === 'copy-to') { if (!v) return; const copies = chosen().filter(f => f.type !== 'outline').map(f => copyOf(f, { floors: [v] })); if (commit({ ...S.doc, features: [...S.doc.features, ...copies] }, { floor: v, sel: copies.map(f => f.id) })) ctx.notice(`Copied to floor ${floorNow().short}.`); return; }
-    if (k === 'kind') { const cat = v.split(':')[1], sub = chosen()[0].type === 'unit' || chosen()[0].type === 'place' ? M.CATEGORIES[cat].sub : ''; return patchAll({ cat, nopin: undefined, ...(cat === 'elevator' ? { dir: undefined } : {}), sub: sub === 'shop' ? 'yes' : sub ? 'service' : '' }); }
+    if (k === 'kind') { const cat = v.split(':')[1], sub = chosen()[0].type === 'unit' || chosen()[0].type === 'place' ? M.CATEGORIES[cat].sub : ''; return patchAll({ cat, ...(cat === 'elevator' ? { dir: undefined } : {}), sub: sub === 'shop' ? 'yes' : sub ? 'service' : '' }); }
     if (k === 'sub') { if (!/^[\w:;-]{1,60}$/.test(v)) return refuse('Use a map tag value such as duty_free: letters, digits and underscores.');
       // Some words name a kind of their own: a service "cafe" is a cafe. Others name nothing the map can hold here.
       const real = new Map(chosen().map(f => [f.id, kindWith(f, v)])), kinds = chosen().map(f => real.get(f.id)), other = kinds.find((k, i) => k && k.cat !== chosen()[i].cat); if (kinds.some((k, i) => !k || k.type !== chosen()[i].type || (k.cat !== chosen()[i].cat && k.cat === 'room'))) return refuse(`"${v}" cannot be used for this. Choose another type.`);
-      patchAll(f => ({ cat: real.get(f.id).cat, sub: real.get(f.id).sub, ...(real.get(f.id).cat === f.cat ? {} : { nopin: undefined }) })); if (other) ctx.notice(`That is its own type here: ${M.CATEGORIES[other.cat].label}.`); return; }
+      patchAll(f => ({ cat: real.get(f.id).cat, sub: real.get(f.id).sub })); if (other) ctx.notice(`That is its own type here: ${M.CATEGORIES[other.cat].label}.`); return; }
     if (k === 'dir') return patchAll(f => { const { dir, ...rest } = f; return v ? { dir: v } : { ...rest, dir: undefined }; });
     if (k === 'coords') {
       const f = chosen()[0], area = polygonsOf(f.geom).length > 0, runs = v.split(/\n\s*\n/).map(b => b.split('\n').filter(l => l.trim()).map(l => { const m = /^\s*(-?\d+(?:\.\d+)?)\s*[, ]\s*(-?\d+(?:\.\d+)?)\s*$/.exec(l); return m ? [round7(+m[2]), round7(+m[1])] : null; }));

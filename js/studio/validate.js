@@ -3,7 +3,7 @@
 'use strict';
 import { polygonsOf, runsOf, bboxOf, boxesTouch, ringProblem, tooBig, finite, covers, overlaps, inGeometry, areaM2, signedArea, distance } from './geo.js';
 import { LICENSES, forbiddenSource, labelOf, kindOf, isUuid, TYPES, OUTLINES, signOf } from './model.js';
-import { readBase, sameGeometry, takenFrom, unwritable, misshapen } from './cells.js';
+import { readBase, sameGeometry, takenFrom, unwritable, misshapen, copySources } from './cells.js';
 import { buildImdf, FEATURE_TYPES, EXT } from './imdf.js';
 import { IMDF_CATEGORIES } from './imdf-categories.js';
 
@@ -186,6 +186,8 @@ export function checkDoc(doc, { profile = 'ogc' } = {}) {
   const named = new Set([...copied.values()].flat()), told = new Set(doc.features.filter(f => f.osm && named.has(f.id)).map(f => f.osm.type + '/' + f.osm.id));
   for (const [k, e] of published) if ((edited.has(k) ? e.stuck && !told.has(k) : e.taken) && !gone.has(k)) passed.set(e.taken, (passed.get(e.taken) || 0) + 1);
   for (const [who, n] of passed) say('warn', 'source-forbidden-kept', `${n} published ${n === 1 ? 'element' : 'elements'} Studio cannot edit, or cannot edit in every cell, ${n === 1 ? 'names' : 'name'} ${who} as a source. ${n === 1 ? 'It was' : 'They were'} there before this draft and should be taken out of the map.`);
+  const unsure = [...new Set(copySources(doc).filter(({ source: s }) => !forbiddenSource(s) && (!s.name || !s.attribution || !Object.hasOwn(LICENSES, s.license) || (s.license === 'LicenseRef-Venue-Permission' && !s.note && !s.url))).map(x => x.id))];
+  if (unsure.length) say('error', 'copy-source', `${unsure.length} edited ${unsure.length === 1 ? 'feature has' : 'features have'} a copy in a neighbouring cell that names a source without a license or attribution we accept.`, unsure, { for: 'cells', fix: 'own-source' });
   const lines = new Set(doc.features.filter(f => f.geom.type === 'LineString').map(f => f.id)), bent = misshapen(doc), rings = bent.filter(i => lines.has(i)), broken = bent.filter(i => !lines.has(i) && !issues.some(x => x.level === 'error' && x.ids.includes(i)));
   if (rings.length) say('error', 'closed-line', `${rings.length} ${rings.length === 1 ? 'line ends where it begins and' : 'lines end where they begin and'} would read as a room in the cell files. Leave a small gap, or draw ${rings.length === 1 ? 'it' : 'each'} as two lines.`, rings, { for: 'cells' });
   if (broken.length) say('error', 'unwritable-shape', `${broken.length} ${broken.length === 1 ? 'shape has' : 'shapes have'} edges that cell files cannot tell apart. Draw ${broken.length === 1 ? 'it' : 'them'} again more simply.`, broken, { for: 'cells' });

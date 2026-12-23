@@ -160,7 +160,7 @@ export const makeFeature = (type, cat, geom, over = {}) => ({ id: uuid(), type, 
 export const freeKey = (sources, start, ...parts) => { let id = stableUuid(...parts), k; while (Object.hasOwn(sources, k = start + id.slice(0, 8))) id = stableUuid(id); return k; };
 /** A feature with a change made to it. A new shop or service type also ends the finer IMDF category a file gave the old one. */
 export function patched(f, patch) {
-  const out = { ...f, ...patch }; if (!f.std || out.sub === f.sub) return out;
+  const out = { ...f, ...patch }; if (out.cat !== f.cat) { delete out.nopin; delete out.pinless; } if (!f.std || out.sub === f.sub) return out;
   const { occupant, amenity, ...rest } = f.std; out.std = f.sub === 'service' && amenity ? { ...rest, amenity } : rest;
   if (Object.keys(out.std).length < 2) delete out.std;
   return out;
@@ -288,7 +288,7 @@ export function readDoc(raw) {
   const seen = new Set(); let dropped = 0;
   for (const f of raw.features) {
     const geom = cleanGeometry(f?.geom);
-    const out = geom && { ...makeFeature(f.type, f.cat, geom), id: f.id, sub: text(f.sub, 300), name: text(f.name, 300), ref: text(f.ref, 300), ...(Array.isArray(f.nopin) && f.nopin.some(x => ids.has(x)) ? { nopin: f.nopin.filter(x => ids.has(x)) } : {}), floors: Array.isArray(f.floors) ? f.floors.filter(x => ids.has(x)) : [], src: Object.hasOwn(doc.sources, f.src) ? f.src : '', osm: osm(f.osm), ...(uuids(f.imdf) ? { imdf: uuids(f.imdf) } : {}), ...(cleanStd(f.std) ? { std: cleanStd(f.std) } : {}), ...(['up', 'down'].includes(f.dir) ? { dir: f.dir } : {}), ...(f.said === true ? { said: true } : {}) };
+    const out = geom && { ...makeFeature(f.type, f.cat, geom), id: f.id, sub: text(f.sub, 300), name: text(f.name, 300), ref: text(f.ref, 300), ...(Array.isArray(f.nopin) && f.nopin.some(x => ids.has(x)) ? { nopin: f.nopin.filter(x => ids.has(x)) } : {}), floors: Array.isArray(f.floors) ? f.floors.filter(x => ids.has(x)) : [], src: Object.hasOwn(doc.sources, f.src) ? f.src : '', osm: osm(f.osm), ...(uuids(f.imdf) ? { imdf: uuids(f.imdf) } : {}), ...(cleanStd(f.std) ? { std: cleanStd(f.std) } : {}), ...(['up', 'down'].includes(f.dir) ? { dir: f.dir } : {}), ...(f.said === true ? { said: true } : {}), ...(f.pinless === true ? { pinless: true } : {}) };
     if (!out || !Object.hasOwn(TYPES, f.type) || !kindOf(out) || !shapeFits(out) || !isUuid(f.id) || seen.has(f.id)) { dropped++; continue; }
     seen.add(f.id); doc.features.push(out);
   }

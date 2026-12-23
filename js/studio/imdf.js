@@ -45,7 +45,7 @@ export function buildImdf(doc, { profile = 'ogc' } = {}) {
   const extOf = (f, more) => {
     const s = doc.sources[f.src], e = { id: f.id, type: f.type, cat: f.cat };
     for (const k of ['sub', 'name', 'ref', 'dir', 'std']) if (f[k]) e[k] = f[k];
-    if (f.nopin) e.nopin = f.nopin;
+    if (f.nopin) e.nopin = f.nopin; if (f.pinless) e.pinless = true;
     if (f.osm) e.osm = f.osm.type + '/' + f.osm.id;
     e.source = s ? Object.fromEntries(SOURCE_FIELDS.filter(k => s[k]).map(k => [k, s[k]])) : {};
     return { ...e, ...more };
@@ -118,7 +118,7 @@ export function buildImdf(doc, { profile = 'ogc' } = {}) {
     const at = drawn ? insidePoint(f.geom) : f.geom.type === 'Point' ? f.geom.coordinates : f.geom.coordinates[Math.floor((f.geom.coordinates.length - 1) / 2)];
     for (const floor of floorsOf(doc, f)) {
       let unit;
-      if (drawn && f.nopin?.includes(floor.id)) continue; // another tool made this room's pin something else, kept as a place of its own
+      if (drawn && (f.pinless || f.nopin?.includes(floor.id))) continue; // another tool made this room's pin something else, kept as a place of its own
       if (drawn) { unit = unitOf.get(f.id + '|' + floor.id); if (doc.features.some(p => p !== f && p.type === 'place' && p.cat === f.cat && p.floors.includes(floor.id) && sameOne(f, p, business) && inGeometry(p.geom.coordinates, f.geom))) continue; }
       else {
         const on = unitsOn.get(floor.id); unit = on.find(u => u.id === f.imdf?.['in/' + floor.id] && inGeometry(at, u.geom)) || smallest(on.filter(u => inGeometry(at, u.geom))); // the room a file named, while it is still there
@@ -294,7 +294,7 @@ export function importImdf(doc, { data, unknown = 0 }, fileName = 'IMDF file') {
     if (owned.has(id)) { merged.set(full, { floors: [], imdf: {}, skip: true }); return null; }
     while (fresh.has(id)) id = stableUuid(id);
     fresh.add(id);
-    const f = makeFeature(type, cat, g, { id, name: name.slice(0, 300), ref: ref.slice(0, MAX_TEXT), sub, floors: floorId ? [floorId] : [], src: sourceKey(ext), osm: osmOf(ext), imdf: { ...imdf }, ...(std ? { std } : {}), ...(['up', 'down'].includes(ext?.dir) ? { dir: ext.dir } : {}), ...(Array.isArray(ext?.nopin) ? { nopin: ext.nopin.filter(isUuid).slice(0, 200) } : {}) });
+    const f = makeFeature(type, cat, g, { id, name: name.slice(0, 300), ref: ref.slice(0, MAX_TEXT), sub, floors: floorId ? [floorId] : [], src: sourceKey(ext), osm: osmOf(ext), imdf: { ...imdf }, ...(std ? { std } : {}), ...(['up', 'down'].includes(ext?.dir) ? { dir: ext.dir } : {}), ...(Array.isArray(ext?.nopin) ? { nopin: ext.nopin.filter(isUuid).slice(0, 200) } : {}), ...(ext?.pinless === true ? { pinless: true } : {}) });
     Object.defineProperty(f, 'says', { value: says }); merged.set(full, f); madeFrom.set(f, ext?.id); features.push(f); return f;
   };
   // Studio's own words for a record, trusted only while the record still says the same thing.
@@ -418,7 +418,7 @@ export function importImdf(doc, { data, unknown = 0 }, fileName = 'IMDF file') {
     take(ext?.id || p.correlation_id || oc.id, 'place', o.cat, anchor.geometry, floorId, { ...o, ext, imdf, std: asIs(o, detail(o, p, IMDF_CATEGORIES.occupant.has(p.category) ? { occupant: p.category } : {}), 'occupant') });
   }
   // The file says which pins there are. A room from it gets none of its own beside them, now or when it is given another name.
-  for (const f of features) if (f.type === 'unit' && pinOf(f)) { const none = f.floors.filter(x => !pinned.has(f.id + x)); if (none.length) f.nopin = [...new Set([...(f.nopin || []), ...none])]; }
+  for (const f of features) if (f.type === 'unit' && pinOf(f)) { const none = f.floors.filter(x => !pinned.has(f.id + x)); if (none.length === f.floors.length) f.pinless = true; else if (none.length) f.nopin = [...new Set([...(f.nopin || []), ...none])]; }
   const usedAnchors = new Set(data.occupant.map(o => o.properties.anchor_id));
   for (const a of data.anchor) if (!usedAnchors.has(a.id)) keep(a);
   for (const t of ['opening', 'fixture', 'kiosk', 'section', 'geofence', 'detail']) data[t].forEach(keep);

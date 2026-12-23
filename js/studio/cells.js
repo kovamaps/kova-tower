@@ -166,8 +166,11 @@ function addRead(doc, entries, origin = null) {
   const signs = new Map();
   for (const { read } of entries) { const refs = (read.tags['level:ref'] || '').split(';').map(s => s.trim()); if (refs.length === read.levels.length) read.levels.forEach((l, i) => { if (refs[i] && refs[i].length <= MAX_SIGN && !signs.has(l)) signs.set(l, refs[i]); }); }
   // `sign0` and `level0` are a floor's sign and number as the files had them. Until that is changed, elements keep their own level:ref, or none.
-  const floors = withLevels(doc.floors, entries.flatMap(e => e.read.levels), signs).map(f => (f.sign0 === undefined ? { ...f, sign0: f.short, level0: f.level } : f));
-  const idOf = new Map(floors.map(f => [f.level, f.id])), sources = { ...doc.sources };
+  // Published cells mean a floor by the number it had there, whatever it was given here; a file means the numbers used here.
+  const file = !!entries[0]?.file, on = (floors, l) => (file ? null : floors.find(f => f.level0 === l)) || floors.find(f => f.level === l && (file || f.level0 === undefined)), fresh = [...new Set(entries.flatMap(e => e.read.levels))].filter(l => !on(doc.floors, l));
+  const clash = fresh.find(l => doc.floors.some(f => f.level === l)); if (clash !== undefined) throw new Error(`These cells have a floor ${signs.get(clash) || signOf(clash)}, but this draft gave the number ${levelText(clash)} to another floor. Give that floor another number first. Nothing was added.`);
+  const floors = withLevels(doc.floors, fresh, signs).map(f => (f.sign0 === undefined ? { ...f, sign0: f.short, level0: f.level } : f));
+  const idOf = l => on(floors, l).id, sources = { ...doc.sources };
   const sourceKey = (read, told) => {
     const said = sourceOf(read.tags), s = said || (told === false && { name: read.tags.source || '', license: '', attribution: '', url: '', collected: '', note: '' }); if (!s) return 'osm';
     for (const [k, have] of Object.entries(sources)) if (Object.keys(s).every(n => (have[n] || '') === s[n]) && (said || have.origin === origin)) return k;
@@ -175,7 +178,7 @@ function addRead(doc, entries, origin = null) {
   };
   const used = new Set(doc.features.map(f => f.id));
   const features = entries.map(({ el, read, osm, told, file }) => { let id = file ? stableUuid('file', elKey(el)) : elementId(el); while (used.has(id)) id = stableUuid(id); used.add(id);
-    return makeFeature(read.type, read.cat, read.geom, { id, sub: read.sub, name: read.name, ref: read.ref, floors: read.levels.map(l => idOf.get(l)), src: sourceKey(read, told), ...(read.dir ? { dir: read.dir } : {}), osm: osm === false ? null : { type: el.type, id: el.id } }); });
+    return makeFeature(read.type, read.cat, read.geom, { id, sub: read.sub, name: read.name, ref: read.ref, floors: read.levels.map(idOf), src: sourceKey(read, told), ...(read.dir ? { dir: read.dir } : {}), osm: osm === false ? null : { type: el.type, id: el.id } }); });
   const out = { ...doc, floors, sources, features: [...doc.features, ...features] }, over = tooMuch(out); if (over) throw new Error(over + ' Nothing was added.');
   return out;
 }
@@ -230,14 +233,14 @@ export function importCells(doc, cells, origin = null) {
 /** Adds a cell-format file that is not one published cell (imdf_to_indoor.py --single, or a renamed file). */
 export function importElements(doc, text, fileName = 'a cell file') {
   const have = new Map(doc.features.filter(f => f.osm).map(f => [elKey(f.osm), { ...f, levels: floorsOf(doc, f).map(x => x.level), from: doc.sources[f.src] }])), published = readBase(doc.base).elements, entries = [], data = parseCell(text);
-  const told = saysOsm(data);
+  const told = saysOsm(data), from = read => sourceOf(read.tags) || (told ? SOURCE_PRESETS.osm : null);
   let skipped = 0, unlike = 0;
   for (const el of data.elements) {
     const read = readElement(el), k = read && elKey(el); if (!read) { skipped++; continue; }
     if (have.has(k) && ['type', 'cat', 'sub', 'name', 'ref'].every(n => have.get(k)[n] === read[n]) && have.get(k).levels.join() === read.levels.join() && sameGeometry(have.get(k).geom, read.geom)) { // here already
-      const s = sourceOf(read.tags), h = have.get(k); if ((h.dir || '') !== (read.dir || '') || (s && h.from && Object.keys(s).some(n => (h.from[n] || '') !== s[n]))) unlike++; continue;
+      const s = from(read), h = have.get(k); if ((h.dir || '') !== (read.dir || '') || (s && h.from && Object.values(s).length && ['name', 'license', 'attribution', 'url', 'collected', 'note'].some(n => (h.from[n] || '') !== (s[n] || '')))) unlike++; continue;
     }
-    entries.push({ el, read, told, file: true, osm: !have.has(k) && !published.has(k) }); if (!have.has(k)) have.set(k, { ...read, from: sourceOf(read.tags) });
+    entries.push({ el, read, told, file: true, osm: !have.has(k) && !published.has(k) }); if (!have.has(k)) have.set(k, { ...read, from: from(read) });
   }
   return { doc: addRead(doc, entries, 'Imported from ' + fileName), added: entries.length, kept: skipped, unlike };
 }
@@ -299,7 +302,9 @@ function tagPatch(doc, f, read) {
 const EVERY = { kind: true, name: true, ref: true, dir: true, floors: true };
 const levelsOf = (doc, f) => floorsOf(doc, f).map(x => x.level).join();
 /** What was changed about a published element. Its copies may already disagree about the rest, and keep doing so. */
-const editsOf = (doc, f, read) => ({ kind: ['type', 'cat', 'sub'].some(k => f[k] !== read[k]), name: f.name !== read.name, ref: f.ref !== read.ref, dir: (f.dir || '') !== (read.dir || ''), floors: floorsOf(doc, f).map(x => x.level0 ?? x.level).join() !== read.levels.join() });
+const editsOf = (doc, f, read) => ({ kind: ['type', 'cat', 'sub'].some(k => f[k] !== read[k]), name: f.name !== read.name, ref: f.ref !== read.ref, dir: (f.dir || '') !== (read.dir || ''), floors: String(floorsOf(doc, f).map(x => x.level0 ?? 'new ' + x.level).sort()) !== String(read.levels.filter(l => !razed(doc, l)).sort()) });
+// A published floor this draft took away.
+const razed = (doc, level) => !!doc.razed?.includes(level) && !doc.floors.some(x => x.level0 === level);
 /** Whether tags on a shape say, when read again, what was drawn. */
 function says(doc, f, tags, shape, e = EVERY, levels = levelsOf(doc, f)) {
   const kind = classify(tags, shape), got = kind && describe(tags, kind), plain = s => s.replaceAll(MARK, ''), sub = f.type === 'unit' || f.type === 'place' ? CATEGORIES[f.cat].sub : ''; if (!kind) return false;
@@ -324,10 +329,10 @@ function rewrite(doc, f, hit, patch, el, shape) {
 /** A copy that names other floors than the one that counts, when floors were given new numbers or signs: each of its own
  *  floors follows, and the rest stay as they are. */
 function relevel(doc, f, tags) {
-  const levels = describe(tags, { type: 'unit' }).levels, refs = (tags['level:ref'] || '').split(';').map(s => s.trim()), told = refs.length === levels.length, removed = new Set(doc.razed); let changed = false;
+  const levels = describe(tags, { type: 'unit' }).levels, refs = (tags['level:ref'] || '').split(';').map(s => s.trim()), told = refs.length === levels.length; let changed = false;
   const now = levels.flatMap((l, i) => {
     const x = doc.floors.find(q => q.level0 === l), sign = told ? refs[i] : '';
-    if (!x && removed.has(l) && !doc.floors.some(q => q.level === l)) { changed = true; return []; } // a floor this draft took away
+    if (razed(doc, l)) { changed = true; return []; }
     if (!x || (x.level === l && x.short === x.sign0)) return [{ level: l, sign: sign || signOf(l), said: !!sign }];
     changed = true; return [{ level: x.level, sign: x.short || signOf(x.level), said: false }];
   });
@@ -346,6 +351,8 @@ function written(doc, { f, hit, patch, moved }, el) {
   const now = readElement(out), e = !patch ? {} : el === hit.el ? EVERY : editsOf(doc, f, hit.read);
   return { el: out, ok: !!tags && !!now && (e.kind || ['type', 'cat', 'sub'].every(k => now[k] === was[k])) && ['name', 'ref'].every(k => e[k] || now[k] === was[k]) };
 }
+/** Sources that other cells' copies of an edited element name, as they would be written: [{ id, source }]. */
+export const copySources = doc => changesOf(doc).changed.flatMap(c => c.hit.copies.filter(el => el !== c.hit.el && readElement(el)).map(el => written(doc, c, el).el).filter(el => !c.hit.copies.includes(el)).map(el => ({ id: c.f.id, source: sourceOf(el.tags) })).filter(x => x.source));
 /** Features no cell file can describe as drawn, in one of the cells they are in: exporting would change what they are. */
 export function unwritable(doc) {
   const { added, changed } = changesOf(doc);
