@@ -82,6 +82,10 @@ globalThis.__rows.push({ ...row, short_name: 'EWR', name: 'Newark' }); { const w
   Object.defineProperty(input, 'files', { value: [{ name: 'late.json', size: 9, arrayBuffer: () => new Promise(r => { finish = () => r(new TextEncoder().encode(text).buffer); }) }], configurable: true }); Object.defineProperty(input, 'value', { value: '', writable: true, configurable: true });
   input.dispatchEvent(new window.Event('change', { bubbles: true })); await wait(20); await addFloor('9'); finish(); await wait(700);
   ok(draft('LGA').floors.some(f => f.short === '9') && !draft('LGA').features.some(f => f.name === 'Late') && /draft changed while/.test(fails.pop()?.message), 'a slow file does not replace newer edits'); }
+// Two different copies of one cell are not a choice to make silently.
+{ const input = el.querySelector('[data-panel=side] [data-file]') || (click(el, '[role=tab][data-id=files]'), await wait(30), el.querySelector('[data-panel=side] [data-file]')), buf = name => new TextEncoder().encode(JSON.stringify({ osm_base: 'x', elements: [{ type: 'node', id: 78, lat: 40.773, lon: -73.873, tags: { amenity: 'atm', name, level: '3' } }] })).buffer;
+  Object.defineProperty(input, 'files', { value: ['Copy one', 'Copy two'].map(n => ({ name: 'indoor_20386_-36937.json', size: 9, arrayBuffer: async () => buf(n) })), configurable: true }); Object.defineProperty(input, 'value', { value: '', writable: true, configurable: true });
+  input.dispatchEvent(new window.Event('change', { bubbles: true })); await wait(700); ok(/two different copies/.test(fails.pop()?.message) && !draft('LGA').features.some(f => /^Copy/.test(f.name)), 'two copies of one cell are refused'); }
 // No room in the browser: the failure is shown, with a way out.
 const real = window.Storage.prototype.setItem; window.Storage.prototype.setItem = () => { throw new Error('quota'); }; click(el, '[data-do=add-here]'); await wait(700); window.Storage.prototype.setItem = real;
 ok(/no room left/.test(el.textContent) && el.querySelector('[data-alert] [data-do=project]'), 'a failed save says so and offers the project file');

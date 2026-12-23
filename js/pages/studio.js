@@ -228,7 +228,7 @@ export async function studioVenue(ctx) {
         if (file.size > 80e6) throw new Error(`${file.name} is too large.`);
         const bytes = new Uint8Array(await file.arrayBuffer()), zip = bytes[0] === 0x50 && bytes[1] === 0x4B;
         for (const f of zip ? await readZip(bytes, n => /\.(json|geojson)$/i.test(n)) : [{ name: file.name, text: new TextDecoder().decode(bytes).replace(/^\ufeff/, '') }]) {
-          const key = cellKeyOf(f.name); if (key) { cells[key] = f.text; continue; }
+          const key = cellKeyOf(f.name); if (key) { if (Object.hasOwn(cells, key) && cells[key] !== f.text) throw new Error(`There are two different copies of ${cellFile(key)} in these files. Open only the one you want.`); cells[key] = f.text; continue; }
           let head; try { head = JSON.parse(f.text); } catch { throw new Error(`${f.name} is not valid JSON.`); }
           if (head?.v && head.venue && head.features) {
             const r = openProject(head); if (r.doc.venue.short !== S.doc.venue.short) throw new Error(`${f.name} is a project for ${r.doc.venue.short}. Open that venue in Studio first.`);

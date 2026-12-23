@@ -202,6 +202,7 @@ export function cleanStd(s) {
   if (!s || typeof s !== 'object' || typeof s.cat !== 'string') return null;
   const out = { cat: s.cat };
   for (const k of ['unit', 'amenity', 'occupant', 'building']) if (typeof s[k] === 'string' && IMDF_CATEGORIES[k].has(s[k])) out[k] = s[k];
+  if (s.as === 'amenity' || s.as === 'occupant') out.as = s.as; // which of the two a place came as, when Studio would choose the other
   const p = {}; for (const k of IMDF_PROPS) { const v = PROPERTY[k](s.props?.[k]); if (v !== null) p[k] = v; }
   if (Object.keys(p).length) out.props = p;
   return Object.keys(out).length > 1 ? out : null;

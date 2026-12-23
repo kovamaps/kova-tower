@@ -374,6 +374,45 @@ const cellOut = d => JSON.parse(exportCells(d).files.find(f => f.key === KEY).te
   eq([cellOut(d)[0].tags.source, cellOut(d)[0].tags['source:license'], checkDoc(d).errors.cells], ['OpenStreetMap', 'ODbL-1.0', 0], 'the source chosen is the source written');
   eq(importCells(blank(), around({ [KEY]: cell([node(1, at(0, 0), { amenity: 'x'.repeat(301), level: '1' })]) })).doc.features.length, 0, 'an overlong kind stays in its file');
 }
+// ---- Review round 5 -----------------------------------------------------------------------------------------------------
+{ // Floors held in repeat_on can be taken away and added, and unusual tags still read back as drawn.
+  const load = tags => importCells(blank(), around({ [KEY]: cell([way(4, box(0, 0, 10, 10), { indoor: 'room', wheelchair: 'yes', ...tags })]) })).doc, levels = d => M.floorsOf(d, d.features[0]).map(f => f.level), wrong = [];
+  for (const tags of [{ level: '1', repeat_on: '2;3' }, { level: '1;2', repeat_on: '2-3' }, { repeat_on: '1-3' }, { level: '1-3', 'level:ref': 'A;B;C' }]) {
+    const d = load(tags); if (exportCells(d).changed) wrong.push(['untouched', tags]);
+    for (const want of [[1], [2], [3], [1, 2], [1, 3], [2, 3], [1, 2, 3]]) { const n = M.updateFeature(d, d.features[0].id, { floors: d.floors.filter(f => want.includes(f.level)).map(f => f.id) }), x = exportCells(n), t = JSON.parse(x.files.find(f => f.key === KEY).text).elements[0].tags, back = levels(importCells(blank(), around({ [KEY]: x.files.find(f => f.key === KEY).text })).doc); if (back.join() !== want.join() || t.wheelchair !== 'yes') wrong.push([tags, want, back]); }
+  }
+  eq(wrong, [], 'the floors chosen are the floors written');
+}
+{ // What another tool changes in an exported IMDF file comes back, or is named.
+  const p0 = plan().d, d0 = M.updateFeature(p0, p0.features.find(f => f.cat === 'escalator').id, { geom: box(0, -45, 4, 4) }), data = structuredClone(checkDoc(d0).imdf.data), trip = x => { const r = importImdf(blank(), { data: x }); return { notes: r.notes.join(' '), out: checkDoc(openProject(JSON.parse(JSON.stringify(r.doc))).doc).imdf.data }; }, find = (x, id) => Object.values(x).flat().find(f => f.id === id);
+  ok(!/not be quite the same/.test(trip(data).notes), 'an untouched export has nothing to report');
+  const change = (what, edit) => { const x = structuredClone(data), f = edit(x), { out, notes } = trip(x), g = find(out, f.id); ok(g?.feature_type === f.feature_type && JSON.stringify([g.geometry, g.properties]) === JSON.stringify([f.geometry, f.properties]), `${what}: ${JSON.stringify([g?.feature_type, g?.geometry, g?.properties])} is not ${JSON.stringify([f.feature_type, f.geometry, f.properties])}`); return { x, out, notes }; };
+  change('a moved pin', x => { const a = x.amenity.find(f => f[EXT].derived && f.properties.category === 'restroom'); a.geometry.coordinates = [G.round7(a.geometry.coordinates[0] + 2e-5), a.geometry.coordinates[1]]; return a; });
+  change('a moved tenant label', x => { const o = x.occupant.find(f => f[EXT].derived), a = x.anchor.find(f => f.id === o.properties.anchor_id); a.geometry.coordinates = [G.round7(a.geometry.coordinates[0] + 2e-5), a.geometry.coordinates[1]]; return a; });
+  change('a turned escalator', x => { const r = x.relationship.find(f => f.properties.direction === 'directed'), p = r.properties; [p.origin, p.destination] = [p.destination, p.origin]; p.intermediary.reverse(); return r; });
+  change('an escalator without a direction', x => { const r = x.relationship.find(f => f.properties.direction === 'directed'); r.properties.direction = 'undirected'; return r; });
+  const x = structuredClone(data), rooms = x.unit.filter(u => u.properties.category !== 'walkway'); x.level[0].properties.display_point = { type: 'Point', coordinates: at(1, 1) }; ok(rooms.length && /not be quite the same.*level.*label point/.test(trip(x).notes), 'a change Studio redraws is said');
+  { const y = structuredClone(data), a = y.amenity.findIndex(f => f[EXT].derived && f.properties.category === 'restroom'); y.amenity.splice(a, 1); const r = trip(y); ok(!r.out.amenity.some(f => f.properties.category === 'restroom') || /1 amenity \(added\)/.test(r.notes), 'and so is a pin it adds'); }
+}
+{ // An amenity stays an amenity and an occupant an occupant, whichever Studio would have chosen.
+  const { d } = plan(), data = structuredClone(checkDoc(d).imdf.data), floor = data.level.find(l => l.properties.short_name.en === '3A'), hall = data.unit.find(u => u.properties.level_id === floor.id && u.properties.category === 'walkway'), id = n => `00000000-0000-4000-8000-00000000000${n}`, P = { type: 'Point', coordinates: at(30, -30) };
+  const base = data.amenity.find(a => a.properties.category === 'atm').properties, food = { id: id(1), type: 'Feature', feature_type: 'amenity', geometry: P, properties: { ...base, category: 'foodservice', name: { en: 'Food hall' }, alt_name: { en: 'Eats' }, accessibility: ['wheelchair'], unit_ids: [hall.id], address_id: null, correlation_id: null } };
+  const anchor = { id: id(2), type: 'Feature', feature_type: 'anchor', geometry: { type: 'Point', coordinates: at(35, -30) }, properties: { address_id: null, unit_id: hall.id } }, car = { id: id(3), type: 'Feature', feature_type: 'occupant', geometry: null, properties: { ...data.occupant[0].properties, category: 'carrental', name: { en: 'Cars' }, anchor_id: id(2), correlation_id: null } };
+  data.amenity.push(food); data.anchor.push(anchor); data.occupant.push(car);
+  const out = checkDoc(importImdf(blank(), { data }).doc).imdf.data, a = out.amenity.find(f => f.id === id(1)), o = out.occupant.find(f => f.id === id(3)); eq([a?.properties, a?.geometry], [food.properties, P], 'a food amenity'); eq([o?.properties, out.anchor.find(f => f.id === id(2))?.geometry], [car.properties, anchor.geometry], 'a car rental occupant');
+}
+{ // A commercial map is refused wherever it is named.
+  const p = [-73.873, 40.773], home = G.cellKey(...G.cellOf(p)), other = G.cellsTouching([...p, ...p]).find(k => k !== home), load = el => importCells(blank(), { [home]: cell([node(1, p, { amenity: 'atm', level: '1' })]), [other]: cell([el]) }).doc, issues = d => checkDoc(d).issues.map(i => i.code + ':' + i.level);
+  const d = load(node(1, p, { amenity: 'atm', level: '1', source: 'Google Maps' })), id = d.features[0].id; ok(issues(d).includes('source-forbidden:error'), 'in the other copy of an element'); ok(!issues(M.removeFeatures(d, [id])).some(i => /^source-forbidden/.test(i)), 'until it is deleted');
+  const own = M.updateFeature(d, id, { src: 'survey' }); ok(!issues(own).includes('source-forbidden:error') && exportCells(own).files.filter(f => f.key === home || f.key === other).every(f => !/Google/.test(f.text)), 'or drawn from another source, which replaces it in every copy');
+  ok(!issues(load(node(1, p, { amenity: 'atm', level: '1' }))).some(i => /^source-forbidden/.test(i)) && issues(load(node(2, p, { tourism: 'artwork', source: 'Apple Maps' }))).includes('source-forbidden-kept:warn'), 'and something Studio cannot edit is reported');
+  const data = structuredClone(checkDoc(plan().d).imdf.data); Object.assign(data.amenity.find(a => a[EXT].derived)[EXT], { source: { name: 'Google Maps', license: 'x', attribution: 'x' } }); throws(() => importImdf(blank(), { data }), /copyrighted/, 'in any record of an IMDF file');
+}
+{ // Damaged neighbours and odd ids are carried along as they are.
+  const p = [-73.873, 40.773], home = G.cellKey(...G.cellOf(p)), other = G.cellsTouching([...p, ...p]).find(k => k !== home), bare = { type: 'node', id: 1, lat: p[1], lon: p[0] };
+  for (const el of [bare, { ...bare, tags: null }, { ...bare, tags: 'x' }]) { const d = importCells(blank(), { [home]: cell([node(1, p, { amenity: 'atm', level: '1' })]), [other]: cell([el]) }).doc, x = exportCells(M.updateFeature(d, d.features[0].id, { name: 'X' })); eq([JSON.parse(x.files.find(f => f.key === home).text).elements[0].tags.name, JSON.parse(x.files.find(f => f.key === other).text).elements], ['X', [el]], 'a copy that cannot be read stays as it is'); }
+  const ids = ['001', 'w5', null, true, 1.5], d = importCells(blank(), around({ [KEY]: cell([node(1, at(0, 0), { amenity: 'atm', level: '1' }), ...ids.map(i => node(i, at(1, 1), { amenity: 'atm', level: '1' }))]) })).doc, x = exportCells(M.updateFeature(d, d.features[0].id, { name: 'X' })); eq([d.features.length, JSON.parse(x.files.find(f => f.key === KEY).text).elements.map(e => e.id)], [1, [1, ...ids]], 'odd ids are kept word for word');
+}
 
 console.log(`${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

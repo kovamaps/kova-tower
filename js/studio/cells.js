@@ -12,16 +12,17 @@ export const cellKeyOf = name => /(?:^|\/)indoor_(-?\d+_-?\d+)\.json$/.exec(name
 
 // Whole numbers too long for JavaScript, wherever they stand (ids, member refs, node lists), travel as marked text.
 const NUMBERS = /"[^"\\]*(?:\\.[^"\\]*)*"|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/g, MARK = '\u0001';
+const oddIds = new WeakSet(); // elements whose id is not a whole number: kept word for word, never editable
 /** A cell file's JSON, with every element's id as a string. Throws on anything that is not a complete cell. */
 export function parseCell(text) {
   if (/\\u0001/.test(text)) throw new Error('This cell file has control characters in it, so it cannot be read safely.');
   const data = JSON.parse(text.replace(NUMBERS, t => (t[0] !== '"' && /^-?\d+$/.test(t) && !Number.isSafeInteger(+t) ? `"\\u0001${t}"` : t)));
   if (!data || typeof data !== 'object' || !Array.isArray(data.elements)) throw new Error('Not a Kova cell file: it has no elements list.');
   if (data.remark) throw new Error('This cell is a partial map download (it carries a remark), so it cannot be a starting layer.');
-  for (const el of data.elements) if (el && typeof el === 'object' && (typeof el.id === 'number' || (typeof el.id === 'string' && el.id[0] === MARK))) el.id = String(el.id).replace(MARK, '');
+  for (const el of data.elements) if (el && typeof el === 'object') { if (Number.isInteger(el.id) || (typeof el.id === 'string' && el.id[0] === MARK)) el.id = String(el.id).replace(MARK, ''); else oddIds.add(el); }
   return data;
 }
-const cellText = data => JSON.stringify({ ...data, elements: data.elements.map(el => (el && /^-?\d+$/.test(el.id) ? { ...el, id: MARK + el.id } : el)) }).replace(/"\\u0001(-?\d+)"/g, '$1');
+const cellText = data => JSON.stringify({ ...data, elements: data.elements.map(el => (el && typeof el === 'object' && !oddIds.has(el) ? { ...el, id: MARK + el.id } : el)) }).replace(/"\\u0001(-?\d+)"/g, '$1');
 
 // ---- Reading elements ----------------------------------------------------------------------------------------------
 const pos = p => [p.lon, p.lat];
@@ -100,12 +101,12 @@ const SOURCE_TAGS = { name: 'source', license: 'source:license', attribution: 's
 const stringTags = t => t && typeof t === 'object' && !Array.isArray(t) && Object.values(t).every(v => typeof v === 'string');
 /** An element read into Studio's terms, or null when it is kept in its file but not editable. */
 function readElement(el) {
-  if (!el || !stringTags(el.tags) || !/^-?\d+$/.test(el.id)) return null;
+  if (!el || !stringTags(el.tags) || oddIds.has(el)) return null;
   const t = el.tags, geom = geometryOf(el), kind = geom && classify(t, geom.type);
   if (!kind || tooBig(geom) || kind.sub.length > MAX_TEXT || ['name', 'ref', ...Object.values(SOURCE_TAGS)].some(k => t[k]?.length > MAX_TEXT)) return null; // longer than any tag may be
-  const levels = kind.type === 'outline' ? [] : [...new Set([...parseLevels(t.level), ...parseLevels(t.repeat_on)])].sort((a, b) => a - b);
-  return { ...kind, name: t.name || '', ref: t.ref || '', levels, geom, tags: t, dir: kind.cat === 'escalator' ? wayUp(t) : '' };
+  return { ...kind, ...describe(t, kind), geom, tags: t };
 }
+const describe = (t, kind) => ({ name: t.name || '', ref: t.ref || '', levels: kind.type === 'outline' ? [] : [...new Set([...parseLevels(t.level), ...parseLevels(t.repeat_on)])].sort((a, b) => a - b), dir: kind.cat === 'escalator' ? wayUp(t) : '' });
 // Which way an escalator carries people: OpenStreetMap says how the way slopes and whether the belt runs along it.
 const wayUp = t => (!['up', 'down'].includes(t.incline) || !['forward', 'backward'].includes(t.conveying) ? '' : (t.incline === 'up') === (t.conveying === 'forward') ? 'up' : 'down');
 /** Where an element says it came from, or null when it says nothing beyond what mappers note in OpenStreetMap: a bare
@@ -129,11 +130,12 @@ export function readBase(base) {
     cells.set(key, data);
     for (const el of data?.elements || []) {
       const k = elKey(el), hit = elements.get(k);
-      if (hit) hit.cells.push(key); if (hit?.settled) continue;
+      const taken = el && stringTags(el.tags) ? forbiddenSource(sourceOf(el.tags)) : null; // named by any copy, not only the one that counts
+      if (hit) { hit.cells.push(key); hit.taken ||= taken; } if (hit?.settled) continue;
       const read = hit && hit.read && hit.home !== key ? null : readElement(el); // the first copy Studio can read stands in until the one in its own cell
-      if (!read) { if (!hit) elements.set(k, { el, read, home: '', settled: false, cells: [key] }); continue; }
+      if (!read) { if (!hit) elements.set(k, { el, read, home: '', settled: false, taken, cells: [key] }); continue; }
       const home = hit?.home || cellKey(...cellOf(centroid(read.geom))); read.cell = key;
-      if (hit) Object.assign(hit, { el, read, home, settled: home === key }); else elements.set(k, { el, read, home, settled: home === key, cells: [key] });
+      if (hit) Object.assign(hit, { el, read, home, settled: home === key }); else elements.set(k, { el, read, home, settled: home === key, taken, cells: [key] });
     }
   }
   const out = { cells, elements };
@@ -283,10 +285,18 @@ function tagPatch(doc, f, read) {
   for (const k of Object.keys(was)) if (!(k in want)) drop.add(k);
   for (const [k, v] of Object.entries(want)) if (was[k] !== v && read.tags[k] !== v) set[k] = v;
   if (f.cat === 'escalator' && (f.dir || '') !== (read.dir || '')) { set.conveying = want.conveying; if (want.incline) set.incline = want.incline; else drop.add('incline'); } // the two only mean something together
+  if (on.map(x => x.level).join() !== read.levels.join() && f.type !== 'outline') { if (want.level) set.level = want.level; else drop.add('level'); if (want['level:ref']) set['level:ref'] = want['level:ref']; } // repeat_on is part of where it was
+  const sources = Object.values(SOURCE_TAGS); if (sources.some(k => k in set || drop.has(k))) for (const k of sources) if (want[k]) set[k] = want[k]; else drop.add(k); // a source changes as a whole, in every copy
   if ('level' in set || drop.has('level')) for (const k of LEVEL_TAGS) if (!(k in want)) drop.add(k);
   if ('name' in set || drop.has('name')) for (const k of ['name:source', 'ref:overture', 'overture:added']) drop.add(k);
-  return Object.keys(set).length || [...drop].some(k => k in read.tags) ? { set, drop } : null;
+  if (!Object.keys(set).length && ![...drop].some(k => k in read.tags)) return null;
+  // Read it back: whatever unusual tags it had, what is written must mean what was drawn. If not, write all of it afresh.
+  const tags = patchTags(read.tags, { set, drop }), kind = classify(tags, f.geom.type), got = kind && describe(tags, kind);
+  const right = kind && ['type', 'cat', 'sub'].every(k => kind[k] === (f[k] || '')) && got.ref === f.ref && (got.name === f.name || !f.name) && got.dir === (f.cat === 'escalator' ? f.dir || '' : '') && got.levels.join() === (f.type === 'outline' ? '' : on.map(x => x.level).join());
+  return right ? { set, drop } : { set: want, drop: new Set([...KIND_TAGS, ...LEVEL_TAGS, 'name', 'ref'].filter(k => !(k in want))) };
 }
+/** The commercial map a published element's copies name, when this draft does not give the element another source. */
+export function takenFrom(doc, f) { const hit = f.osm && readBase(doc.base).elements.get(elKey(f.osm)); return hit?.taken && !(tagPatch(doc, f, hit.read)?.set.source && !forbiddenSource(doc.sources[f.src])) ? hit.taken : null; }
 const differs = (doc, f, read) => !!tagPatch(doc, f, read) || !sameGeometry(f.geom, read.geom);
 const patchTags = (tags, p) => { const out = {}; for (const [k, v] of Object.entries(tags)) if (!p.drop.has(k)) out[k] = v; return Object.assign(out, p.set); };
 /** The same shape, whichever way round its rings run (IMDF wants them one way, map data comes either way). */
@@ -329,7 +339,8 @@ export function exportCells(doc) {
   const addTo = (key, el) => { reach(key); if (!additions.has(key)) additions.set(key, []); additions.get(key).push(el); };
   for (const { el, read, cells: inCells } of removed) { edits.set(elKey(el), () => null); [...inCells, ...(read ? cellsTouching(bboxOf(read.geom)) : [])].forEach(reach); }
   for (const { f, hit, patch, moved } of changed) {
-    const apply = el => { const out = patch ? { ...el, tags: patchTags(el.tags, patch) } : el; return moved ? shaped(out, f.geom) : out; };
+    // A copy Studio cannot read is not the thing that was edited: it stays as it is.
+    const apply = el => { if (!readElement(el)) return el; const out = patch ? { ...el, tags: patchTags(el.tags, patch) } : el; return moved ? shaped(out, f.geom) : out; };
     const now = new Set(cellsTouching(bboxOf(f.geom)));
     if (moved && shaped(hit.el, f.geom).type !== hit.el.type) { // a way given a hole becomes a relation: another element, so it needs its own id
       const { type, id, tags, ...more } = hit.el, el = newElement({ ...f, osm: null }, taken, patch ? patchTags(tags, patch) : tags, more);
@@ -349,6 +360,7 @@ export function exportCells(doc) {
     let dirty = more.length > 0;
     for (const el of before) { const edit = edits.get(elKey(el)), out = edit ? edit(el, key) : el; if (out !== el) dirty = true; if (out) after.push(out); }
     const text = dirty ? cellText({ ...(data || { version: 0.6, generator: GENERATOR }), elements: [...after, ...more] }) + '\n' : doc.base[key];
+    if (dirty) parseCell(text); // never offer a file that does not read back
     files.push({ key, name: cellFile(key), text, changed: dirty, isNew: !data, elements: after.length + more.length });
   }
   files.sort((a, b) => (a.key < b.key ? -1 : 1));

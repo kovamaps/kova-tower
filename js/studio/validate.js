@@ -3,7 +3,7 @@
 'use strict';
 import { polygonsOf, runsOf, bboxOf, boxesTouch, ringProblem, tooBig, finite, covers, overlaps, inGeometry, areaM2, signedArea, distance } from './geo.js';
 import { LICENSES, forbiddenSource, labelOf, kindOf, isUuid, TYPES, OUTLINES, signOf } from './model.js';
-import { readBase, sameGeometry } from './cells.js';
+import { readBase, sameGeometry, takenFrom } from './cells.js';
 import { buildImdf, FEATURE_TYPES, EXT } from './imdf.js';
 import { IMDF_CATEGORIES } from './imdf-categories.js';
 
@@ -180,6 +180,11 @@ export function checkDoc(doc, { profile = 'ogc' } = {}) {
   if (noFloor.length) say('error', 'unit-floor', `${noFloor.length} ${noFloor.length === 1 ? 'room or area has' : 'rooms and areas have'} no floor.`, noFloor);
   if (oneFloor.length) say('warn', 'connector-floors', `${oneFloor.length} ${oneFloor.length === 1 ? 'connector is' : 'connectors are'} on one floor only. Give each every floor it serves.`, oneFloor);
   if (far.length) say('warn', 'far', `${far.length} drawn ${far.length === 1 ? 'feature is' : 'features are'} far from ${doc.venue.name}.`, far);
+  const copied = new Map(), passed = new Map(), edited = new Set(doc.features.filter(f => f.osm).map(f => f.osm.type + '/' + f.osm.id)), gone = new Set(doc.removed.map(o => o.type + '/' + o.id));
+  for (const f of doc.features) { const who = published.get(f.osm?.type + '/' + f.osm?.id)?.taken && !forbiddenSource(doc.sources[f.src]) && takenFrom(doc, f); if (who) copied.set(who, [...(copied.get(who) || []), f.id]); }
+  for (const [who, list] of copied) say('error', 'source-forbidden', `${list.length} published ${list.length === 1 ? 'feature names' : 'features name'} ${who} as a source in one of the cells. Delete ${list.length === 1 ? 'it' : 'them'}, or draw ${list.length === 1 ? 'it' : 'them'} from another source and choose that one.`, list);
+  for (const [k, e] of published) if (e.taken && !edited.has(k) && !gone.has(k)) passed.set(e.taken, (passed.get(e.taken) || 0) + 1);
+  for (const [who, n] of passed) say('warn', 'source-forbidden-kept', `The published cells hold ${n} ${n === 1 ? 'element' : 'elements'} Studio cannot edit that ${n === 1 ? 'names' : 'name'} ${who} as a source. ${n === 1 ? 'It was' : 'They were'} there before this draft and should be taken out of the map.`);
   for (const [key, all] of bySource) {
     const s = doc.sources[key], list = all.filter(Boolean), kept = all.length - list.length, n = [list.length && `${list.length} ${list.length === 1 ? 'feature' : 'features'}`, kept && `${kept} kept IMDF ${kept === 1 ? 'record' : 'records'}`].filter(Boolean).join(' and '), taken = s && forbiddenSource(s);
     if (!s || !s.name) say('error', 'source', `${n} ${all.length === 1 ? 'has' : 'have'} no source. Say where the drawing came from.`, list, { source: key });
