@@ -57,6 +57,16 @@ export function tone(f) {
   return { room: 'k-room', corridor: 'k-corridor', area: 'k-area', restricted: 'k-restricted', gate: 'k-gate' }[f.cat] || { Airport: 'k-airport', 'Shops and food': 'k-shop', Services: 'k-service', 'Getting here': 'k-travel' }[CATEGORIES[f.cat]?.group] || 'k-room';
 }
 
+/** What stands over the preview: north, the floor button under it, and the venue's own list. */
+export function lookPanel(S) {
+  if (!S.preview) return html``;
+  const { doc } = S, now = doc.floors.find(f => f.id === S.floor), sign = now ? now.short || signOf(now.level) : '–', spoken = now ? `Floor ${sign}` : 'No floor';
+  return html`<div class="look-side"><span class="look-round look-north" role="img" aria-label="North is up"><i></i>N</span>
+      ${doc.floors.length ? html`<button type="button" class="look-round" data-do="look-floors" data-k="look-floors" aria-expanded="${!!S.open.lookFloors}" aria-label="${spoken}. Change floor" title="Change floor"><span class="${sign.length > 3 ? 'long' : ''}">${sign}</span></button>` : ''}
+      ${S.open.lookFloors && doc.floors.length ? html`<ul class="look-floors" aria-label="Floors">${[...doc.floors].reverse().map(f => html`<li><button type="button" data-do="look-floor" data-id="${f.id}" data-k="look-${f.id}" aria-pressed="${f.id === S.floor}" aria-label="Floor ${f.short || signOf(f.level)}${f.name ? ', ' + f.name : ''}">${f.short || signOf(f.level)}</button></li>`)}</ul>` : ''}</div>
+    <button type="button" class="look-browse" data-do="browse" data-k="browse">Browse ${doc.venue.short}</button>`;
+}
+
 // ---- Details --------------------------------------------------------------------------------------------------------
 export const coordText = g => runsOf(g).map(r => (polygonsOf(g).length ? r.slice(0, -1) : r).map(p => p[1] + ', ' + p[0]).join('\n')).join('\n\n');
 const sizeText = f => { const p = polygonsOf(f.geom); return p.length ? fmtNum(Math.round(p.reduce((n, r) => n + areaM2(r[0]) - r.slice(1).reduce((m, h) => m + areaM2(h), 0), 0))) + ' m²' : ''; };

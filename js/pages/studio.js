@@ -12,6 +12,7 @@ import { checkDoc, floorAreasNeeded } from '../studio/validate.js';
 import { readZip, writeZip } from '../studio/zip.js';
 import { createMap, BASEMAPS } from '../studio/map.js';
 import * as P from '../studio/panels.js';
+import { lookOf } from '../studio/look.js';
 
 const JUMP = ['JFK', 'LGA', 'EWR'], CELLS = 'https://kovamaps.com/indoor/', DRAFT = 'tower-studio:', INDEX = 'tower-studio-index';
 const store = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => localStorage.setItem(k, v), drop: k => { try { localStorage.removeItem(k); } catch {} } };
@@ -50,7 +51,7 @@ function sessionFor(venue) {
   const saved = store.get(DRAFT + key);
   if (saved) try { const r = openProject(JSON.parse(saved)); doc = placed(r.doc, venue); if (r.dropped) problem = `${plural(r.dropped, 'damaged feature was', 'damaged features were')} left out of the saved draft.`; } catch (e) { problem = 'The saved draft could not be read, so it was set aside. ' + e.message; try { store.set(DRAFT + key + ':damaged', saved); } catch {} }
   const w = toWorld([doc.venue.lon, doc.venue.lat]);
-  const S = { key, hist: M.history(doc), get doc() { return this.hist.doc; }, view: { x: w[0], y: w[1], z: 16 }, fresh: true, floor: doc.floors.find(f => f.level >= 0)?.id || doc.floors[0]?.id || null, sel: [], tool: 'select', kind: 'cat:room', base: baseFor(doc, 'osm'), show: { rooms: true, places: true, connectors: true, paths: false, below: false, loose: true }, tab: 'details', filter: '', open: {}, profile: 'ogc', check: null, cells: null, busy: '', report: null, saved, status: saved ? 'saved' : 'new', problem, stale: false };
+  const S = { key, hist: M.history(doc), get doc() { return this.hist.doc; }, view: { x: w[0], y: w[1], z: 16 }, fresh: true, floor: doc.floors.find(f => f.level >= 0)?.id || doc.floors[0]?.id || null, sel: [], tool: 'select', kind: 'cat:room', base: baseFor(doc, 'osm'), preview: false, show: { rooms: true, places: true, connectors: true, paths: false, below: false, loose: true }, tab: 'details', filter: '', open: {}, profile: 'ogc', check: null, cells: null, busy: '', report: null, saved, status: saved ? 'saved' : 'new', problem, stale: false };
   sessions.set(key, S); return S;
 }
 
@@ -61,11 +62,11 @@ export async function studioVenue(ctx) {
   const S = sessionFor(venue), el = ctx.el;
   el.innerHTML = html`<div class="studio">
     <div class="studio-bar"><p class="breadcrumb"><a href="#/studio">Studio</a> / <a href="${href('/venues/' + encodeURIComponent(venue.short_name))}">${venue.short_name}</a></p><strong class="grow">${venue.name}</strong>
-      <span class="small muted" data-saved role="status"></span><button type="button" class="icon" data-do="undo" aria-label="Undo" title="Undo (⌘Z)">${icon('undo')}</button><button type="button" class="icon" data-do="redo" aria-label="Redo" title="Redo (⇧⌘Z)">${icon('redo')}</button><button type="button" class="sm" data-do="tab" data-id="checks" data-checks>Checks</button><button type="button" class="sm primary" data-do="tab" data-id="files">Export</button></div>
+      <span class="small muted" data-saved role="status"></span><button type="button" class="icon" data-do="undo" aria-label="Undo" title="Undo (⌘Z)">${icon('undo')}</button><button type="button" class="icon" data-do="redo" aria-label="Redo" title="Redo (⇧⌘Z)">${icon('redo')}</button><button type="button" class="sm" data-do="preview" aria-pressed="false" aria-label="Preview" title="Show the floor as the Kova apps do">${icon('eye')}<span>Preview</span></button><button type="button" class="sm" data-do="tab" data-id="checks" data-checks>Checks</button><button type="button" class="sm primary" data-do="tab" data-id="files">Export</button></div>
     <div data-alert></div>
     <aside class="studio-left" aria-label="Floors and features"><section data-panel="floors"></section><section data-panel="list"></section></aside>
     <section class="studio-map" aria-label="Map"><div class="studio-tools" role="toolbar" aria-label="Drawing tools" data-panel="tools"></div>
-      <div class="smap" tabindex="0" role="application" aria-label="Floor map. Arrow keys move the map or the selection, plus and minus zoom, Escape goes back to selecting." data-map></div>
+      <div class="studio-canvas"><div class="smap" tabindex="0" role="application" aria-label="Floor map. Arrow keys move the map or the selection, plus and minus zoom, Escape goes back to selecting." data-map></div><div class="studio-look" data-panel="look"></div></div>
       <div class="studio-zoom"><button type="button" class="icon" data-do="zoom" data-id="1" aria-label="Zoom in">${icon('plus')}</button><button type="button" class="icon" data-do="zoom" data-id="-1" aria-label="Zoom out">${icon('minus')}</button><button type="button" class="icon" data-do="fit" aria-label="Fit this floor" title="Fit this floor">${icon('fit')}</button></div>
       <div class="studio-start" data-start hidden></div>
       <div class="studio-foot"><span class="grow" data-hint role="status"></span><span class="mono" data-cursor></span><span class="scale" data-scale></span><span data-credit></span></div></section>
@@ -117,10 +118,10 @@ export async function studioVenue(ctx) {
 
   const TYPE_LAYER = { unit: 'rooms', place: 'places', connector: 'connectors', line: 'paths' };
   function items() {
-    if (itemsFor?.doc === S.doc && itemsFor.key === S.floor + JSON.stringify(S.show)) return itemsFor.list;
+    const key = S.floor + S.preview + JSON.stringify(S.show); if (itemsFor?.doc === S.doc && itemsFor.key === key) return itemsFor.list;
     const i = S.doc.floors.findIndex(f => f.id === S.floor), under = S.show.below && i > 0 ? S.doc.floors[i - 1].id : null, bad = new Set(S.check?.issues.filter(x => x.level === 'error').flatMap(x => x.ids) || []), list = [];
     for (const f of S.doc.features) {
-      const item = (cls, more) => list.push({ id: f.id, geom: f.geom, cls: P.tone(f) + cls + (bad.has(f.id) ? ' bad' : ''), label: f.name || f.ref || '', rank: f.type === 'outline' ? 0 : f.cat === 'gate' ? 3 : f.type === 'unit' ? 2 : 1, square: f.type === 'connector', ...more });
+      const item = (cls, more) => list.push({ id: f.id, geom: f.geom, cls: P.tone(f) + cls + (bad.has(f.id) ? ' bad' : ''), label: f.name || f.ref || '', rank: f.type === 'outline' ? 0 : f.cat === 'gate' ? 3 : f.type === 'unit' ? 2 : 1, square: f.type === 'connector', ...(S.preview ? { look: lookOf(f) } : {}), ...more });
       if (f.type === 'outline') { item('', { outline: true }); continue; }
       if (!S.show[TYPE_LAYER[f.type]] && !S.sel.includes(f.id)) continue;
       if (S.floor === 'none' ? !f.floors.length : f.floors.includes(S.floor)) item('', {});
@@ -129,7 +130,7 @@ export async function studioVenue(ctx) {
     }
     const size = x => { const b = bboxOf(x.geom); return (b[2] - b[0]) * (b[3] - b[1]); };
     list.sort((a, b) => (b.outline ? 1 : 0) - (a.outline ? 1 : 0) || size(b) - size(a));
-    itemsFor = { doc: S.doc, key: S.floor + JSON.stringify(S.show), list }; return list;
+    itemsFor = { doc: S.doc, key, list }; return list;
   }
   // A panel is replaced whole. That waits while a mouse button is down (or its click would land on nothing), while a list
   // is open, and while a field holds text not yet taken in: replacing it would lose the text, or the change event that
@@ -157,13 +158,14 @@ export async function studioVenue(ctx) {
   }
   function paint() {
     owed = false;
-    put('floors', P.floorsPanel(S)); put('list', P.listPanel(S)); put('tools', toolsBar());
+    put('floors', P.floorsPanel(S)); put('list', P.listPanel(S)); put('tools', toolsBar()); put('look', P.lookPanel(S));
     const side = $('[data-panel="side"]'), panel = { details: P.detailsPanel, checks: P.checksPanel, files: P.filesPanel, setup: P.setupPanel }[S.tab](S);
     if (side.dataset.tab !== S.tab) { side.scrollTop = 0; side.markup = null; } side.dataset.tab = S.tab; put('side', panel); side.setAttribute('aria-labelledby', 'st-' + S.tab);
     qsa('[role=tab]', root).forEach(t => { const on = t.dataset.id === S.tab; t.setAttribute('aria-selected', on); t.tabIndex = on ? 0 : -1; });
     map.draw(items(), S.sel); drawBar(); foot(); start();
   }
   function drawBar() {
+    $('[data-do="preview"]').setAttribute('aria-pressed', S.preview);
     $('[data-saved]').textContent = { new: 'Nothing saved yet', saving: 'Saving…', saved: 'Saved in this browser', failed: 'Not saved' }[S.status];
     $('[data-do="undo"]').disabled = !S.hist.canUndo; $('[data-do="redo"]').disabled = !S.hist.canRedo;
     const n = S.check?.issues.filter(i => i.level === 'error').length, b = $('[data-checks]'); b.textContent = n ? plural(n, 'error', 'errors') : 'Checks'; b.classList.toggle('danger', !!n);
@@ -173,7 +175,7 @@ export async function studioVenue(ctx) {
   function foot() {
     const m = map.metresPerPx(), nice = [.5, 1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 1e4, 1e5, 1e6].find(n => n / m > 48) || 1e6, s = $('[data-scale]');
     s.style.width = Math.round(nice / m) + 'px'; s.textContent = nice >= 1000 ? nice / 1000 + ' km' : nice + ' m';
-    const c = $('[data-credit]'), b = BASEMAPS[S.base]; if (c.dataset.base !== S.base) { c.dataset.base = S.base; c.innerHTML = b.credit ? html`<a href="${b.href}" target="_blank" rel="noopener noreferrer">${b.credit}</a>`.s : ''; }
+    const c = $('[data-credit]'), shown = !S.preview ? S.base : S.doc.features.some(f => f.src === 'osm') ? 'osm' : 'none', b = BASEMAPS[shown]; if (c.dataset.base !== shown) { c.dataset.base = shown; c.innerHTML = b.credit ? html`<a href="${b.href}" target="_blank" rel="noopener noreferrer">${b.credit}</a>`.s : ''; }
   }
   function start() {
     const box = $('[data-start]'), show = M.isEmpty(S.doc) && !S.skipStart; box.hidden = !show;
@@ -277,6 +279,9 @@ export async function studioVenue(ctx) {
     'floor-up'() { commit(M.moveFloor(S.doc, S.floor, 1)); }, 'floor-down'() { commit(M.moveFloor(S.doc, S.floor, -1)); },
     'floor-remove'() { const n = M.onlyOnFloor(S.doc, S.floor).length, f = floorNow(); commit(M.removeFloor(S.doc, S.floor)); ctx.notice(`Deleted floor ${f.short}${n ? ` and ${plural(n, 'feature', 'features')} only on it` : ''}. Undo brings it back.`); },
     pick(id, e) { const f = feature(id); if (!f) return; S.sel = e.shiftKey || e.metaKey || e.ctrlKey ? (S.sel.includes(id) ? S.sel.filter(x => x !== id) : [...S.sel, id]) : [id]; S.tab = 'details'; if (S.tool !== 'select') setTool('select'); if (!map.sees(f.geom)) zoomTo([f]); },
+    preview() { S.preview = !S.preview; S.open.lookFloors = false; map.setPreview(S.preview); },
+    'look-floors'() { S.open.lookFloors = !S.open.lookFloors; }, 'look-floor'(id) { S.open.lookFloors = false; COMMANDS.floor(id); paint(); $('[data-k="look-floors"]')?.focus(); },
+    browse() { $('[data-filter]').focus(); },
     tool: setTool, 'add-here': addHere, zoom(id) { map.zoom(+id); }, fit: fitFloor,
     duplicate() { const at = map.centre(), d = frame(at).from([2, -2]), copies = chosen().map(f => copyOf(f, { geom: mapGeometry(f.geom, p => [round7(p[0] + d[0] - at[0]), round7(p[1] + d[1] - at[1])]) })); commit({ ...S.doc, features: [...S.doc.features, ...copies] }, { sel: copies.map(f => f.id) }); },
     'zoom-sel'() { zoomTo(chosen()); }, remove,
@@ -370,11 +375,13 @@ export async function studioVenue(ctx) {
   });
   listen(root, 'toggle', e => { const k = e.target.dataset?.open; if (k && !!S.open[k] !== e.target.open) { S.open[k] = e.target.open; for (const b of qsa('[data-panel]', root)) if (b.contains(e.target)) b.markup = null; } }, { capture: true });
   listen(root, 'pointerdown', e => { picking = e.target.closest('select'); held = !picking; // a native list may swallow the release
+    if (S.open.lookFloors && !e.target.closest('.look-side')) S.open.lookFloors = false;
     const l = $('.layers'); if (l?.open && !l.contains(e.target)) { l.open = false; S.open.layers = false; } }, { capture: true });
   for (const t of ['pointerup', 'pointercancel']) listen(window, t, () => { if (held) { held = false; setTimeout(() => { if (alive()) paint(); }, 0); } });
   listen(root, 'keydown', e => {
     if (picking && !e.target.closest('select')) picking = null;
     if (e.target.getAttribute('role') === 'tab' && ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) { const all = Object.keys(P.TABS), i = all.indexOf(S.tab); S.tab = e.key === 'Home' ? all[0] : e.key === 'End' ? all.at(-1) : all[(i + (e.key === 'ArrowLeft' ? all.length - 1 : 1)) % all.length]; e.preventDefault(); paint(); $('#st-' + S.tab).focus(); }
+    if (e.key === 'Escape' && S.open.lookFloors && e.target.closest('.look-side')) { S.open.lookFloors = false; paint(); $('[data-k="look-floors"]').focus(); }
     if (e.key === 'Escape' && S.open.layers && e.target.closest('.layers')) { S.open.layers = false; $('.layers').open = false; $('[data-k="layers"]').focus(); }
     if (e.target.matches('.feature-list button,.floor-list button') && ['ArrowDown', 'ArrowUp'].includes(e.key)) { const li = e.target.closest('li')[e.key === 'ArrowDown' ? 'nextElementSibling' : 'previousElementSibling']; if (li) { e.preventDefault(); qs('button', li).focus(); } }
   });
@@ -393,7 +400,7 @@ export async function studioVenue(ctx) {
   function close() { if (abort.signal.aborted) return; settle(); if (S.status === 'saving') save(); Object.values(timers).forEach(clearTimeout); abort.abort(); map.destroy(); if (open === me) open = null; }
   const me = { close }; open = me;
 
-  map.setBasemap(S.base); map.setTool(S.tool); paint();
+  map.setBasemap(S.base); map.setPreview(S.preview); map.setTool(S.tool); paint();
   if (S.fresh) { S.fresh = false; fitFloor(); }
   if (!S.check) later('check', recheck, 0);
 }

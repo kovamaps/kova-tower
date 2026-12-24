@@ -2,6 +2,7 @@
 // geometry, not documents: it is given shapes to draw and reports what was drawn, moved or picked. No dependencies.
 'use strict';
 import { toWorld, fromWorld, round7, same, polygonsOf, runsOf, mapGeometry, bboxOf, inGeometry, insidePoint, frame, distance, closeRing } from './geo.js';
+import { GLYPHS } from './look.js';
 
 export const BASEMAPS = {
   osm: { label: 'OpenStreetMap', max: 19, url: (z, x, y) => `https://tile.openstreetmap.org/${z}/${x}/${y}.png`, credit: '© OpenStreetMap contributors', href: 'https://www.openstreetmap.org/copyright' },
@@ -14,12 +15,12 @@ const div = cls => { const n = document.createElement('div'); n.className = cls;
 const clamp = (n, a, b) => Math.min(b, Math.max(a, n));
 
 /** on: { select(id, add), move(ids, dLon, dLat), reshape(id, geometry), draw(geometry), tool(name), view(view), status(text), nudge(dx, dy), remove() }
- *  Items to draw: { id, geom, cls, label, rank, ghost, outline }. */
+ *  Items to draw: { id, geom, cls, label, rank, ghost, outline, look }. An item's look (look.js) is how the preview draws it. */
 export function createMap(host, on, view) {
   const tiles = div('smap-tiles'), art = svg('svg', { class: 'smap-art', 'aria-hidden': 'true' });
-  const layers = Object.fromEntries(['ghost', 'areas', 'lines', 'points', 'labels', 'edit'].map(k => [k, svg('g', { class: 'smap-' + k })]));
+  const layers = Object.fromEntries(['ghost', 'areas', 'lines', 'points', 'marks', 'labels', 'edit'].map(k => [k, svg('g', { class: 'smap-' + k })]));
   art.append(...Object.values(layers)); host.append(tiles, art);
-  let size = [host.clientWidth || 800, host.clientHeight || 600], items = [], chosen = new Set(), tool = 'select', basemap = 'osm', drag = null, sketch = null, vertex = null, hover = null, spaceDown = false, dirty = 0, gone = false;
+  let size = [host.clientWidth || 800, host.clientHeight || 600], items = [], chosen = new Set(), tool = 'select', basemap = 'osm', drag = null, sketch = null, vertex = null, hover = null, spaceDown = false, dirty = 0, gone = false, preview = false, marks = [];
   const pointers = new Map(), imgs = new Map(), boxes = new WeakMap(), worlds = new WeakMap();
   const boxOf = g => { let b = boxes.get(g); if (!b) boxes.set(g, b = bboxOf(g)); return b; };
   const worldOf = g => { let w = worlds.get(g); if (!w) worlds.set(g, w = mapGeometry(g, toWorld)); return w; };
@@ -39,6 +40,47 @@ export function createMap(host, on, view) {
     dirty = 0; if (gone) return;
     paintTiles();
     art.setAttribute('viewBox', `0 0 ${size[0]} ${size[1]}`);
+    if (preview) paintPreview(); else { marks = []; layers.marks.replaceChildren(); paintPlan(); }
+    paintEdit();
+  }
+  const clear = (box, taken) => !taken.some(p => p[0] < box[2] && box[0] < p[2] && p[1] < box[3] && box[1] < p[3]);
+  /** The floor as the apps show it: flat fills, gate pills, and badges with their names while there is room for them. */
+  function paintPreview() {
+    const a = unscreen([-60, size[1] + 60]), b = unscreen([size[0] + 60, -60]), out = { areas: [], lines: [] }, found = [], shapes = [], taken = [], texts = [], text = (x, y, lines, cls) => lines.forEach((l, i) => { const t = svg('text', { x: n1(x), y: n1(y + 4 + (i - (lines.length - 1) / 2) * 13), class: cls }); t.textContent = l; texts.push(t); });
+    marks = [];
+    for (const it of items) {
+      const bb = boxOf(it.geom), look = it.look; if (it.ghost || !look || bb[0] > b[0] || bb[2] < a[0] || bb[1] > b[1] || bb[3] < a[1]) continue;
+      const on = chosen.has(it.id), g = on && drag?.preview?.get(it.id) || it.geom, state = (on ? ' on' : '') + (hover === it.id ? ' hover' : '');
+      if (g.type === 'Point') { const [x, y] = toScreen(worldOf(g).coordinates); if (look.badge) found.push({ it, look, x, y, on, point: true, room: Infinity }); continue; }
+      out[g.type === 'LineString' ? 'lines' : 'areas'].push(svg('path', { class: `${g.type === 'LineString' ? 'ln' : 'ar'} f-${look.fill || 'path'}${state}`, d: shape(g) }));
+      const mid = g.type === 'LineString' ? g.coordinates[g.coordinates.length >> 1] : look.badge || look.center ? insidePoint(g) : null; if (!mid) continue;
+      const [x, y] = screen(mid), w = (bb[2] - bb[0]) / 360 * scale(), h = Math.abs(screen([bb[0], bb[1]])[1] - screen([bb[0], bb[3]])[1]);
+      if (look.badge) found.push({ it, look, x, y, on, room: g.type === 'LineString' ? Infinity : Math.min(w, h) }); else if (on || (view.z >= 17 && w > look.center.length * 6.4 && h > 14)) shapes.push({ x, y, look });
+    }
+    // The chosen first, then checkpoints, gates and named places. What has no room is a small dot of its color.
+    found.sort((p, q) => q.on - p.on || q.look.rank - p.look.rank);
+    const named = [];
+    for (const m of found) {
+      const { x, y, look, on } = m, pill = look.pill && (view.z >= 16 || on), w = pill ? Math.max(20, look.pill.length * 7.2 + 10) / 2 : 9, h = pill ? 8.5 : 9, box = [x - w, y - h, x + w, y + h];
+      if (pill || (look.glyph && (view.z >= 17.25 || on) && (on || m.room >= 13))) {
+        if (on || clear(box, taken)) {
+          taken.push(box); marks.push({ it: m.it, box }); const kids = pill ? [svg('rect', { x: n1(-w), y: -h, width: n1(2 * w), height: 2 * h, rx: 4 })] : [svg('circle', { r: 9 }), svg('path', { class: GLYPHS[look.glyph].solid ? 'solid' : null, d: GLYPHS[look.glyph].d, transform: 'translate(-6 -6) scale(.5)' })];
+          if (pill) { const t = svg('text', { y: 4 }); t.textContent = look.pill; kids.push(t); }
+          m.node = svg('g', { class: `${pill ? 'pill' : 'badge b-' + look.badge}${on ? ' on' : ''}`, transform: `translate(${n1(x)} ${n1(y)})` }, kids); if (!pill && look.lines?.length) named.push(m); continue;
+        }
+        if (!m.point) continue;
+      }
+      if ((m.point || view.z >= 16) && (on || clear([x - 1, y - 1, x + 1, y + 1], taken))) m.node = svg('circle', { class: `tiny b-${look.badge}${on ? ' on' : ''}`, cx: n1(x), cy: n1(y), r: on ? 4 : 2.5 });
+    }
+    if (view.z >= 17.25) for (const m of named) {
+      const { lines } = m.look, w = Math.max(...lines.map(l => l.length)) * 6.3, box = [m.x + 11, m.y - 7 * lines.length, m.x + 13 + w, m.y + 7 * lines.length]; if (!m.on && !clear(box, taken)) continue;
+      taken.push(box); text(m.x + 13, m.y, lines, m.on ? 'on' : null);
+    }
+    for (const s of shapes) { const w = s.look.center.length * 3.2, box = [s.x - w, s.y - 8, s.x + w, s.y + 8]; if (clear(box, taken)) { taken.push(box); text(s.x, s.y, [s.look.center], 'mid'); } }
+    layers.ghost.replaceChildren(); layers.points.replaceChildren(); layers.areas.replaceChildren(...out.areas); layers.lines.replaceChildren(...out.lines);
+    layers.marks.replaceChildren(...found.filter(m => m.node).reverse().map(m => m.node)); layers.labels.replaceChildren(...texts);
+  }
+  function paintPlan() {
     const a = unscreen([-60, size[1] + 60]), b = unscreen([size[0] + 60, -60]), out = { ghost: [], areas: [], lines: [], points: [] }, labels = [];
     for (const it of items) {
       const bb = boxOf(it.geom); if (bb[0] > b[0] || bb[2] < a[0] || bb[1] > b[1] || bb[3] < a[1]) continue;
@@ -64,10 +106,9 @@ export function createMap(host, on, view) {
       placed.push(box); const t = svg('text', { x: n1(l.x), y: n1(l.below ? l.y + 10 : l.y + 4), class: l.on ? 'on' : null }); t.textContent = text; texts.push(t);
     }
     layers.labels.replaceChildren(...texts);
-    paintEdit();
   }
   function paintTiles() {
-    const map = BASEMAPS[basemap], want = new Map();
+    const map = BASEMAPS[preview ? 'none' : basemap], want = new Map();
     if (map.url) {
       const z = clamp(Math.round(view.z + (devicePixelRatio > 1 ? .5 : 0)), 0, map.max), n = 2 ** z, px = scale() / n, half = [size[0] / 2 / px, size[1] / 2 / px], cx = view.x * n, cy = view.y * n;
       for (let x = Math.floor(cx - half[0]); x <= Math.floor(cx + half[0]); x++) for (let y = Math.max(0, Math.floor(cy - half[1])); y <= Math.min(n - 1, Math.floor(cy + half[1])); y++) want.set(`${basemap}/${z}/${x}/${y}`, { z, x, y, wx: ((x % n) + n) % n, px, left: (x - cx) * px + size[0] / 2, top: (y - cy) * px + size[1] / 2 });
@@ -115,6 +156,7 @@ export function createMap(host, on, view) {
   const near = (g, s, px) => { const b = boxOf(g), [x0, y0] = screen([b[0], b[3]]), [x1, y1] = screen([b[2], b[1]]); return s[0] >= x0 - px && s[0] <= x1 + px && s[1] >= y0 - px && s[1] <= y1 + px; };
   /** What a click means: points first, then lines, then the smallest area under it. The chosen shape wins a tie. */
   function pick(s) {
+    const mark = marks.find(m => s[0] >= m.box[0] && s[0] <= m.box[2] && s[1] >= m.box[1] && s[1] <= m.box[3]); if (mark) return mark.it;
     const p = unscreen(s); let best = null;
     for (const it of items) {
       if (it.ghost || !near(it.geom, s, HIT + 3)) continue;
@@ -276,6 +318,8 @@ export function createMap(host, on, view) {
   return {
     draw(list, ids) { const was = [...chosen].join(); items = list; chosen = new Set(ids); if ([...chosen].join() !== was) vertex = null; const it = single(); if (vertex && (!it || !(runsOf(it.geom)[vertex.run]?.length > vertex.i))) vertex = null; queue(); },
     setTool(t) { tool = t; sketch = null; vertex = null; host.dataset.tool = t; say(); queue(); },
+    /** The drawing over its basemap, or the floor as the apps show it. Editing is the same in both. */
+    setPreview(p) { preview = !!p; host.dataset.look = preview ? 'preview' : 'plan'; queue(); },
     setBasemap(b) { basemap = Object.hasOwn(BASEMAPS, b) ? b : 'none'; host.dataset.base = basemap; queue(); },
     zoom: by => zoomTo(view.z + by),
     centre: () => fromWorld([view.x, view.y]).map(round7),

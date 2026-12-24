@@ -138,6 +138,16 @@ globalThis.__rows.push({ ...row, short_name: 'EWR', name: 'Newark' }); { const w
     ok(draft('EWR').features.some(f => f.name === 'Typed while cells came') && Object.keys(draft('EWR').base).length > 0, 'cells arriving keep what was being typed'); localStorage.removeItem('tower-studio:EWR'); el = await page(studioVenue, ['LGA']); click(el, '[role=tab][data-id=details]'); await wait(30); }
   type('coords', 'nonsense').dispatchEvent(new window.Event('change', { bubbles: true })); await wait(30); ok(field('coords').value !== 'nonsense', 'refused text still goes back');
   field('coords').blur(); }
+// The preview: another way to draw the same document. Nothing in it changes, and editing goes on.
+{ el = await page(studioVenue, ['LGA']); const go = () => click(el, '.studio-bar [data-do=preview]'), smap = () => el.querySelector('[data-map]'), was = JSON.stringify(draft('LGA'));
+  ok(smap().dataset.look === 'plan' && !el.querySelector('.look-browse'), 'a venue opens on the drawing'); go(); await wait(60);
+  ok(smap().dataset.look === 'preview' && el.querySelector('[data-do=preview]').getAttribute('aria-pressed') === 'true' && el.querySelector('.look-browse').textContent === 'Browse LGA' && !el.querySelector('.smap-tiles img'), 'the preview has its button, its venue and no basemap');
+  click(el, '[data-do=look-floors]'); await wait(30); const signs = [...el.querySelectorAll('.look-floors button')].map(b => b.textContent); ok(signs.join() === [...draft('LGA').floors].reverse().map(f => f.short).join() && signs.includes('3A'), 'the floor button lists the floors from the top (' + signs + ')');
+  [...el.querySelectorAll('.look-floors button')].find(b => b.textContent === '3A').click(); await wait(60); ok(el.querySelector('[data-do=look-floors]').textContent === '3A' && !el.querySelector('.look-floors') && el.querySelector('.floor-list [aria-pressed=true]').textContent.startsWith('3A') && document.activeElement.dataset.k === 'look-floors', 'and changes the floor');
+  await wait(700); ok(JSON.stringify(draft('LGA')) === was, 'looking changes nothing in the draft');
+  set(el, '[data-k=tool-kind]', 'cat:gate'); await wait(20); click(el, '[data-do=add-here]'); await wait(30); set(el, '[data-panel=side] [data-k=ref]', EVIL); await wait(60); audit(el, 'a hostile gate in the preview'); set(el, '[data-panel=side] [data-k=ref]', '52'); await wait(60);
+  ok([...el.querySelectorAll('.smap-marks .pill')].some(g => g.textContent === '52'), 'a gate drawn in the preview is a pill'); click(el, '[data-do=undo]'); click(el, '[data-do=undo]'); click(el, '[data-do=undo]'); await wait(60); ok(!el.querySelector('.smap-marks .pill'), 'and undo takes it away');
+  click(el, '.look-browse'); ok(document.activeElement.matches('[data-filter]'), 'Browse goes to the list'); go(); await wait(60); ok(smap().dataset.look === 'plan' && !el.querySelector('.smap-marks *') && !el.querySelector('.look-side'), 'and back to the drawing'); }
 // No room in the browser: the failure is shown, with a way out.
 const real = window.Storage.prototype.setItem; window.Storage.prototype.setItem = () => { throw new Error('quota'); }; click(el, '[data-do=add-here]'); await wait(700); window.Storage.prototype.setItem = real;
 ok(/no room left/.test(el.textContent) && el.querySelector('[data-alert] [data-do=project]'), 'a failed save says so and offers the project file');

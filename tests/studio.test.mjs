@@ -788,5 +788,16 @@ eq(['https:münchen.de', 'https:///münchen.de', 'https:/münchen.de', 'https://
   eq([country('UK', 'UK-ENG'), country('XX', 'XX-123'), country('GB', 'GB-ENG'), country('US', 'US-NJ'), country('HK', ''), country('US', ''), country('', '')], [['InvalidCountryCode'], ['InvalidCountryCode'], [], [], [], ['InvalidIsoProvinceCode'], ['InvalidCountryCode', 'InvalidIsoProvinceCode']], 'only countries that exist');
 }
 
+// ---- The preview: what each kind looks like -------------------------------------------------------------------------------------
+{ const { lookOf, linesOf, GLYPHS } = await import('../js/studio/look.js'), point = { type: 'Point', coordinates: at(0, 0) }, room = box(0, 0, 20, 10), look = (type, cat, geom, o = {}) => lookOf(M.makeFeature(type, cat, geom, { floors: ['f'], ...o })), fill = (cat, o) => look('unit', cat, room, o).fill;
+  eq([look('outline', 'terminal', room, { name: 'Terminal B' }), fill('corridor'), fill('area'), fill('room'), fill('shop'), fill('restroom_male'), fill('checkpoint'), fill('restricted'), look('unit', 'restricted', box(0, 0, 40, 2)).fill, look('connector', 'elevator', room).fill, fill('parking', { floors: [] })],
+    [{ fill: 'terminal', rank: 0 }, 'hall', 'hall', 'room', 'room', 'restroom', 'security', 'service', 'strip', 'shaft', 'outside'], 'walkable floor, rooms, restrooms, checkpoints and service space each have their own fill, and a terminal no name');
+  eq([look('place', 'gate', point, { ref: 'C101' }).pill, look('place', 'gate', point, { name: 'Gate 42' }).pill, look('unit', 'gate', room, { ref: 'B18' }).pill, look('place', 'gate', point).pill, look('place', 'gate', point).badge], ['C101', '42', 'B18', '', 'gate'], 'a gate is a pill with its code, or a dot without one');
+  eq([look('unit', 'checkpoint', room).lines, look('place', 'checkpoint', point, { name: 'Security' }).lines, look('place', 'checkpoint', point, { name: 'TSA PreCheck' }).lines, look('unit', 'restroom', room, { name: 'Restroom 4' }).lines], [['Security', 'Checkpoint'], ['Security', 'Checkpoint'], ['TSA PreCheck'], []], 'checkpoints say so on two lines, restrooms have no text');
+  eq(['restaurant', 'lounge', 'shop', 'information', 'atm', 'restroom', 'checkpoint'].map(c => look('place', c, point).badge), ['food', 'food', 'shop', 'info', 'info', 'restroom', 'security'], 'badges go by category');
+  eq([look('place', 'shop', point, { sub: 'books' }).glyph, look('place', 'amenity', point, { sub: 'bureau_de_change' }).glyph, look('unit', 'corridor', room, { name: 'Hall' }).center, look('unit', 'room', room, { name: 'Kiosk' }).center], ['book', 'money', undefined, 'Kiosk'], 'books, currency, and names in plain rooms only');
+  eq([linesOf('Dunkin'), linesOf('Mulberry Street Books'), linesOf('A'.repeat(40)), linesOf('  Mad   Ave Market ')], [['Dunkin'], ['Mulberry', 'Street Books'], ['A'.repeat(21) + '…'], ['Mad Ave', 'Market']], 'long names go on two lines');
+  for (const [type, kinds] of [['place', M.CATEGORIES], ['connector', M.CONNECTORS]]) for (const cat of Object.keys(kinds)) { const l = look(type, cat, point); ok(l.badge && (l.glyph ? GLYPHS[l.glyph]?.d : cat === 'gate' || !kinds[cat].shapes?.includes('P')), `${cat} can be drawn as a point`); } }
+
 console.log(`${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

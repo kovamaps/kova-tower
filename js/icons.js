@@ -40,6 +40,7 @@ export const icons = {
   download: wrap('<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5"/><path d="M4 19h16"/>'),
   message: wrap('<path d="M4 5.5A1.5 1.5 0 0 1 5.5 4h13A1.5 1.5 0 0 1 20 5.5v10a1.5 1.5 0 0 1-1.5 1.5H9l-5 4V5.5Z"/><path d="M8 9h8M8 12.5h5"/>'),
   plus: wrap('<path d="M12 5v14M5 12h14"/>'),
+  eye: wrap('<path d="M3 12c2.4-4 5.4-6 9-6s6.6 2 9 6c-2.4 4-5.4 6-9 6s-6.6-2-9-6Z"/><circle cx="12" cy="12" r="2.6"/>'),
   minus: wrap('<path d="M5 12h14"/>'),
   plan: wrap('<path d="M4 4h16v16h-7v-4M4 4v16h4"/><path d="M4 11h6M13 4v7h7"/>'),
   undo: wrap('<path d="M8.5 5 4 9.5 8.5 14"/><path d="M4 9.5h10a5.5 5.5 0 0 1 0 11h-3"/>'),

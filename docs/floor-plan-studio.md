@@ -7,6 +7,7 @@
 | `js/pages/studio.js` | The venue picker and the editor: state, commands, files, autosave |
 | `js/studio/panels.js` | The side panels as `html` markup |
 | `js/studio/map.js` | Raster tiles under an SVG; select, move, corner and draw tools; snapping |
+| `js/studio/look.js` | How the preview draws each kind: fill, gate pill, badge, name |
 | `js/studio/model.js` | The document, categories, licenses, floors, undo, reading saved drafts |
 | `js/studio/cells.js` | Kova cell JSON in and out |
 | `js/studio/imdf.js` | IMDF in and out |
@@ -28,6 +29,21 @@ A draft is `{ venue, floors, features, sources, base, removed, extra }`. A featu
 | Order (`ordinal`) | IMDF `ordinal`, a whole number | `4` |
 
 The iOS and web apps do not read `level:ref` yet, so floor 3A shows as "3.5" in them. Studio says so in the checks.
+
+## Preview
+
+**Preview** (top bar) draws the floor as the Kova apps' dark indoor maps do. It is the same document and the same tools with other colors, always dark, without the basemap. Colors are the `--p-*` tokens on `.smap[data-look=preview]` in `styles.css`; `look.js` says which kind gets which.
+
+| Shown as | What |
+| --- | --- |
+| Light concourse `#8a97b2` | Corridors, open areas, gate areas, baggage claim |
+| Room `#5e6c88`, thin pale edge | Terminals and every other room |
+| Service `#4b5465`, strip `#2e3441` | Restricted areas; under 3 m wide on average, a strip |
+| Purple `#855faf`, rose `#a77b94` | Restrooms; security checkpoints |
+| Yellow pill | Gates, with their number |
+| Round badge | Everything else with a category. Without room for it, or zoomed out, a small dot |
+
+A terminal nobody drew corridors in is one flat `#5e6c88`: the published cells hold few of them. Names go to the right of a badge and are left out where they would cover something. Roads are not drawn, because Studio has no road data. North is always up, so the compass only says so.
 
 ## Sources and licenses
 
