@@ -348,11 +348,14 @@ function tagPatch(doc, f, read) {
   if (f.cat === 'escalator' && (f.dir || '') !== (read.dir || '')) { set.conveying = want.conveying; if (want.incline) set.incline = want.incline; else drop.add('incline'); } // the two only mean something together
   if ((f.placed || on.map(x => x.level).join() !== read.levels.join()) && f.type !== 'outline') { // floors chosen by hand go to every copy, also when its own cell has just these by now
     if (want.level) set.level = want.level; else drop.add('level'); if (want['level:ref']) set['level:ref'] = want['level:ref']; } // repeat_on is part of where it was
-  const sources = Object.values(SOURCE_TAGS); if (f.said || sources.some(k => k in set || drop.has(k))) for (const k of sources) if (want[k]) set[k] = want[k]; else drop.add(k); // a source changes as a whole, in every copy
-  if (sources.some(k => k in set || drop.has(k))) for (const el of [{ tags: read.tags }, ...(f.osm && readBase(doc.base).elements.get(elKey(f.osm))?.copies || [])]) if (stringTags(el.tags)) for (const [k] of partsTaken(el.tags)) drop.add(k); // and so do its parts
+  // Read as pairs: signs that traded places can spell the very text that was there, beside other numbers.
+  const signs = signsOn(read.tags), called = (l, sign) => sign || signOf(l);
+  if (f.type !== 'outline' && on.some(x => x.short !== x.sign0 || x.level !== x.level0) && on.some(x => called(x.level, signs.get(x.level)) !== called(x.level, x.short))) { set.level = want.level; if (want['level:ref']) set['level:ref'] = want['level:ref']; else drop.add('level:ref'); }
+  const sources = Object.values(SOURCE_TAGS), parts = [{ tags: read.tags }, ...(f.osm && readBase(doc.base).elements.get(elKey(f.osm))?.copies || [])].flatMap(el => (stringTags(el.tags) ? partsTaken(el.tags).map(p => p[0]) : [])); if (f.said || sources.some(k => k in set || drop.has(k))) for (const k of sources) if (want[k]) set[k] = want[k]; else drop.add(k); // a source changes as a whole, in every copy
+  if (sources.some(k => k in set || drop.has(k))) for (const k of parts) drop.add(k); // and so do its parts
   if ('level:ref' in set && want.level) set.level = want.level; // signs are told by their place in the list, so the two are written together
   if ('level' in set || drop.has('level')) for (const k of LEVEL_TAGS) if (!(k in want)) drop.add(k);
-  if ('name' in set || drop.has('name')) for (const k of ['name:source', 'ref:overture', 'overture:added']) drop.add(k);
+  if ('name' in set || drop.has('name')) for (const k of ['name:source', 'ref:overture', 'overture:added']) if (!parts.includes(k)) drop.add(k); // a map nobody may copy stays named until another source is chosen
   if (!f.said && !Object.keys(set).length && ![...drop].some(k => k in read.tags)) return null;
   return { set, drop, want };
 }

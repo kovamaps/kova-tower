@@ -624,5 +624,26 @@ eq(["Applebee's", 'Overture Maps', 'mapped in person', 'see here', 'OpenStreetMa
   const file = importElements(plan().d, atm({ 'name:source': 'Google' })).doc; ok(stops(file), 'also from a single file');
 }
 
+// ---- Review round 16 ----------------------------------------------------------------------------------------------------
+{
+  const p = [-73.873, 40.773], home = G.cellKey(...G.cellOf(p)), other = G.cellsTouching([...p, ...p]).find(k => k !== home), tagsIn = (x, k) => JSON.parse(exportCells(x).files.find(f => f.key === k).text).elements[0].tags;
+  const lift = (l, r) => cell([node(1, p, { highway: 'elevator', level: l, 'level:ref': r })], OSM), d = importCells(blank(), { [home]: lift('3;2', 'L3;L2'), [other]: lift('2;3', 'L2;L3') }).doc, by = l => d.floors.find(f => f.level === l).id;
+  const swapped = [['Temp', 2], ['L2', 3], ['L3', 2]].reduce((x, [short, l]) => M.updateFloor(x, by(l), { short }), d); eq([home, other].map(k => [tagsIn(swapped, k).level, tagsIn(swapped, k)['level:ref']]), [['2;3', 'L3;L2'], ['2;3', 'L3;L2']], 'signs that traded places are written, though they spell the old text');
+
+  const atm = tags => cell([node(1, p, { amenity: 'atm', level: '3', ...tags })], OSM), stops = x => checkDoc(x).issues.some(i => i.level === 'error' && i.code === 'source-forbidden' && i.for === 'both'), own = x => x.features.find(f => f.osm);
+  const x = importCells(plan().d, { [home]: atm({ name: 'ATM' }), [other]: atm({ name: 'Bank of Example', 'name:source': 'Apple Maps' }) }).doc, named = M.updateFeature(x, own(x).id, { name: 'Bank of Example' });
+  eq([stops(x), stops(named), tagsIn(named, other)['name:source']], [true, true, 'Apple Maps'], 'a new name does not hide where the old one came from');
+  const vouched = M.updateFeature(named, own(named).id, { said: true }); eq([stops(vouched), 'name:source' in tagsIn(vouched, other)], [false, false], 'a person vouching for the source does');
+}
+{
+  const data = JSON.parse(JSON.stringify(checkDoc(plan().d).imdf.data)), level = data.level[0], door = { id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', type: 'Feature', feature_type: 'opening', geometry: { type: 'LineString', coordinates: [at(-10, -50), at(-5, -50)] }, properties: { category: 'pedestrian', accessibility: null, access_control: null, door: null, name: { fr: 'Entrée' }, alt_name: null, display_point: null, level_id: level.id } };
+  const back = importImdf(blank(), { data: { ...data, opening: [door] } }), made = checkDoc(back.doc); eq([made.imdf.data.opening[0]?.properties.name, checkImdf(made.imdf.data).filter(i => i.level === 'error').length], [{ en: 'Entrée', fr: 'Entrée' }, 0], 'a kept record has a label in the language of the file');
+  const raw = JSON.parse(JSON.stringify(made.imdf.data)); raw.opening[0].properties.name = { fr: 'Entrée' }; ok(checkImdf(raw).some(i => i.level === 'error' && i.code === 'LabelMustContainDefaultLanguage'), 'and the validator asks for one');
+
+  const o = data.occupant[0], told = (phone, website) => { const r = importImdf(blank(), { data: { ...data, occupant: [{ ...o, properties: { ...o.properties, phone, website } }] } }), c = checkDoc(r.doc), q = c.imdf.data.occupant[0].properties; return [q.phone, q.website, c.errors.imdf, r.notes.some(n => /do(es)? not fit the IMDF standard/.test(n))]; };
+  eq([told('555-1234', 'www.example.org'), told('+1 (718) 555-1234', 'https://example.org/a')], [[null, null, 0, true], ['+17185551234', 'https://example.org/a', 0, false]], 'phone numbers and websites are what the standard asks, or left out and reported');
+  raw.occupant[0].properties.phone = '555-1234'; raw.occupant[0].properties.website = 'www.example.org'; eq(checkImdf(raw).filter(i => /^Invalid(Phone|Web)/.test(i.code)).length, 2, 'the validator checks both');
+}
+
 console.log(`${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

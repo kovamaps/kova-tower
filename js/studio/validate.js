@@ -2,7 +2,7 @@
 // in the "Validations" list of OGC IMDF 1.0.0 that this data can break; a rule's name is its `code`.
 'use strict';
 import { polygonsOf, runsOf, bboxOf, boxesTouch, ringProblem, tooBig, finite, covers, overlaps, inGeometry, areaM2, signedArea, distance } from './geo.js';
-import { sourceGaps, forbiddenSource, labelOf, kindOf, isUuid, TYPES, OUTLINES, signOf } from './model.js';
+import { phoneOf, isWebsite, sourceGaps, forbiddenSource, labelOf, kindOf, isUuid, TYPES, OUTLINES, signOf } from './model.js';
 import { readBase, sameGeometry, takenFrom, unwritable, misshapen, copySources } from './cells.js';
 import { buildImdf, FEATURE_TYPES, EXT } from './imdf.js';
 import { IMDF_CATEGORIES } from './imdf-categories.js';
@@ -32,6 +32,9 @@ export function checkImdf(data, { profile = 'ogc' } = {}) {
       else if (!list.has(p.category) && !(profile === 'kova' && ['gate', 'corridor', 'wall'].includes(p.category))) say('error', 'CategoryMustBeValid', `"${p.category}" is not an IMDF ${f.feature_type} category.`, f);
     }
     for (const k of ['name', 'alt_name', 'short_name']) if (p[k] != null && (typeof p[k] !== 'object' || !Object.keys(p[k]).length || Object.values(p[k]).some(v => typeof v !== 'string' || !v.trim()))) say('error', 'LabelMustNotBeBlank', `A ${f.feature_type} has a blank or malformed ${k}.`, f);
+    for (const k of ['name', 'alt_name', 'short_name']) if (p[k] && typeof p[k] === 'object' && Object.keys(p[k]).length && !('en' in p[k])) say('error', 'LabelMustContainDefaultLanguage', `The ${k} of ${name(f)} has no English text, the language of the file.`, f);
+    if (typeof p.phone === 'string' && p.phone.trim() && phoneOf(p.phone) !== p.phone) say('error', 'InvalidPhoneNumber', `The phone number of ${name(f)} must be written like +17185551234.`, f);
+    if (typeof p.website === 'string' && p.website.trim() && !isWebsite(p.website)) say('error', 'InvalidWebsite', `The website of ${name(f)} must start with http:// or https://.`, f);
     for (const k of ['hours', 'phone', 'website']) if (p[k] != null && (typeof p[k] !== 'string' || !p[k].trim())) say('error', 'PropertyMustBeText', `The ${k} of ${name(f)} is not text.`, f);
     if (p.restriction != null && !IMDF_CATEGORIES.restriction.has(p.restriction)) say('error', 'RestrictionMustBeValid', `${name(f)} has a restriction IMDF does not know.`, f);
     if (p.accessibility != null && !(Array.isArray(p.accessibility) && p.accessibility.length && p.accessibility.every(x => IMDF_CATEGORIES.accessibility.has(x)))) say('error', 'AccessibilityMustBeValid', `${name(f)} has accessibility details IMDF does not know.`, f);

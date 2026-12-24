@@ -246,9 +246,14 @@ const RECORDS = {
 const isText = v => typeof v === 'string' && v.trim() !== '' && v.length <= 500, plain = v => v && typeof v === 'object' && !Array.isArray(v);
 const isEnd = v => plain(v) && isUuid(v.id) && typeof v.feature_type === 'string', listOf = test => v => (Array.isArray(v) && v.length > 0 && v.length <= 500 && v.every(test) ? v : null);
 // Each property read by its type. What does not fit is null, as the standard writes "not given".
-const labels = v => (plain(v) && Object.keys(v).length && Object.values(v).every(isText) ? { ...v } : null), one = test => v => (test(v) ? v : null);
+// Files are written with English as their language, and every label must have its file's language.
+const labels = v => { if (!plain(v) || !Object.keys(v).length || !Object.entries(v).every(([k, s]) => /^[a-z]{2,3}(-[a-z0-9]{1,8})*$/i.test(k) && isText(s))) return null; return 'en' in v ? { ...v } : { en: v['en-US'] ?? Object.values(v)[0], ...v }; };
+/** A phone number as the standard writes it (E.164: +17185551234), or null. */
+export const phoneOf = v => { const s = typeof v === 'string' ? v.replace(/^tel:/i, '').replace(/[\s().\u2010-\u2013-]/g, '') : ''; return /^\+[1-9]\d{1,14}$/.test(s) ? s : null; };
+export const isWebsite = v => { try { return typeof v === 'string' && v.length <= 500 && /^https?:\/\/[^\s/]/i.test(v) && !!new URL(v).hostname; } catch { return false; } };
+const one = test => v => (test(v) ? v : null);
 const PROPERTY = {
-  category: one(isText), restriction: one(v => IMDF_CATEGORIES.restriction.has(v)), hours: one(isText), phone: one(isText), website: one(isText), direction: one(v => v === 'directed' || v === 'undirected'),
+  category: one(isText), restriction: one(v => IMDF_CATEGORIES.restriction.has(v)), hours: one(isText), phone: phoneOf, website: one(isWebsite), direction: one(v => v === 'directed' || v === 'undirected'),
   accessibility: listOf(v => IMDF_CATEGORIES.accessibility.has(v)), access_control: listOf(v => IMDF_CATEGORIES.access_control.has(v)), name: labels, alt_name: labels,
   door: v => (plain(v) ? { type: one(isText)(v.type), automatic: one(x => typeof x === 'boolean')(v.automatic), material: one(isText)(v.material) } : null),
   display_point: v => { const g = cleanGeometry(v); return g?.type === 'Point' ? g : null; }, address_id: () => null, // addresses are not kept

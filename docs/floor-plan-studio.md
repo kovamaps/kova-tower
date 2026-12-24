@@ -49,7 +49,7 @@ Publishing a cell replaces the whole file, so:
 - making something another kind drops only the tags that named the old kind; who may enter (`access`), descriptions and the rest stay, except where `access` is what tells a restricted area from a public one;
 - an edit is read back from every copy it was made in, and written with all of Studio's tags if a copy's own tags would change its meaning (floors kept in `repeat_on`, say); if nothing works, the export is blocked;
 - elements Studio cannot read (no tags, an id that is not a whole number) stay word for word, and two different copies of one cell in the same set of files are refused;
-- tags that say where one part came from (`source:geometry`, `name:source`, `attribution`) count as sources when they name a commercial map; choosing another source takes them out of every copy;
+- tags that say where one part came from (`source:geometry`, `name:source`, `attribution`) count as sources when they name a commercial map; choosing another source takes them out of every copy, and nothing else does, a new name included;
 - a floor's sign read from one element is not written onto the others: `level:ref` changes only when you change the sign or the element's floors;
 - element ids in other files (IMDF, `--single` output) stand for a published element only when that would change nothing in it, or when a Studio IMDF file says it was made from it; otherwise both are kept;
 - a line that ends where it begins reads as an area, so the drawing tool keeps it as two lines and the export is blocked for any other;
@@ -86,6 +86,7 @@ Doors, fixtures, walls and other records Studio has no tool for are kept, with t
 - Shapes over 0.2° or 5,000 corners, floor numbers past ±200, and more than 200 floors or 20,000 features in one plan are refused. Reading, importing and editing share these limits.
 - One shape per connector on all its floors; in one piece; no doors (openings), so stairs and escalators link room to room.
 - An imported level's own polygon is replaced by the building outline.
+- Every label is written with English text, the language of the file; other languages stay beside it on records Studio only keeps. Imported phone numbers must be E.164 (`+17185551234`) and websites `http(s)`; others are left out and counted in the import report.
 - The validator covers the rules in OGC's list that this data can break. It is not Apple's IMDF Sandbox; run a file through that before giving it to Apple. State codes are checked against the list for the United States only; elsewhere only their form is.
 - `localStorage` holds about five airports. When it is full Studio says so and offers the project file.
 - On a phone the editor stacks into one page; it is meant for looking and small fixes.
