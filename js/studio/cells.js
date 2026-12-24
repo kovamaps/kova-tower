@@ -4,7 +4,7 @@
 // 63-bit ids do not fit a JavaScript number.
 'use strict';
 import { finite, same, polygonsOf, inRing, bboxOf, centroid, cellOf, cellKey, cellsTouching, round7, signedArea, wind, tooBig, mapGeometry } from './geo.js';
-import { CATEGORIES, CONNECTORS, OUTLINES, SHOPS, SOURCE_PRESETS, forbiddenSource, tooMuch, MAX_TEXT, MAX_SIGN, makeFeature, makeFloor, orderFloors, stableUuid, freeKey, parseLevels, levelText, signOf, cellId, floorsOf, readDoc } from './model.js';
+import { CATEGORIES, CONNECTORS, OUTLINES, SHOPS, SOURCE_PRESETS, forbiddenSource, tooMuch, MAX_TEXT, MAX_SIGN, makeFeature, makeFloor, orderFloors, stableUuid, freeKey, parseLevels, levelText, signOf, cellId, floorsOf, readDoc, SOURCE_FIELDS } from './model.js';
 
 export const GENERATOR = 'Kova Tower Floor Plan Studio';
 export const cellFile = key => `indoor_${key}.json`;
@@ -167,11 +167,25 @@ function withLevels(floors, levels, signs = new Map()) {
   let prev = null; // whole floors keep their number as ordinal; a mezzanine takes the next one up
   return orderFloors([...floors, ...add.sort((a, b) => a - b).map(l => { const ordinal = Math.floor(l) === prev ? prev + 1 : Math.floor(l); prev = ordinal; let id = stableUuid('floor', levelText(l)); while (ids.has(id)) id = stableUuid(id); ids.add(id); return makeFloor(l, { id, ordinal, short: signs.get(l) || signOf(l) }); })]);
 }
+/** What elements call the floors they are on: the first one to name a floor counts. */
+function signsIn(entries) {
+  const signs = new Map();
+  for (const { read } of entries) { const refs = (read.tags['level:ref'] || '').split(';').map(s => s.trim()); if (refs.length === read.levels.length) read.levels.forEach((l, i) => { if (refs[i] && refs[i].length <= MAX_SIGN && !signs.has(l)) signs.set(l, refs[i]); }); }
+  return signs;
+}
+/** The published floors' signs, read again from every cell there is now. A sign changed here, or a floor drawn here, keeps its own. */
+function resign(doc, had, before, after) {
+  const was = signsIn([...before.values()].filter(e => e.read)), now = signsIn([...after.values()].filter(e => e.read)), old = new Map(had.map(f => [f.id, f]));
+  const floors = doc.floors.map(f => {
+    const o = old.get(f.id); if (f.level0 === undefined || (o ? o.level0 === undefined || o.sign0 !== (was.get(f.level0) || signOf(f.level0)) : false)) return f;
+    const sign0 = now.get(f.level0) || signOf(f.level0); return f.sign0 === sign0 ? f : { ...f, sign0, short: f.short === f.sign0 ? sign0 : f.short };
+  });
+  return { ...doc, floors };
+}
 /** `origin` names the file, when it is not the published map. An entry's `told` is false when its file does not say it is
  *  OpenStreetMap data, so what has no source of its own there has none. */
 function addRead(doc, entries, origin = null, more = []) {
-  const signs = new Map();
-  for (const { read } of entries) { const refs = (read.tags['level:ref'] || '').split(';').map(s => s.trim()); if (refs.length === read.levels.length) read.levels.forEach((l, i) => { if (refs[i] && refs[i].length <= MAX_SIGN && !signs.has(l)) signs.set(l, refs[i]); }); }
+  const signs = signsIn(entries);
   // `sign0` and `level0` are a floor's sign and number as the files had them. Until that is changed, elements keep their own level:ref, or none.
   // Published cells mean a floor by the number it had there, whatever it was given here; a file means the numbers used here.
   const file = !!entries[0]?.file, on = (floors, l) => (file ? null : floors.find(f => f.level0 === l)) || floors.find(f => f.level === l && (file || f.level0 === undefined)), fresh = [...new Set([...entries.flatMap(e => e.read.levels), ...more])].filter(l => !on(doc.floors, l) && (file || !razed(doc, l)));
@@ -209,16 +223,18 @@ const saysOsm = data => !!data.osm_base || /openstreetmap/i.test(data.osm3s?.cop
  *  after another, features follow it: what the draft changed stays changed, the rest is read again. */
 function followCopies(doc, before, elements, told, origin) {
   const moved = new Map();
-  for (const f of doc.features) { const k = f.osm && elKey(f.osm), was = k && before.get(k), now = k && elements.get(k); if (was?.read && now?.read && now.el !== was.el && (told(now) !== told(was) || JSON.stringify(now.el) !== JSON.stringify(was.el))) moved.set(f.id, { f, was, now }); }
+  for (const f of doc.features) { const k = f.osm && elKey(f.osm), was = k && before.get(k), now = k && elements.get(k); if (was?.read && now?.read && now.read.cell !== was.read.cell && (told(now) !== told(was) || JSON.stringify(now.el) !== JSON.stringify(was.el))) moved.set(f.id, { f, was, now }); }
   if (!moved.size) return doc;
   const all = [...moved.values()], scratch = { ...doc, features: [], extra: [] };
   const old = addRead(scratch, all.map(m => ({ el: m.was.el, read: m.was.read, told: told(m.was) })), origin);
   const next = addRead({ ...scratch, floors: doc.floors }, all.map(m => ({ el: m.now.el, read: m.now.read, told: told(m.now) })), origin);
   const oldOf = new Map(all.map((m, i) => [m.f.id, old.features[i]])), newOf = new Map(all.map((m, i) => [m.f.id, next.features[i]]));
+  // A source as a file gave it, whichever file that was. One chosen or filled in by a person is theirs, finished or not.
+  const read0 = (a, b) => { const x = doc.sources[a], y = old.sources[b]; return a === b || !!(x?.origin && y?.origin) && SOURCE_FIELDS.every(k => (x[k] || '') === (y[k] || '')); };
   const features = doc.features.map(f => {
     if (!moved.has(f.id)) return f;
-    const o = oldOf.get(f.id), n = newOf.get(f.id), out = { ...f }, said = !!sourceOf(moved.get(f.id).was.read.tags);
-    const kept = { kind: ['type', 'cat', 'sub'].every(k => f[k] === o[k]), name: f.name === o.name, ref: f.ref === o.ref, dir: (f.dir || '') === (o.dir || ''), floors: !refloored(doc, f, moved.get(f.id).was.read), geom: sameGeometry(f.geom, o.geom), src: said ? f.src === o.src : f.src === 'osm' || !doc.sources[f.src]?.license };
+    const o = oldOf.get(f.id), n = newOf.get(f.id), out = { ...f };
+    const kept = { kind: ['type', 'cat', 'sub'].every(k => f[k] === o[k]), name: f.name === o.name, ref: f.ref === o.ref, dir: (f.dir || '') === (o.dir || ''), floors: !refloored(doc, f, moved.get(f.id).was.read), geom: sameGeometry(f.geom, o.geom), src: !f.said && read0(f.src, o.src) };
     if (kept.kind && (kept.geom || n.geom.type === f.geom.type)) Object.assign(out, { type: n.type, cat: n.cat, sub: n.sub });
     for (const k of ['name', 'ref', 'dir', 'floors', 'geom', 'src']) if (kept[k] && (k !== 'geom' || kept.kind || n.geom.type === f.geom.type)) out[k] = n[k];
     if (!out.dir) delete out.dir;
@@ -238,10 +254,10 @@ export function importCells(doc, cells, origin = null) {
   for (const [k, text] of Object.entries(cells)) if (Object.hasOwn(doc.base, k) && doc.base[k] !== text) throw new Error(`This draft already started from a different copy of cell ${k}. Start a new draft to use this file.`);
   const before = readBase(doc.base).elements, base = { ...doc.base, ...cells }, { elements, cells: cellsBy } = readBase(base);
   // Only what was published in this draft can have been deleted from it.
-  const untold = [...doc.untold, ...(origin ? Object.keys(cells).filter(k => cellsBy.get(k) && !Object.hasOwn(doc.base, k) && !saysOsm(cellsBy.get(k))) : [])], told = e => !untold.includes(e.read.cell);
+  const untold = [...doc.untold, ...(origin ? Object.keys(cells).filter(k => cellsBy.get(k) && !Object.hasOwn(doc.base, k) && !saysOsm(cellsBy.get(k))) : [])], told = e => !untold.includes(e.read.cell), floors0 = doc.floors;
   doc = bindElements({ ...doc, base, untold, removed: doc.removed.filter(o => before.has(elKey(o))) }, (f, k) => before.has(k));
   // What went with its floor comes back when its own cell, loaded only now, has it on another floor as well.
-  const back = o => { const was = before.get(elKey(o)), now = elements.get(elKey(o)); return !!o.was && !!was?.read && !!now?.read && now.el !== was.el && standing(doc, now.read).length > 0; }, came = doc.removed.filter(back);
+  const back = o => { const was = before.get(elKey(o)), now = elements.get(elKey(o)); return !!o.was && !!was?.read && !!now?.read && now.read.cell !== was.read.cell && !standing(doc, was.read).length && standing(doc, now.read).length > 0; }, came = doc.removed.filter(back);
   if (came.length) { const used = new Set(doc.features.map(f => f.id)), of = new Set(came); doc = { ...doc, removed: doc.removed.filter(o => !of.has(o)), features: [...doc.features, ...came.filter(o => !used.has(o.was.id)).map(o => ({ ...o.was, src: Object.hasOwn(doc.sources, o.was.src) ? o.was.src : '' }))] }; }
   const had = doc.removed.length; doc = followCopies(doc, before, elements, told, origin); const followed = doc.removed.length - had;
   const have = new Set([...doc.features.filter(f => f.osm).map(f => elKey(f.osm)), ...doc.removed.map(elKey)]);
@@ -251,7 +267,7 @@ export function importCells(doc, cells, origin = null) {
   if (gone.length) doc = { ...doc, removed: [...doc.removed, ...addRead({ ...doc, features: [], extra: [] }, gone.map(e => ({ el: e.el, read: e.read, told: told(e) })), origin).features.map(f => ({ ...f.osm, was: f }))] };
   // Floors that only a neighbouring copy names are floors too: no other may take their number.
   const levels = [...elements.values()].flatMap(e => (e.read && e.read.type !== 'outline' && e.copies.length > 1 ? e.copies.flatMap(el => readElement(el)?.levels || []) : []));
-  return { doc: addRead(doc, fresh.map(e => ({ el: e.el, read: e.read, told: told(e) })), origin, levels), added: fresh.length, gone: gone.length + followed, kept: [...elements.values()].filter(e => !e.read).length };
+  return { doc: resign(addRead(doc, fresh.map(e => ({ el: e.el, read: e.read, told: told(e) })), origin, levels), floors0, before, elements), added: fresh.length, gone: gone.length + followed, kept: [...elements.values()].filter(e => !e.read).length };
 }
 /** Adds a cell-format file that is not one published cell (imdf_to_indoor.py --single, or a renamed file). */
 export function importElements(doc, text, fileName = 'a cell file') {

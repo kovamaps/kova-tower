@@ -570,5 +570,23 @@ const cellOut = d => JSON.parse(exportCells(d).files.find(f => f.key === KEY).te
 }
 { const r = M.addFloor(blank(), { short: 'o3', level: 1 }), d = M.addFloor(r.doc, { short: '3', level: 3 }).doc; ok(d.floors.some(f => f.ordinal === 3) && !checkDoc(d).issues.some(i => /Distinct|floor-(sign|ordinal|twice)/.test(i.code)), 'a floor signed o3 does not clash with the third floor'); }
 
+// ---- Review round 13 ----------------------------------------------------------------------------------------------------
+{
+  const p = [-73.873, 40.773], home = G.cellKey(...G.cellOf(p)), other = G.cellsTouching([...p, ...p]).find(k => k !== home), saved = x => openProject(JSON.parse(JSON.stringify(x))).doc, load = (x, k, t, o) => importCells(x, { [k]: t }, o).doc;
+  const atm = (tags = {}, about = OSM) => cell([node(1, p, { amenity: 'atm', level: '3', ...tags })], about), errors = x => checkDoc(x).issues.filter(i => i.level === 'error').map(i => i.code), mine = x => x.features.find(f => f.osm);
+  const choose = (x, s) => { const f = mine(x); return saved(M.updateFeature({ ...x, sources: { ...x.sources, mine: { url: '', collected: '', note: '', license: '', attribution: '', ...s } } }, f.id, { src: 'mine', geom: { type: 'Point', coordinates: [-73.87296, 40.7728] } })); };
+  for (const [s, code] of [[{ name: 'Google Maps', attribution: 'Google' }, 'source-forbidden'], [{ name: 'City' }, null]]) {
+    const d = choose(load(plan().d, other, atm()), s), was = errors(d), after = load(d, home, atm({ name: 'ATM' })); eq([after.sources[mine(after).src].name, mine(after).name, errors(after)], [s.name, 'ATM', was], `${s.name} stays the source chosen by hand`); ok(was.length && (!code || was.includes(code)), 'and stops the export');
+    const lift = l => cell([node(1, p, { highway: 'elevator', level: l })], OSM), cut = x => saved(M.removeFloor(x, x.floors.find(f => f.level === 7).id)), back = load(cut(choose(load(blank(), other, lift('7')), s)), home, lift('7;8')); eq(back.sources[mine(back).src].name, s.name, 'also when it went with its floor and came back');
+  }
+  const untold = load(load(blank(), other, atm({}, {}), 'files'), home, atm()); eq(mine(untold).src, 'osm', 'a source nobody chose follows the element\'s own cell');
+  const vouched = load(M.updateFeature(untold, mine(untold).id, { said: true }), '6800_-12312', null); eq([mine(vouched).src, mine(vouched).said], ['osm', true], 'one that was vouched for stays');
+
+  const sign = (x, s) => load(x, s === 'G' ? other : home, atm({ 'level:ref': s })), short = x => x.floors.map(f => [f.short, f.sign0]); eq([short(sign(sign(blank(), 'G'), 'L1')), short(sign(sign(blank(), 'L1'), 'G'))], [[['L1', 'L1']], [['L1', 'L1']]], 'a floor has the sign its elements\' own cells give it, in either order');
+  const g = sign(blank(), 'G'); eq(short(sign(saved(M.updateFloor(g, g.floors[0].id, { short: 'X' })), 'L1')), [['X', 'L1']], 'unless another was given here');
+
+  const n = load(blank(), other, atm()), ghost = JSON.parse(JSON.stringify(n)), f = ghost.features.pop(); ghost.removed = [{ ...f.osm, was: { ...f, floors: [], name: 'ghost' } }]; eq(load(load(openProject(ghost).doc, '0_0', null), home, atm()).features.length, 0, 'a damaged record of a removed element brings nothing back');
+}
+
 console.log(`${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
