@@ -100,7 +100,7 @@ export async function studioVenue(ctx) {
   // ---- Painting -----------------------------------------------------------------------------------------------------
   const map = createMap($('[data-map]'), {
     select(id, add) { S.sel = !id ? (add ? S.sel : []) : add ? (S.sel.includes(id) ? S.sel.filter(x => x !== id) : [...S.sel, id]) : [id]; if (id && S.tab !== 'details') S.tab = 'details'; draw(); },
-    move(ids, dx, dy) { const set = new Set(ids); commit({ ...S.doc, features: S.doc.features.map(f => (set.has(f.id) ? { ...f, geom: mapGeometry(f.geom, p => [round7(p[0] + dx), round7(p[1] + dy)]) } : f)) }); },
+    move(ids, dx, dy) { const set = new Set(ids); commit({ ...S.doc, features: S.doc.features.map(f => (set.has(f.id) ? M.patched(S.doc, f, { geom: mapGeometry(f.geom, p => [round7(p[0] + dx), round7(p[1] + dy)]) }) : f)) }); },
     nudge(dx, dy) { const at = map.centre(), d = frame(at).from([dx, dy]); this.move(S.sel, d[0] - at[0], d[1] - at[1]); },
     reshape(id, geom) { commit(M.updateFeature(S.doc, id, { geom })); },
     remove, draw: drawn,

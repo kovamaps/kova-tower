@@ -715,5 +715,31 @@ eq(['https://a.b:8080/x?q=1&r=(2)#top', 'https://exämple.org/é', 'https://a.b#
 }
 eq(['https:münchen.de', 'https:///münchen.de', 'https:/münchen.de', 'https://@münchen.de', 'https://münchen.de:/x', 'https://münchen.de/<x>', 'https://münchen.de/a?b=é#ü'].map(M.websiteOf), [null, null, null, null, null, null, 'https://xn--mnchen-3ya.de/a?b=%C3%A9#%C3%BC'], 'addresses with letters outside ASCII are not mended either');
 
+// ---- Review round 21: a trip through IMDF changes nothing about what the published cells say, or about what was changed --------
+{ const p = at(0, 0), home = G.cellKey(...G.cellOf(p)), other = G.cellsTouching([...p, ...p]).find(k => k !== home), src = { src: 'mine' }, q = at(12, 5);
+  const start = (() => { let d = blank(); d = { ...d, sources: { ...d.sources, mine: { name: 'Survey', license: 'CC0-1.0', attribution: 'Us', url: '', collected: '', note: '' } } }; return M.addFeature(d, M.makeFeature('outline', 'terminal', box(-60, -60, 120, 120), src)); })();
+  const area = d => d.floors.filter(f => !d.features.some(x => x.cat === 'area' && x.floors.includes(f.id))).reduce((x, f) => M.addFeature(x, M.makeFeature('unit', 'area', box(-50, -50, 100, 100), { ...src, floors: [f.id] })), d);
+  const TAGS = { [home]: { amenity: 'atm', level: '1;2', name: 'New Bank', ref: 'N', 'level:ref': 'A;B' }, [other]: { amenity: 'bank', level: '1', name: 'Old Bank', ref: 'O', source: 'City', 'source:license': 'CC0-1.0', 'source:attribution': 'City' } }, WHERE = { [home]: p, [other]: q };
+  const text = k => cell([node(1, WHERE[k], TAGS[k]), node(2, WHERE[k], { amenity: 'atm', level: '2' })], OSM), load = (d, ...ks) => ks.reduce((x, k) => importCells(x, { [k]: text(k) }).doc, d), both = d => importCells(d, { [home]: text(home), [other]: text(other) }).doc;
+  const trip = d => importImdf(blank(), { data: JSON.parse(JSON.stringify(buildImdf(area(d)).data)) }).doc, one = d => d.features.find(f => f.osm?.id === '1'), upd = patch => d => M.updateFeature(d, one(d).id, patch), floor = (d, l) => d.floors.find(f => f.level0 === l).id;
+  const out = d => JSON.stringify(exportCells(d).files.map(f => [f.key, JSON.parse(f.text).elements.filter(e => e.id > 0)]).filter(x => x[0] === home || x[0] === other).sort());
+  const EDIT = { nothing: d => d, name: upd({ name: 'Old Bank' }), ref: upd({ ref: 'O' }), shape: upd({ geom: { type: 'Point', coordinates: q } }), kind: upd({ cat: 'bank' }), floors: d => upd({ floors: [floor(d, 1)] })(d), source: d => upd({ src: 'mine' })({ ...d, sources: { ...d.sources, mine: start.sources.mine } }), delete: d => M.removeFeatures(d, [one(d).id]), 'remove floor': d => M.removeFloor(d, floor(d, 2)), sign: d => M.updateFloor(d, floor(d, 1), { short: 'Z' }), number: d => M.updateFloor(d, floor(d, 2), { level: 5, ordinal: 5 }), all: d => upd({ name: 'Old Bank', cat: 'bank', geom: { type: 'Point', coordinates: q } })(d) };
+  const ORDERS = { 'home first': d => load(d, home, other), 'neighbour first': d => load(d, other, home), together: both, twice: d => both(trip(load(d, other))) };
+  for (const [what, edit] of Object.entries(EDIT)) for (const [how, order] of Object.entries(ORDERS)) {
+    const straight = out(edit(both(start))); eq(out(order(trip(edit(both(start))))), straight, `${what}, IMDF, then cells ${how}`);
+    if (what !== 'nothing' && !['floors', 'remove floor', 'number'].includes(what)) eq(out(order(edit(trip(both(start))))), straight, `IMDF, ${what}, then cells ${how}`); }
+  eq(out(load(trip(load(start, other)), home, other)), out(both(start)), 'a neighbouring copy that went through IMDF does not write over the home cell');
+  // A change another tool made counts as one made here.
+  const file = buildImdf(area(load(start, home))).data, mine = (t, f) => f.kova_studio?.osm === 'node/1' && file[t].includes(f); for (const f of file.amenity.filter(f => mine('amenity', f))) { f.properties.name = { en: 'Theirs' }; f.geometry = { type: 'Point', coordinates: at(20, 20) }; }
+  const theirs = one(both(importImdf(blank(), { data: JSON.parse(JSON.stringify(file)) }).doc)); eq([theirs.name, theirs.ref, theirs.geom.coordinates], ['Theirs', 'N', at(20, 20)], 'a name and a place another tool changed stay changed');
+  // Back in a saved project, and with cells already there.
+  eq(out(both(openProject(JSON.parse(JSON.stringify(trip(EDIT.all(both(start)))))).doc)), out(EDIT.all(both(start))), 'also after saving in between');
+  // Choosing OpenStreetMap by hand is a choice.
+  const osm = M.updateFeature(trip(load(start, other)), one(load(start, other)).id, { src: 'osm' }), copy = M.addFeature(osm, derived(osm, one(osm), { ...one(osm), id: M.uuid(), osm: null })), srcs = d => d.features.filter(f => f.cat !== 'area' && f.type === 'place' && f.name === 'Old Bank').map(f => f.src);
+  eq([one(load(trip(osm), other)).src, srcs(load(copy, other))], ['osm', ['osm', 'osm']], 'OpenStreetMap chosen by hand stays, through IMDF and in a copy');
+  // Removed with its floor and back again: it has its own credit.
+  const gone = importCells(M.removeFloor(load(start, home), floor(load(start, home), 1)), { [other]: text(other) }).doc; ok(gone.sources[one(gone).src], 'a feature always has a source that exists');
+}
+
 console.log(`${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
