@@ -117,14 +117,18 @@ function signsOn(t) {
 }
 // Which way an escalator carries people: OpenStreetMap says how the way slopes and whether the belt runs along it.
 const wayUp = t => (!['up', 'down'].includes(t.incline) || !['forward', 'backward'].includes(t.conveying) ? '' : (t.incline === 'up') === (t.conveying === 'forward') ? 'up' : 'down');
+// Bing's imagery is what OpenStreetMap mappers may trace from.
+const untraced = v => v.split(/[;,]/).filter(x => !/^\s*bing([\s_-]*(maps?|aerial|imagery|satellite))*\s*$/i.test(x)).join(';');
+/** Tags that say where one part of an element is from ("source:geometry", "name:source") and name a map nobody may copy: [tag, whose]. */
+const partsTaken = t => Object.entries(t).flatMap(([k, v]) => { const who = /(^|[:_])(source|attribution|copyright|credits?|import(ed_from)?)([:_]|$)/i.test(k) && !Object.values(SOURCE_TAGS).includes(k) && forbiddenSource({ name: untraced(v) }); return who ? [[k, who]] : []; });
 /** Where an element says it came from, or null when it says nothing beyond what mappers note in OpenStreetMap: a bare
  *  "source" tag there ("survey", "Bing") names what an OSM mapper used, unless it is a map nobody may copy. */
 function sourceOf(t) {
-  if (!Object.values(SOURCE_TAGS).some(tag => t[tag])) return null;
+  const part = partsTaken(t)[0]; if (!part && !Object.values(SOURCE_TAGS).some(tag => t[tag])) return null;
+  if (part) return { ...Object.fromEntries(Object.entries(SOURCE_TAGS).map(([k, tag]) => [k, t[tag] || ''])), name: [part[1], t.source].filter(Boolean).join('; ').slice(0, MAX_TEXT) };
   const s = Object.fromEntries(Object.entries(SOURCE_TAGS).map(([k, tag]) => [k, t[tag] || '']));
   const bare = !Object.values(SOURCE_TAGS).some(tag => tag !== 'source' && t[tag]);
-  const rest = s.name.split(/[;,]/).filter(x => !/^\s*bing([\s_-]*(maps?|aerial|imagery|satellite))*\s*$/i.test(x)).join(';');
-  return bare && !forbiddenSource({ name: rest }) ? null : s;
+  return bare && !forbiddenSource({ name: untraced(s.name) }) ? null : s;
 }
 // A floor is known by the number it was published with, `level0`, whatever number it has here; one drawn here has none.
 // `razed` holds the published floors this draft took away. They stay away, also from cells loaded later.
@@ -175,10 +179,10 @@ function withLevels(floors, levels, signs = new Map()) {
   let prev = null; // whole floors keep their number as ordinal; a mezzanine takes the next one up
   return orderFloors([...floors, ...add.sort((a, b) => a - b).map(l => { const ordinal = Math.floor(l) === prev ? prev + 1 : Math.floor(l); prev = ordinal; let id = stableUuid('floor', levelText(l)); while (ids.has(id)) id = stableUuid(id); ids.add(id); return makeFloor(l, { id, ordinal, short: signs.get(l) || signOf(l) }); })]);
 }
-/** What elements call the floors they are on: the first one to name a floor counts. */
+/** What elements call the floors they are on: the first one to name a floor counts, and other cells' copies only where none does. */
 function signsIn(entries) {
   const signs = new Map();
-  for (const { read } of entries) for (const [l, sign] of signsOn(read.tags)) if (sign.length <= MAX_SIGN && !signs.has(l)) signs.set(l, sign);
+  for (const tags of [...entries.map(e => e.read.tags), ...entries.flatMap(e => (e.copies || []).filter(el => readElement(el)).map(el => el.tags))]) for (const [l, sign] of signsOn(tags)) if (sign.length <= MAX_SIGN && !signs.has(l)) signs.set(l, sign);
   return signs;
 }
 /** The published floors' signs, read again from every cell there is now. A sign changed here, or a floor drawn here, keeps its own. */
@@ -333,7 +337,7 @@ function tagPatch(doc, f, read) {
   // Published data without a source is OpenStreetMap's and stays as it is. In a file that never said so, choosing it is an edit.
   if (f.src === 'osm' && (doc.untold.includes(read.cell) || (f.said && read.cells?.some(k => doc.untold.includes(k))))) Object.assign(want, tagsFor(f, [], SOURCE_PRESETS.osm));
   else if (f.src === 'osm' && theirs && ['name', 'license', 'attribution', 'url', 'collected', 'note'].every(k => theirs[k] === SOURCE_PRESETS.osm[k])) for (const tag of Object.values(SOURCE_TAGS)) if (read.tags[tag]) want[tag] = read.tags[tag]; // it already says so itself
-  if (want.level === was.level && on.every(x => x.short === x.sign0 && x.level === x.level0)) { if (read.tags['level:ref']) want['level:ref'] = refOf(read); else delete want['level:ref']; }
+  if (!f.placed && want.level === was.level && on.every(x => x.short === x.sign0 && x.level === x.level0)) { if (read.tags['level:ref']) want['level:ref'] = refOf(read); else delete want['level:ref']; }
   if (f.cat === 'elevator' && !f.name && !read.name) delete want.name; // the stand-in name is for new pins only
   if (f.type !== read.type || f.cat !== read.cat) { // a different kind of thing: nothing that named the old kind stays. Who may enter, a description and the like do.
     for (const k of KIND_TAGS) if (!(k in want)) drop.add(k);
@@ -342,8 +346,11 @@ function tagPatch(doc, f, read) {
   for (const k of Object.keys(was)) if (!(k in want) && k !== 'access') drop.add(k); // who may enter outlives what it is; see rewrite()
   for (const [k, v] of Object.entries(want)) if (was[k] !== v && read.tags[k] !== v) set[k] = v;
   if (f.cat === 'escalator' && (f.dir || '') !== (read.dir || '')) { set.conveying = want.conveying; if (want.incline) set.incline = want.incline; else drop.add('incline'); } // the two only mean something together
-  if (on.map(x => x.level).join() !== read.levels.join() && f.type !== 'outline') { if (want.level) set.level = want.level; else drop.add('level'); if (want['level:ref']) set['level:ref'] = want['level:ref']; } // repeat_on is part of where it was
+  if ((f.placed || on.map(x => x.level).join() !== read.levels.join()) && f.type !== 'outline') { // floors chosen by hand go to every copy, also when its own cell has just these by now
+    if (want.level) set.level = want.level; else drop.add('level'); if (want['level:ref']) set['level:ref'] = want['level:ref']; } // repeat_on is part of where it was
   const sources = Object.values(SOURCE_TAGS); if (f.said || sources.some(k => k in set || drop.has(k))) for (const k of sources) if (want[k]) set[k] = want[k]; else drop.add(k); // a source changes as a whole, in every copy
+  if (sources.some(k => k in set || drop.has(k))) for (const el of [{ tags: read.tags }, ...(f.osm && readBase(doc.base).elements.get(elKey(f.osm))?.copies || [])]) if (stringTags(el.tags)) for (const [k] of partsTaken(el.tags)) drop.add(k); // and so do its parts
+  if ('level:ref' in set && want.level) set.level = want.level; // signs are told by their place in the list, so the two are written together
   if ('level' in set || drop.has('level')) for (const k of LEVEL_TAGS) if (!(k in want)) drop.add(k);
   if ('name' in set || drop.has('name')) for (const k of ['name:source', 'ref:overture', 'overture:added']) drop.add(k);
   if (!f.said && !Object.keys(set).length && ![...drop].some(k => k in read.tags)) return null;

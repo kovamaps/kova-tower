@@ -607,5 +607,22 @@ eq(["Applebee's", 'Overture Maps', 'mapped in person', 'see here', 'OpenStreetMa
 }
 { const d = plan().d, says = province => checkDoc({ ...d, venue: { ...d.venue, address: { ...address, province } } }).issues.some(i => i.code === 'InvalidIsoProvinceCode'); eq([says('US-NY'), says('US-NYC'), says('CA-ON')], [false, true, false], 'a state the United States does not have'); }
 
+// ---- Review round 15 ----------------------------------------------------------------------------------------------------
+{
+  const p = [-73.873, 40.773], home = G.cellKey(...G.cellOf(p)), other = G.cellsTouching([...p, ...p]).find(k => k !== home), tagsIn = (x, k) => JSON.parse(exportCells(x).files.find(f => f.key === k).text).elements[0].tags;
+  const lift = l => cell([node(1, p, { highway: 'elevator', level: l, 'level:ref': l.split(';').map(x => 'L' + x).join(';') })], OSM), d = importCells(blank(), { [home]: lift('3;2'), [other]: lift('3;1;2') }).doc, m = M.updateFloor(d, d.floors.find(f => f.level === 2).id, { short: 'M' });
+  eq([home, other].map(k => [tagsIn(m, k).level, tagsIn(m, k)['level:ref']]), [['2;3', 'M;L3'], ['1;2;3', 'L1;M;L3']], 'a new sign alone stands beside its own floor, in every copy');
+  const again = importCells(blank(), Object.fromEntries(exportCells(m).files.map(f => [f.key, f.text]))).doc; eq(again.floors.map(f => [f.level, f.short]), [[1, 'L1'], [2, 'M'], [3, 'L3']], 'and reads back so');
+
+  const two = importCells(blank(), { [home]: lift('2'), [other]: lift('1;2;3') }).doc, by = (x, l) => x.floors.find(f => f.level === l).id, put = M.updateFeature(two, two.features[0].id, { floors: [by(two, 1), by(two, 2)] }), cut = M.removeFloor(put, by(put, 1)); eq([home, other].map(k => tagsIn(cut, k).level), ['2', '2'], 'floors chosen by hand reach every copy, also after one of them was removed');
+  const atm = tags => cell([node(1, p, { amenity: 'atm', level: '3', ...tags })], OSM), own = x => x.features.find(f => f.osm), stops = x => checkDoc(x).issues.some(i => i.level === 'error' && i.code === 'source-forbidden' && i.for === 'both');
+  for (const part of [{ 'source:geometry': 'Google Maps' }, { 'name:source': 'Apple Maps' }, { attribution: 'google_maps' }]) for (const [where, a, b] of [['itself', part, {}], ['a neighbouring copy', {}, part]]) {
+    const x = importCells(plan().d, { [home]: atm(a), [other]: atm(b) }).doc, e = M.updateFeature(x, own(x).id, { ref: 'A' }), key = Object.keys(part)[0]; ok(stops(e), `${key} on ${where} stops both exports`);
+    const mine = M.updateFeature(e, own(e).id, { src: 'survey' }), done = { ...mine, sources: { ...mine.sources, survey: { ...mine.sources.survey, name: 'Survey', license: 'CC0-1.0', attribution: 'Us' } } }; eq([stops(done), [home, other].map(k => key in tagsIn(done, k))], [false, [false, false]], 'until it is drawn from another source, which takes it out');
+  }
+  const bing = importCells(plan().d, { [home]: atm({ 'source:geometry': 'Bing' }) }).doc; ok(!stops(bing) && own(bing).src === 'osm', 'imagery OpenStreetMap traces does not');
+  const file = importElements(plan().d, atm({ 'name:source': 'Google' })).doc; ok(stops(file), 'also from a single file');
+}
+
 console.log(`${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
