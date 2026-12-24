@@ -148,9 +148,11 @@ export function moveFloor(doc, id, by) {
 /** Features only on this floor; removing the floor removes them. */
 export const onlyOnFloor = (doc, id) => doc.features.filter(f => f.floors.length === 1 && f.floors[0] === id);
 export function removeFloor(doc, id) {
-  const gone = onlyOnFloor(doc, id).map(f => f.id), cut = removeFeatures(doc, gone), had = new Set(doc.removed), next = { ...cut, removed: cut.removed.map(o => (had.has(o) ? o : { ...o, floor: true })) }, { level0 } = doc.floors.find(f => f.id === id) || {};
-  return { ...next, ...(level0 === undefined ? {} : { razed: [...(doc.razed || []), level0] }), // so that every published copy leaves it
-    floors: next.floors.filter(f => f.id !== id), features: next.features.map(f => (f.floors.includes(id) ? { ...f, floors: f.floors.filter(x => x !== id) } : f)) };
+  const gone = onlyOnFloor(doc, id), ids = new Set(gone.map(f => f.id)), { level0 } = doc.floors.find(f => f.id === id) || {}, off = list => list.filter(x => x !== id);
+  // What goes with its floor is remembered whole: its own cell, loaded later, may have it on another floor too. Not so what was put there by hand.
+  const removed = gone.filter(f => f.osm).map(f => ({ ...f.osm, ...(f.placed ? {} : { was: { ...f, floors: [] } }) }));
+  return { ...doc, removed: removed.length ? [...doc.removed, ...removed] : doc.removed, ...(level0 === undefined ? {} : { razed: [...(doc.razed || []), level0] }), // so that every published copy leaves it
+    floors: doc.floors.filter(f => f.id !== id), features: doc.features.filter(f => !ids.has(f.id)).map(f => (f.floors.includes(id) || f.placed?.from.includes(id) ? { ...f, floors: off(f.floors), ...(f.placed ? { placed: { ...f.placed, from: off(f.placed.from) } } : {}) } : f)) };
 }
 export const floorsOf = (doc, f) => doc.floors.filter(x => f.floors.includes(x.id));
 
@@ -163,14 +165,19 @@ export function sourceGaps(s) {
 }
 /** A key for a source read from a file, always the same one, unless something else has it by now. */
 export const freeKey = (sources, start, ...parts) => { let id = stableUuid(...parts), k; while (Object.hasOwn(sources, k = start + id.slice(0, 8))) id = stableUuid(id); return k; };
+const sameSet = (a, b) => String([...a].sort()) === String([...b].sort());
 /** A feature with a change made to it. A new shop or service type also ends the finer IMDF category a file gave the old one. */
-export function patched(f, patch) {
-  const out = { ...f, ...patch }; if (out.cat !== f.cat) { delete out.nopin; delete out.pinless; } if (!f.std || out.sub === f.sub) return out;
+export function patched(doc, f, patch) {
+  const out = { ...f, ...patch }; if (out.cat !== f.cat) { delete out.nopin; delete out.pinless; }
+  if (f.osm && !sameSet(out.floors, f.floors)) { // chosen by hand: the floors it had `from` the map, the ones it was put `to` (by published number where they have one), and those already `off` the draft
+    const from = f.placed ? f.placed.from : f.floors; if (sameSet(from, out.floors)) delete out.placed; else out.placed = { from, to: doc.floors.filter(x => out.floors.includes(x.id)).map(x => x.level0 ?? x.id), off: doc.razed || [] };
+  }
+  if (!f.std || out.sub === f.sub) return out;
   const { occupant, amenity, ...rest } = f.std; out.std = f.sub === 'service' && amenity ? { ...rest, amenity } : rest;
   if (Object.keys(out.std).length < 2) delete out.std;
   return out;
 }
-export const updateFeature = (doc, id, patch) => ({ ...doc, features: doc.features.map(f => (f.id === id ? patched(f, patch) : f)) });
+export const updateFeature = (doc, id, patch) => ({ ...doc, features: doc.features.map(f => (f.id === id ? patched(doc, f, patch) : f)) });
 export const addFeature = (doc, f) => ({ ...doc, features: [...doc.features, f] });
 export function removeFeatures(doc, ids) {
   const set = new Set(ids);
@@ -285,19 +292,19 @@ export function readDoc(raw) {
   const ids = new Set();
   for (const f of raw.floors) {
     if (!f || !isUuid(f.id) || ids.has(f.id) || !goodLevel(f.level) || !goodOrdinal(f.ordinal)) throw new Error('A floor in the project is damaged.');
-    ids.add(f.id); doc.floors.push({ id: f.id, level: f.level, ordinal: f.ordinal, short: text(f.short, 20), name: text(f.name, MAX_TEXT), ...(typeof f.sign0 === 'string' && goodLevel(f.level0) ? { sign0: f.sign0.slice(0, MAX_SIGN), level0: f.level0 } : {}), outdoor: f.outdoor === true, category: text(f.category, 40) || 'unspecified', ...(uuids(f.imdf) ? { imdf: uuids(f.imdf) } : {}) });
+    ids.add(f.id); doc.floors.push({ id: f.id, level: f.level, ordinal: f.ordinal, short: text(f.short, 20), name: text(f.name, MAX_TEXT), ...(typeof f.sign0 === 'string' && goodLevel(f.level0) && !doc.floors.some(x => x.level0 === f.level0) ? { sign0: f.sign0.slice(0, MAX_SIGN), level0: f.level0 } : {}), outdoor: f.outdoor === true, category: text(f.category, 40) || 'unspecified', ...(uuids(f.imdf) ? { imdf: uuids(f.imdf) } : {}) });
   }
   doc.floors.sort(byLevel);
   if (raw.sources && typeof raw.sources === 'object') for (const [k, s] of Object.entries(raw.sources)) if (/^[\w-]{1,60}$/.test(k) && k !== '__proto__' && k !== 'osm' && s && typeof s === 'object') doc.sources[k] = { ...Object.fromEntries(SOURCE_FIELDS.map(n => [n, text(s[n], MAX_TEXT)])), ...(s.origin ? { origin: text(s.origin, MAX_TEXT) } : {}) };
   const osm = o => (o && ['node', 'way', 'relation'].includes(o.type) && /^-?\d{1,19}$/.test(o.id) ? { type: o.type, id: String(o.id) } : null);
   const seen = new Set(); let dropped = 0;
-  for (const f of raw.features) {
+  const feature = f => {
     const geom = cleanGeometry(f?.geom);
-    const out = geom && { ...makeFeature(f.type, f.cat, geom), id: f.id, sub: text(f.sub, 300), name: text(f.name, 300), ref: text(f.ref, 300), ...(Array.isArray(f.nopin) && f.nopin.some(x => ids.has(x)) ? { nopin: f.nopin.filter(x => ids.has(x)) } : {}), floors: Array.isArray(f.floors) ? f.floors.filter(x => ids.has(x)) : [], src: Object.hasOwn(doc.sources, f.src) ? f.src : '', osm: osm(f.osm), ...(uuids(f.imdf) ? { imdf: uuids(f.imdf) } : {}), ...(cleanStd(f.std) ? { std: cleanStd(f.std) } : {}), ...(['up', 'down'].includes(f.dir) ? { dir: f.dir } : {}), ...(f.said === true ? { said: true } : {}), ...(f.pinless === true ? { pinless: true } : {}) };
-    if (!out || !Object.hasOwn(TYPES, f.type) || !kindOf(out) || !shapeFits(out) || !isUuid(f.id) || seen.has(f.id)) { dropped++; continue; }
-    seen.add(f.id); doc.features.push(out);
-  }
-  doc.removed = (Array.isArray(raw.removed) ? raw.removed : []).map(o => { const x = osm(o); return x && o.floor === true ? { ...x, floor: true } : x; }).filter(Boolean); // `floor`: it went with its floor
+    const out = geom && { ...makeFeature(f.type, f.cat, geom), id: f.id, sub: text(f.sub, 300), name: text(f.name, 300), ref: text(f.ref, 300), ...(Array.isArray(f.nopin) && f.nopin.some(x => ids.has(x)) ? { nopin: f.nopin.filter(x => ids.has(x)) } : {}), floors: Array.isArray(f.floors) ? f.floors.filter(x => ids.has(x)) : [], src: Object.hasOwn(doc.sources, f.src) ? f.src : '', osm: osm(f.osm), ...(uuids(f.imdf) ? { imdf: uuids(f.imdf) } : {}), ...(cleanStd(f.std) ? { std: cleanStd(f.std) } : {}), ...(['up', 'down'].includes(f.dir) ? { dir: f.dir } : {}), ...(Array.isArray(f.placed?.from) && Array.isArray(f.placed.to) ? { placed: { from: f.placed.from.filter(x => ids.has(x)), to: f.placed.to.map(x => (goodLevel(x) || ids.has(x) ? x : null)), off: (Array.isArray(f.placed.off) ? f.placed.off : []).filter(goodLevel) } } : {}), ...(f.said === true ? { said: true } : {}), ...(f.pinless === true ? { pinless: true } : {}) };
+    return out && Object.hasOwn(TYPES, f.type) && kindOf(out) && shapeFits(out) && isUuid(f.id) ? out : null;
+  };
+  for (const f of raw.features) { const out = feature(f); if (!out || seen.has(f.id)) { dropped++; continue; } seen.add(f.id); doc.features.push(out); }
+  doc.removed = (Array.isArray(raw.removed) ? raw.removed : []).map(o => { const x = osm(o); const was = x && o.was ? feature(o.was) : null; return was ? { ...x, was: { ...was, osm: x } } : x; }).filter(Boolean); // `was`: it went with its floor
   if (raw.base && typeof raw.base === 'object') for (const [k, b] of Object.entries(raw.base)) if (/^-?\d+_-?\d+$/.test(k) && (b === null || typeof b === 'string')) doc.base[k] = b;
   doc.untold = (Array.isArray(raw.untold) ? raw.untold : []).filter(k => typeof k === 'string' && Object.hasOwn(doc.base, k));
   const razed = (Array.isArray(raw.razed) ? raw.razed : []).filter(goodLevel).slice(0, 1000); if (razed.length) doc.razed = razed;

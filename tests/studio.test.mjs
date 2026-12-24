@@ -546,5 +546,29 @@ const cellOut = d => JSON.parse(exportCells(d).files.find(f => f.key === KEY).te
   eq([less.amenity.length, read({ ...less, amenity: [...less.amenity, pin] }).amenity.some(a => a.id === pin.id)], [data.amenity.length - 1, true], 'a restroom');
 }
 
+// ---- Review round 12: cells load in any order --------------------------------------------------------------------------
+{
+  const p = [-73.873, 40.773], home = G.cellKey(...G.cellOf(p)), other = G.cellsTouching([...p, ...p]).find(k => k !== home), far = '6800_-12312', by = (x, l) => x.floors.find(f => f.level === l).id, by0 = (x, l) => x.floors.find(f => f.level0 === l).id, saved = x => openProject(JSON.parse(JSON.stringify(x))).doc;
+  const lift = (l, tags = {}) => cell([node(1, p, { highway: 'elevator', level: l, ...tags })], OSM), atm = l => cell([node(1, p, { amenity: 'atm', level: l })], OSM), load = (x, k, t) => importCells(x, { [k]: t }).doc;
+  const says = (x, tag = 'level') => { const f = exportCells(x).files; return [home, other].map(k => { const e = JSON.parse(f.find(z => z.key === k).text).elements[0]; return e ? e.tags[tag] : null; }); };
+  const swap = x => M.addFloor(M.updateFloor(x, by0(x, 1), { level: 2, short: '2' }), { short: '1', level: 1 }).doc;
+  let d = load(saved(swap(load(blank(), home, atm('1')))), other, atm('1')); eq([says(d), d.floors.map(f => f.level0 ?? null)], [['2', '2'], [null, 1]], 'a floor drawn with a freed number is not the published one');
+
+  const add = (x, l) => { const r = M.addFloor(x, { short: String(l), level: l }); return M.updateFeature(r.doc, r.doc.features[0].id, { floors: [r.id] }); };
+  d = add(importCells(blank(), { [home]: atm('1'), [other]: atm('1') }).doc, 2); d = load(saved(M.removeFloor(d, by(d, 2))), far, null); eq([d.features.length, says(d)], [0, [null, null]], 'loading an unrelated cell brings nothing back');
+
+  const cut = (x, l) => saved(M.removeFloor(x, by0(x, l))), both = importCells(blank(), { [home]: lift('1'), [other]: lift('1;2') }).doc;
+  eq([cut(both, 1), load(cut(load(blank(), other, lift('1;2')), 1), home, lift('1'))].map(x => [x.features.length, says(x)]), [[0, [null, null]], [0, [null, null]]], 'gone with its floor, whichever cell came first');
+
+  const named = x => M.updateFeature(x, x.features[0].id, { name: 'Lift Q' }); d = load(cut(named(load(blank(), other, lift('1'))), 1), home, lift('1;2')); eq([says(d), says(d, 'name')], [says(cut(named(importCells(blank(), { [home]: lift('1;2'), [other]: lift('1') }).doc), 1)), ['Lift Q', 'Lift Q']], 'what comes back keeps its edits');
+  const put = (x, l) => M.updateFeature(x, x.features[0].id, { floors: l.map(n => by0(x, n)) }); d = cut(load(put(load(blank(), other, lift('1;2;3')), [1]), home, lift('1')), 3); eq([says(d), !!d.features[0].placed], [['1', '1;2'], false], 'floors chosen by hand that its own cell already had are no edit');
+  eq(says(load(put(load(blank(), other, lift('1;3')), [3]), home, lift('1;2;3'))), ['3', '3'], 'other ones are');
+
+  const untold = JSON.stringify({ generator: 'test', elements: JSON.parse(lift('1')).elements });
+  const files = order => { let x = blank(); for (const [k, t, o] of order) x = importCells(x, { [k]: t }, o).doc; return x; }, a = [other, lift('1'), null], b = [home, untold, 'files'];
+  const one = files([a, b]), two = files([b, a]), errors = x => [...new Set(checkDoc(x).issues.filter(i => i.level === 'error').map(i => i.code))].sort(); eq([errors(one), one.features[0].src === 'osm'], [errors(two), two.features[0].src === 'osm'], 'a file that never said where it is from is asked about in either order'); ok(!!M.sourceGaps(one.sources[one.features[0].src]).length, 'and has gaps to fill');
+}
+{ const r = M.addFloor(blank(), { short: 'o3', level: 1 }), d = M.addFloor(r.doc, { short: '3', level: 3 }).doc; ok(d.floors.some(f => f.ordinal === 3) && !checkDoc(d).issues.some(i => /Distinct|floor-(sign|ordinal|twice)/.test(i.code)), 'a floor signed o3 does not clash with the third floor'); }
+
 console.log(`${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

@@ -52,7 +52,7 @@ Publishing a cell replaces the whole file, so:
 - a floor's sign read from one element is not written onto the others: `level:ref` changes only when you change the sign or the element's floors;
 - element ids in other files (IMDF, `--single` output) stand for a published element only when that would change nothing in it, or when a Studio IMDF file says it was made from it; otherwise both are kept;
 - a line that ends where it begins reads as an area, so the drawing tool keeps it as two lines and the export is blocked for any other;
-- new floor numbers and signs, and removed floors, follow each copy's own floors, also where only a neighbouring copy is on that floor; cells loaded later mean a floor by its published number, and leave out the floors that were removed (what stood only there is counted and removed too);
+- new floor numbers and signs, and removed floors, follow each copy's own floors, also where only a neighbouring copy is on that floor; cells loaded later mean a floor by its published number, and leave out the floors that were removed (what stood only there is counted and removed too). The order cells are loaded in never changes the result;
 - a published way that becomes a different element type (a room given a hole) gets an id of its own;
 - a new element gets a negative id made from its Studio ID, so exporting twice gives the same file.
 

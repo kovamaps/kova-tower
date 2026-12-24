@@ -92,11 +92,11 @@ export function checkImdf(data, { profile = 'ogc' } = {}) {
   const gap = ordinals.find((o, i) => i && o !== ordinals[i - 1] + 1);
   if (gap !== undefined) say('warn', 'OrdinalsShouldBeSequential', `The exported floor order jumps to ${gap}. A floor between may be missing or have nothing on it.`);
   for (const b of data.building || []) {
-    const seen = new Map();
+    const seen = new Set(), orders = new Set();
     for (const l of levels.filter(x => x.properties.building_ids?.includes(b.id))) {
-      const s = Object.values(l.properties.short_name || {})[0], o = 'o' + l.properties.ordinal;
-      if (seen.has(s)) say('warn', 'LevelShortNameShouldBeDistinct', `Two floors of ${name(b)} are signed "${s}".`, l); seen.set(s, l);
-      if (seen.has(o)) say('error', 'OrdinalMustBeDistinct', `Two floors of ${name(b)} have the same order.`, l); seen.set(o, l);
+      const s = Object.values(l.properties.short_name || {})[0], o = l.properties.ordinal;
+      if (seen.has(s)) say('warn', 'LevelShortNameShouldBeDistinct', `Two floors of ${name(b)} are signed "${s}".`, l); seen.add(s);
+      if (orders.has(o)) say('error', 'OrdinalMustBeDistinct', `Two floors of ${name(b)} have the same order.`, l); orders.add(o);
     }
   }
 

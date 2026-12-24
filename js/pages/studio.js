@@ -199,7 +199,7 @@ export async function studioVenue(ctx) {
     drawn(can.includes('point') ? { type: 'Point', coordinates: at } : can.includes('rect') ? { type: 'Polygon', coordinates: [[p(-h, -h), p(h, -h), p(h, h), p(-h, h), p(-h, -h)]] } : { type: 'LineString', coordinates: [p(-h, 0), p(h, 0)] });
   }
   function remove() { if (!S.sel.length) return; const n = S.sel.length; commit(M.removeFeatures(S.doc, S.sel), { sel: [] }); ctx.notice(`Deleted ${plural(n, 'feature', 'features')}. Undo brings ${n === 1 ? 'it' : 'them'} back.`); }
-  const copyOf = (f, over) => { const { imdf, ...rest } = f; return { ...rest, id: M.uuid(), osm: null, ...over }; };
+  const copyOf = (f, over) => { const { imdf, placed: was, ...rest } = f; return { ...rest, id: M.uuid(), osm: null, ...over }; };
   function zoomTo(fs) { if (fs.length) map.fit(joinBoxes(fs.map(f => bboxOf(f.geom))), 21); }
   function fitFloor() { const on = S.doc.features.filter(f => (S.floor === 'none' ? f.type !== 'outline' && !f.floors.length : f.floors.includes(S.floor))); const fs = on.length ? on : S.doc.features; if (fs.length) zoomTo(fs); else { const f = frame([S.doc.venue.lon, S.doc.venue.lat]), r = S.doc.venue.radius; map.fit([...f.from([-r, -r]), ...f.from([r, r])]); } }
 
@@ -297,7 +297,7 @@ export async function studioVenue(ctx) {
   }
 
   // ---- Settings ------------------------------------------------------------------------------------------------------------
-  const patchAll = patch => { const ids = new Set(S.sel); commit({ ...S.doc, features: S.doc.features.map(f => (ids.has(f.id) ? M.patched(f, typeof patch === 'function' ? patch(f) : patch) : f)) }); };
+  const patchAll = patch => { const ids = new Set(S.sel); commit({ ...S.doc, features: S.doc.features.map(f => (ids.has(f.id) ? M.patched(S.doc, f, typeof patch === 'function' ? patch(f) : patch) : f)) }); };
   function set(k, input) {
     const v = input.type === 'checkbox' ? input.checked : input.value.trim(), refuse = why => { ctx.notice(why); for (const b of qsa('[data-panel]', root)) b.markup = null; draw(); };
     if (typeof v === 'string' && v.length > (k === 'floor.short' ? M.MAX_SIGN : M.MAX_TEXT) && k !== 'coords') return refuse(`That is too long. ${k === 'floor.short' ? 'A sign' : 'This field'} holds ${k === 'floor.short' ? M.MAX_SIGN : M.MAX_TEXT} characters.`);
