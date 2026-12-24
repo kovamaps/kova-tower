@@ -2,7 +2,7 @@
 // No dependencies: node tests/studio.test.mjs
 import * as M from '../js/studio/model.js';
 import * as G from '../js/studio/geo.js';
-import { importCells, importElements, exportCells, parseCell, cellFile, cellKeyOf, hiddenIn, openProject, kindWith, derived } from '../js/studio/cells.js';
+import { importCells, importElements, exportCells, parseCell, cellFile, cellKeyOf, hiddenIn, openProject, kindWith, derived, sameGeometry } from '../js/studio/cells.js';
 import { buildImdf, imdfFiles, imdfJson, readImdf, importImdf, EXT, EXTENSION } from '../js/studio/imdf.js';
 import { checkDoc, checkImdf, floorAreasNeeded, ringProblem } from '../js/studio/validate.js';
 import { readZip, writeZip } from '../js/studio/zip.js';
@@ -761,6 +761,24 @@ eq(['https:münchen.de', 'https:///münchen.de', 'https:/münchen.de', 'https://
   eq([same3.imdf.data.fixture.length, same3.imdf.data.footprint.filter(f => f.properties.category === 'aerial').length, same3.errors.imdf], [0, 1, 0], 'a fixture that is exactly a room, and one overhang in another, are left out');
   const spoil = (type, edit) => { const x = JSON.parse(JSON.stringify(checkDoc(open([rec(type, type, KINDS[type] || KINDS.section, type === 'geofence' ? { category: 'terminal', level_ids: [level] } : {})])).imdf.data)); edit(x[type][0], x); return checkImdf(x).filter(i => i.level === 'error').map(i => i.code); };
   for (const [type, edit, code] of [['fixture', f => { f.properties.category = 'sofa'; }, 'CategoryMustBeValid'], ['section', f => { f.properties.category = null; }, 'CategoryMustBePresent'], ['geofence', f => { f.properties.level_ids = null; }, 'GeofenceMustHaveLevelOrBuildingReference'], ['opening', f => { f.properties.door = { type: 'portal' }; }, 'OpeningDoorMustBeValid'], ['opening', f => { f.properties.access_control = ['spell']; }, 'AccessControlMustBeValid'], ['opening', f => { f.properties.name = { en: 'A', 'not a tag': 'B' }; }, 'InvalidLanguageTag'], ['kiosk', (f, x) => { const u = x.unit.find(u => u.properties.level_id === level); f.geometry = u.geometry; }, 'KioskMustNotEqualUnit']]) ok(spoil(type, edit).includes(code), 'the validator knows ' + code);
+  // Round 23. One thing on several floors: links between kept records follow the floors that are left, for every type that has them.
+  const other = built.data.level[1].id, third = built.data.level[2].id, tie = M.stableUuid('tie'), floorOf = (x, l) => x.floors.find(f => Object.values(f.imdf || {}).includes(l)).id;
+  for (const [type, on] of [['section', l => ({ level_id: l })], ['geofence', l => ({ level_id: undefined, level_ids: [l], category: 'terminal' })]]) {
+    const pair = open([rec(type + 1, type, KINDS.section, { correlation_id: tie, ...on(level) }), rec(type + 2, type, KINDS.section, { correlation_id: tie, ...on(other) }), rec(type + 3, type, KINDS.section, { correlation_id: tie, ...on(third) })]), ties = c => c.imdf.data[type].map(f => f.properties.correlation_id === tie);
+    const all = checkDoc(pair), less = M.removeFloor(pair, floorOf(pair, level)), c2 = checkDoc(less), c1 = checkDoc(M.removeFloor(less, floorOf(less, other))), says = c => c.issues.some(i => i.code === 'kept-alone' && i.level === 'warn');
+    eq([ties(all), all.errors.imdf, says(all), ties(c2), c2.errors.imdf, says(c2), ties(c1), c1.errors.imdf, says(c1)], [[true, true, true], 0, false, [true, true], 0, false, [false], 0, true], `${type}s that are one thing on several floors, as floors go`);
+    const odd = edit => { const x = JSON.parse(JSON.stringify(all.imdf.data)); edit(x[type]); return checkImdf(x).filter(i => i.level === 'error').map(i => i.code); };
+    eq([odd(fs => fs.splice(1)), odd(fs => Object.assign(fs[1].properties, on(level))), odd(fs => { fs[0].properties.correlation_id = 'x'; })].map((x, i) => x.includes(['CorrelationIdMustBeMatched', 'LevelIDsMustBeDissimilarForCorrelationID', 'InvalidCorrelationID'][i])), [true, true, true], `the validator checks the links of ${type}s`);
+  }
+  // The same area is the same, wherever its corners start, whichever way they run, and with one more on an edge.
+  const ring = news.geom.coordinates[0], turned = [...ring.slice(1), ring[1]], mid = [(ring[0][0] + ring[1][0]) / 2, (ring[0][1] + ring[1][1]) / 2];
+  for (const [how, r] of Object.entries({ turned, backwards: [...ring].reverse(), 'with a corner more': [ring[0], mid, ...ring.slice(1)] })) { const geom = { type: 'Polygon', coordinates: [r] };
+    eq([checkDoc(open([rec('t', 'fixture', geom, { level_id: at3A })])).imdf.data.fixture.length, spoil('fixture', (f, x) => { Object.assign(f, { geometry: geom }); f.properties.level_id = at3A; }).includes('FixtureMustNotEqualUnit')], [0, true], `a fixture that is a room, ${how}`); }
+  ok(sameGeometry(news.geom, { type: 'Polygon', coordinates: [turned] }) && !sameGeometry(news.geom, box(1, 1, 5, 5)), 'and a shape listed from another corner was not changed');
+  eq(['en', 'en-US', 'zh-Hant-TW', 'de-1996', 'en-x', 'en-', 'e', 'en-a', 'en-x-shop', 'en_US'].map(M.isLanguage), [true, true, true, true, false, false, false, false, true, false], 'language tags are well formed'); eq(open([rec('l', 'section', KINDS.section, { name: { en: 'Shop', 'en-x': 'Foo' } })]).extra[0].properties.name, null, 'and labels with others are not brought in');
+  // The basemap and its source, whatever became of the source.
+  { const has = M.newDoc(VENUE), { usgs, ...rest } = has.sources, bare = { ...has, sources: rest }, own = { ...has, sources: { ...has.sources, usgs: { ...usgs, name: 'City' } } }, on = (d, b) => { const x = M.drawnFrom(d, b); return [x.sources[x.src].name, M.basemapOf(x)]; };
+    eq([on(has, 'usgs'), on(bare, 'usgs'), on(own, 'usgs'), on(has, 'osm'), M.basemapOf(own, 'usgs'), M.drawnFrom(own, 'usgs').sources.usgs.name], [['USGS imagery', 'usgs'], ['USGS imagery', 'usgs'], ['USGS imagery', 'usgs'], ['OpenStreetMap', 'osm'], null, 'City'], 'drawing from the map on screen names that map'); }
   const country = (c, p) => checkDoc({ ...d, venue: { ...d.venue, address: { ...address, country: c, province: p } } }).issues.filter(i => /Country|Province/.test(i.code)).map(i => i.code);
   eq([country('UK', 'UK-ENG'), country('XX', 'XX-123'), country('GB', 'GB-ENG'), country('US', 'US-NJ'), country('HK', ''), country('US', ''), country('', '')], [['InvalidCountryCode'], ['InvalidCountryCode'], [], [], [], ['InvalidIsoProvinceCode'], ['InvalidCountryCode', 'InvalidIsoProvinceCode']], 'only countries that exist');
 }

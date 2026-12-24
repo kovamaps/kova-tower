@@ -188,6 +188,15 @@ export function patched(doc, f, patch) {
   return out;
 }
 /** A source with its details changed. That is a person's word for everything that names it, as choosing another source is. */
+const sameSource = (a, b) => ['name', 'license', 'attribution', 'url'].every(k => (a?.[k] || '') === (b?.[k] || ''));
+/** The basemap a source stands for, 'osm' or 'usgs', or null when it is a source of one's own. Told by what it says: a
+ *  source can be removed, or changed into another. */
+export const basemapOf = (doc, src = doc.src) => ['osm', 'usgs'].find(k => sameSource(doc.sources[src], SOURCE_PRESETS[k])) || null;
+/** The draft with what is on the map as the source of new drawings, added when it is not there any more. */
+export function drawnFrom(doc, basemap) {
+  const has = Object.keys(doc.sources).find(k => basemapOf(doc, k) === basemap), key = has || (Object.hasOwn(doc.sources, basemap) ? freeKey(doc.sources, basemap + '-', basemap) : basemap);
+  return { ...doc, src: key, sources: has ? doc.sources : { ...doc.sources, [key]: { ...SOURCE_PRESETS[basemap] } } };
+}
 export const updateSource = (doc, id, patch) => ({ ...doc, sources: { ...doc.sources, [id]: { ...doc.sources[id], ...patch } }, features: doc.features.map(f => { if (f.src !== id || !unproven(f)) return f; const { given, from, ...out } = f; return { ...out, said: true }; }) });
 export const updateFeature = (doc, id, patch) => ({ ...doc, features: doc.features.map(f => (f.id === id ? patched(doc, f, patch) : f)) });
 export const addFeature = (doc, f) => ({ ...doc, features: [...doc.features, f] });
@@ -255,7 +264,9 @@ const isText = v => typeof v === 'string' && v.trim() !== '' && v.length <= 500,
 const isEnd = v => plain(v) && isUuid(v.id) && typeof v.feature_type === 'string', listOf = test => v => (Array.isArray(v) && v.length > 0 && v.length <= 500 && v.every(test) ? v : null);
 // Each property read by its type. What does not fit is null, as the standard writes "not given".
 // Files are written with English as their language, and every label must have its file's language.
-const labels = v => { if (!plain(v) || !Object.keys(v).length || !Object.entries(v).every(([k, s]) => /^[a-z]{2,3}(-[a-z0-9]{1,8})*$/i.test(k) && isText(s))) return null; return 'en' in v ? { ...v } : { en: v['en-US'] ?? Object.values(v)[0], ...v }; };
+/** Whether a language tag is well formed (BCP 47), such as en or zh-Hant-TW. */
+export const isLanguage = tag => { if (!/^[a-z]{2,3}(-|$)/i.test(tag)) return false; try { return Intl.getCanonicalLocales(tag).length === 1; } catch { return false; } };
+const labels = v => { if (!plain(v) || !Object.keys(v).length || !Object.entries(v).every(([k, s]) => isLanguage(k) && isText(s))) return null; return 'en' in v ? { ...v } : { en: v['en-US'] ?? Object.values(v)[0], ...v }; };
 /** A phone number as the standard writes it (E.164: +17185551234), or null. "+44 (0)20" is not one: which digits to dial is a guess. */
 export const phoneOf = v => { const s = typeof v === 'string' && !/\(\s*0+\s*\)/.test(v) ? v.replace(/^tel:/i, '').replace(/[\s().\u2010-\u2013-]/g, '') : ''; return /^\+[1-9]\d{1,14}$/.test(s) ? s : null; };
 /** A website as the standard writes it: http or https, a host, and only characters an address may have (RFC 3986). One with

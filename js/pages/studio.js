@@ -42,15 +42,15 @@ let open = null; // the editor on screen
 const placed = (doc, v) => ({ ...doc, venue: { ...doc.venue, name: v.name, kind: v.kind, lat: +v.latitude, lon: +v.longitude, radius: +v.radius_m || 200 } });
 const elsewhere = S => store.get(DRAFT + S.key) !== S.saved; // another tab saved this draft since we last read or wrote it
 // The two basemaps that are sources too. The map and the source of new drawings go together, also after undo and in a new
-// session; no basemap, or a source of one's own, is left alone.
-const baseFor = (src, now) => (now !== 'none' && (src === 'osm' || src === 'usgs') ? src : now);
+// session, whichever of them is changed; no basemap, or a source of one's own, is left alone.
+const baseFor = (doc, now) => (now === 'none' ? now : M.basemapOf(doc) || now);
 function sessionFor(venue) {
   const key = venue.short_name; if (sessions.has(key)) { const S = sessions.get(key); if (elsewhere(S)) S.stale = true; return S; }
   let doc = M.newDoc(venue), problem = '';
   const saved = store.get(DRAFT + key);
   if (saved) try { const r = openProject(JSON.parse(saved)); doc = placed(r.doc, venue); if (r.dropped) problem = `${plural(r.dropped, 'damaged feature was', 'damaged features were')} left out of the saved draft.`; } catch (e) { problem = 'The saved draft could not be read, so it was set aside. ' + e.message; try { store.set(DRAFT + key + ':damaged', saved); } catch {} }
   const w = toWorld([doc.venue.lon, doc.venue.lat]);
-  const S = { key, hist: M.history(doc), get doc() { return this.hist.doc; }, view: { x: w[0], y: w[1], z: 16 }, fresh: true, floor: doc.floors.find(f => f.level >= 0)?.id || doc.floors[0]?.id || null, sel: [], tool: 'select', kind: 'cat:room', base: baseFor(doc.src, 'osm'), show: { rooms: true, places: true, connectors: true, paths: false, below: false, loose: true }, tab: 'details', filter: '', open: {}, profile: 'ogc', check: null, cells: null, busy: '', report: null, saved, status: saved ? 'saved' : 'new', problem, stale: false };
+  const S = { key, hist: M.history(doc), get doc() { return this.hist.doc; }, view: { x: w[0], y: w[1], z: 16 }, fresh: true, floor: doc.floors.find(f => f.level >= 0)?.id || doc.floors[0]?.id || null, sel: [], tool: 'select', kind: 'cat:room', base: baseFor(doc, 'osm'), show: { rooms: true, places: true, connectors: true, paths: false, below: false, loose: true }, tab: 'details', filter: '', open: {}, profile: 'ogc', check: null, cells: null, busy: '', report: null, saved, status: saved ? 'saved' : 'new', problem, stale: false };
   sessions.set(key, S); return S;
 }
 
@@ -82,9 +82,8 @@ export async function studioVenue(ctx) {
     if (over) { ctx.notice(over + ' Nothing was changed.'); for (const b of qsa('[data-panel]', root)) b.markup = null; draw(); return false; }
     S.hist.commit(next); Object.assign(S, more); changed(); return true;
   }
-  function rebase() { const to = baseFor(S.doc.src, S.base); if (to !== S.base) { S.base = to; map.setBasemap(to); } }
-  function step(way) { const src = S.doc.src; S.hist[way](); if (S.doc.src !== src) rebase(); changed(); }
   function changed() {
+    const to = baseFor(S.doc, S.base); if (to !== S.base) { S.base = to; map.setBasemap(to); }
     S.sel = S.sel.filter(id => feature(id)); if (S.floor !== 'none' && !floorNow()) S.floor = S.doc.floors[0]?.id || null;
     S.check = null; S.cells = null; itemsFor = null; later('check', recheck, 250); later('save', () => save(), 500); if (!S.stale) S.status = 'saving'; draw();
   }
@@ -251,7 +250,7 @@ export async function studioVenue(ctx) {
       if (!alive()) return;
       if (S.doc !== began) throw new Error('The draft changed while the files were being read, so nothing was added. Open them again.');
       S.report = { text: said.join('. ') + '.', notes }; S.skipStart = true; commit(doc, { tab: 'files', ...(was ? { floor: doc.floors.find(f => f.level === 1)?.id || doc.floors[0]?.id || null } : {}) });
-      if (doc.src !== began.src) rebase(); if (was) { paint(); fitFloor(); }
+      if (was) { paint(); fitFloor(); }
     } catch (e) { ctx.fail(e); }
   }
   function download(name, data, type) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type })); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }
@@ -259,7 +258,7 @@ export async function studioVenue(ctx) {
 
   // ---- Commands ---------------------------------------------------------------------------------------------------------
   const COMMANDS = {
-    undo() { step('undo'); }, redo() { step('redo'); },
+    undo() { S.hist.undo(); changed(); }, redo() { S.hist.redo(); changed(); },
     tab(id) { S.tab = id; if (matchMedia('(max-width: 900px)').matches) $('.studio-right').scrollIntoView({ block: 'start' }); },
     'list-more'() { const n = S.listed || P.LIMIT; S.listed = n + P.LIMIT; paint(); qsa('.feature-list button', root)[n]?.focus(); },
     floor(id) { S.floor = id; S.listed = P.LIMIT; S.sel = S.sel.filter(x => { const f = feature(x); return f?.type === 'outline' || (id === 'none' ? !f?.floors.length : f?.floors.includes(id)); }); if (S.tool !== 'hand' && S.tool !== 'select' && id === 'none') setTool('select'); },
@@ -288,7 +287,7 @@ export async function studioVenue(ctx) {
     project() { download(`${slug()}-studio.json`, JSON.stringify(S.doc), 'application/json'); },
     reset() { if (!confirm(`Clear the whole ${S.doc.venue.short} draft? Undo brings it back until you leave Tower.`)) return; commit(M.newDoc(venue), { sel: [], report: null, tab: 'details', skipStart: false }); },
     'source-add'() { const k = 'src-' + M.uuid().slice(0, 8); S.open['src-' + k] = true; commit({ ...S.doc, sources: { ...S.doc.sources, [k]: { name: '', license: '', attribution: '', url: '', collected: '', note: '' } } }); paint(); $(`[data-k="source.${k}.name"]`)?.focus(); },
-    'source-remove'(k) { const { [k]: _, ...sources } = S.doc.sources; commit({ ...S.doc, sources, src: S.doc.src === k ? Object.keys(sources)[0] : S.doc.src }); },
+    'source-remove'(k) { const { [k]: _, ...sources } = S.doc.sources; const next = { ...S.doc, sources }; commit(S.doc.src !== k ? next : M.drawnFrom(next, S.base === 'usgs' && M.basemapOf(S.doc, k) !== 'usgs' ? 'usgs' : 'osm')); },
     'stale-take'() { sessions.delete(S.key); const old = S.view; S.stale = false; close(); sessionFor(venue).view = old; if (ctx.alive()) studioVenue(ctx); }, 'stale-keep'() { S.stale = false; save(true); },
   };
   // Exports are made from the draft as it is now, never from a check that is still catching up.
@@ -309,7 +308,7 @@ export async function studioVenue(ctx) {
     if (typeof v === 'string' && v.length > (k === 'floor.short' ? M.MAX_SIGN : M.MAX_TEXT) && k !== 'coords') return refuse(`That is too long. ${k === 'floor.short' ? 'A sign' : 'This field'} holds ${k === 'floor.short' ? M.MAX_SIGN : M.MAX_TEXT} characters.`);
     if (k === 'floor.short' && v.includes(';')) return refuse(NO_SEMICOLON);
     if (k === 'tool-kind') { S.kind = v; if (SHAPES[S.tool] || S.tool === 'select') setTool(SHAPES[S.tool] ? S.tool : shapesFor(v)[0]); return draw(); }
-    if (k === 'base') { S.base = v; map.setBasemap(v); const to = v === 'usgs' && S.doc.src === 'osm' ? 'usgs' : v === 'osm' && S.doc.src === 'usgs' ? 'osm' : null; if (to && S.doc.sources[to]) { commit({ ...S.doc, src: to }); ctx.notice(`New drawings will say they come from ${S.doc.sources[to].name}.`); } return draw(); }
+    if (k === 'base') { S.base = v; map.setBasemap(v); const from = M.basemapOf(S.doc); if (v !== 'none' && from && from !== v) { commit(M.drawnFrom(S.doc, v)); ctx.notice(`New drawings will say they come from ${S.doc.sources[S.doc.src].name}.`); } return draw(); }
     if (k === 'show') { S.show = { ...S.show, [input.dataset.id]: v }; return draw(); }
     if (k === 'profile') { S.profile = v; S.check = null; later('check', recheck, 0); return draw(); }
     if (k.startsWith('floor.')) {

@@ -112,6 +112,13 @@ globalThis.__rows.push({ ...row, short_name: 'EWR', name: 'Newark' }); { const w
   await again(); await is('usgs,usgs,usgs', 'a draft opened again'); click(el, '[data-do=add-here]'); await wait(700); ok(draft('EWR').features.at(-1).src === 'usgs', 'and what is drawn says so');
   set(el, '[data-set=base]', 'osm'); await is('osm,osm,osm', 'back to OpenStreetMap'); click(el, '[data-do=undo]'); await is('usgs,usgs,usgs', 'undo'); click(el, '[data-do=redo]'); await is('osm,osm,osm', 'redo');
   set(el, '[data-set=base]', 'usgs'); click(el, '[role=tab][data-id=setup]'); await wait(30); set(el, '[data-set=default-src]', 'survey'); await is('usgs,usgs,survey', 'a source of one\'s own leaves the map alone'); set(el, '[data-set=base]', 'osm'); await is('osm,osm,survey', 'and the map leaves it alone'); await again(); await is('osm,osm,survey', 'also when opened again');
+  // Whatever is done to the sources, a map on screen is never credited to the other one.
+  const now = () => { const x = draft('EWR'); return [el.querySelector('[data-set=base]').value, x.sources[x.src].name].join(); }, says = async (want, m) => { await wait(700); ok(now() === want, `${m}: ${now()} is not ${want}`); };
+  click(el, '.feature-list button'); await wait(30); click(el, '[data-do=remove]'); await wait(30);
+  click(el, '[role=tab][data-id=setup]'); await wait(30); set(el, '[data-set=default-src]', 'osm'); await wait(30); click(el, '[data-do=source-remove][data-id=usgs]'); await says('osm,OpenStreetMap', 'USGS source removed'); set(el, '[data-set=base]', 'usgs'); await says('usgs,USGS imagery', 'choosing the map brings its source back');
+  click(el, '[data-do=add-here]'); await wait(700); { const x = draft('EWR'); ok(x.sources[x.features.at(-1).src].name === 'USGS imagery', 'and what is drawn on it says so'); }
+  click(el, '[data-do=undo]'); await wait(30); click(el, '[role=tab][data-id=setup]'); await wait(30); click(el, '[data-do=source-remove][data-id=survey]'); await says('usgs,USGS imagery', 'another source removed'); click(el, `[data-do=source-remove][data-id=${draft('EWR').src}]`); await says('osm,OpenStreetMap', 'the source of the map on screen removed');
+  set(el, '[data-set=base]', 'usgs'); await wait(30); click(el, '[role=tab][data-id=setup]'); await wait(30); set(el, '[data-set=default-src]', 'osm'); await says('osm,OpenStreetMap', 'the other map chosen as the source');
   localStorage.removeItem('tower-studio:EWR'); el = await page(studioVenue, ['LGA']); }
 // No room in the browser: the failure is shown, with a way out.
 const real = window.Storage.prototype.setItem; window.Storage.prototype.setItem = () => { throw new Error('quota'); }; click(el, '[data-do=add-here]'); await wait(700); window.Storage.prototype.setItem = real;

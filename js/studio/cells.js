@@ -3,7 +3,7 @@
 // neighbouring cells repeat elements and their copies differ in tags. Element ids stay strings here: the pipeline's
 // 63-bit ids do not fit a JavaScript number.
 'use strict';
-import { finite, same, polygonsOf, inRing, bboxOf, centroid, cellOf, cellKey, cellsTouching, round7, signedArea, wind, tooBig, mapGeometry } from './geo.js';
+import { finite, same, polygonsOf, inRing, bboxOf, centroid, cellOf, cellKey, cellsTouching, round7, signedArea, canon, tooBig, mapGeometry } from './geo.js';
 import { CATEGORIES, CONNECTORS, OUTLINES, SHOPS, SOURCE_PRESETS, forbiddenSource, tooMuch, MAX_TEXT, MAX_SIGN, makeFeature, makeFloor, orderFloors, stableUuid, freeKey, parseLevels, levelsAsWritten, levelText, signOf, cellId, floorsOf, readDoc, SOURCE_FIELDS, EDITS } from './model.js';
 
 export const GENERATOR = 'Kova Tower Floor Plan Studio';
@@ -483,8 +483,8 @@ export function derived(doc, from, f) {
 }
 const differs = (doc, f, read) => !!tagPatch(doc, f, read) || !sameGeometry(f.geom, read.geom);
 const patchTags = (tags, p) => { const out = {}; for (const [k, v] of Object.entries(tags)) if (!p.drop.has(k)) out[k] = v; return Object.assign(out, p.set); };
-/** The same shape, whichever way round its rings run (IMDF wants them one way, map data comes either way). */
-export const sameGeometry = (a, b) => a === b || JSON.stringify(a) === JSON.stringify(b) || (a.type === b.type && JSON.stringify(wind(a)) === JSON.stringify(wind(b)));
+/** The same shape, whichever way round its rings run and wherever they start (IMDF wants them one way, map data comes either way). */
+export const sameGeometry = (a, b) => a === b || JSON.stringify(a) === JSON.stringify(b) || (a.type === b.type && JSON.stringify(canon(a)) === JSON.stringify(canon(b)));
 const ll = p => ({ lat: round7(p[1]), lon: round7(p[0]) });
 function shaped(el, geom) {
   const { geometry, members, lat, lon, nodes, bounds, center, ...rest } = el;

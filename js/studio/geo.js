@@ -54,6 +54,14 @@ export function signedArea(ring) {
 }
 export const areaM2 = ring => Math.abs(signedArea(ring.map(frame(ring[0]).to))) / 2;
 /** RFC 7946 winding: outer rings counterclockwise, holes clockwise. */
+/** The same polygon or line always written the same way: rings from their lowest corner, holes and pieces in order. */
+export const canon = g => {
+  const turn = r => { const c = r.slice(0, -1).map(p => JSON.stringify(p)), i = c.indexOf([...c].sort()[0]); return [...r.slice(i, -1), ...r.slice(0, i), r[i]]; }, sorted = list => list.map(x => [JSON.stringify(x), x]).sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(x => x[1]);
+  if (!polygonsOf(g).length) return g;
+  const w = wind(g), poly = p => [turn(p[0]), ...sorted(p.slice(1).map(turn))]; return w.type === 'Polygon' ? { ...w, coordinates: poly(w.coordinates) } : { ...w, coordinates: sorted(w.coordinates.map(poly)) };
+};
+/** Whether two areas are the same piece of floor, to a centimetre, however their corners are listed. */
+export const coincide = (a, b) => polygonsOf(a).length > 0 && polygonsOf(b).length > 0 && boxesTouch(bboxOf(a), bboxOf(b)) && covers(a, b, .01) && covers(b, a, .01);
 export const wind = g => {
   const poly = rings => rings.map((r, i) => (signedArea(r) > 0) === (i === 0) ? r : [...r].reverse());
   return g.type === 'Polygon' ? { type: g.type, coordinates: poly(g.coordinates) } : g.type === 'MultiPolygon' ? { type: g.type, coordinates: g.coordinates.map(poly) } : g;

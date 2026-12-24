@@ -2,14 +2,16 @@
 // Amenities and Occupants on those levels; Studio has floors shared by the whole venue. The `kova_studio` extension
 // member on each record says which Studio feature it came from, so a Studio export reads back as the same features.
 'use strict';
-import { polygonsOf, runsOf, inGeometry, edgeDistance, insidePoint, centroid, covers, overlaps, hull, wind, areaM2, distance, same, round7, mapGeometry, bboxOf, boxesTouch } from './geo.js';
+import { polygonsOf, runsOf, inGeometry, edgeDistance, insidePoint, centroid, covers, overlaps, hull, wind, areaM2, distance, same, round7, mapGeometry, bboxOf, boxesTouch, canon, coincide } from './geo.js';
 import { CATEGORIES, SHOPS, VENUE_CATEGORIES, ADDRESS_FIELDS, SOURCE_FIELDS, stableUuid, freeKey, isUuid, shapeFits, makeFeature, makeFloor, orderFloors, cleanGeometry, floorsOf, labelOf, kindOf, signOf, levelFromSign, cleanStd, forbiddenSource, cleanRecord, MAX_TEXT, MAX_SIGN, recordLinks, goodLevel, goodOrdinal, tooMuch, EDITS, IMDF_PROPS as PROPS } from './model.js';
 import { IMDF_CATEGORIES } from './imdf-categories.js';
 import { settle, chosenSource, editedOf, placedOf, deletedOf } from './cells.js';
 
 /** Records that must lie within the level they name, and those of which no two may share space. */
 export const ON_LEVEL = new Set(['unit', 'opening', 'fixture', 'kiosk', 'section', 'detail']), NO_OVERLAP = new Set(['fixture', 'kiosk']);
-const shapeOf = geom => stableUuid(JSON.stringify(wind(mapGeometry(geom, p => p.map(round7))))).slice(0, 13); // tells whether another tool changed a shape
+/** The levels a section or geofence names. */
+export const levelsNamed = f => [f.properties.level_id, ...(f.properties.level_ids || [])].filter(Boolean);
+const shapeOf = geom => stableUuid(JSON.stringify(canon(mapGeometry(geom, p => p.map(round7))))).slice(0, 13); // tells whether another tool changed a shape
 export const EXTENSION = 'imdf:extension:kova-maps:studio#1.0.0', EXT = 'kova_studio';
 export const FEATURE_TYPES = ['address', 'venue', 'building', 'footprint', 'level', 'unit', 'amenity', 'anchor', 'occupant', 'relationship', 'opening', 'fixture', 'kiosk', 'section', 'geofence', 'detail'];
 export const PROFILES = { ogc: 'OGC IMDF 1.0.0', kova: 'Kova importer (imdf_to_indoor.py)' };
@@ -169,10 +171,14 @@ export function buildImdf(doc, { profile = 'ogc' } = {}) {
     kept = kept.filter(x => recordLinks(x).every(([id, t]) => there.has(id) && (!t || there.get(id).feature_type === t)) && (!ON_LEVEL.has(x.feature_type) || !x.properties.level_id || onFloor(x, there.get(x.properties.level_id))) && (x.feature_type !== 'anchor' || covers(there.get(x.properties.unit_id).geometry, x.geometry, .05)));
   } };
   sift();
-  const solid = new Map(), over = new Set(), rooms = new Set(data.unit.map(u => u.properties.level_id + shapeOf(u.geometry)));
-  for (const x of kept) if (NO_OVERLAP.has(x.feature_type)) { const k = x.feature_type + x.properties.level_id, b = bboxOf(x.geometry), those = solid.get(k) || []; if (rooms.has(x.properties.level_id + shapeOf(x.geometry)) || those.some(o => boxesTouch(o.b, b) && overlaps(o.g, x.geometry, .1))) over.add(x); else solid.set(k, [...those, { g: x.geometry, b }]); }
+  const solid = new Map(), over = new Set(), isRoom = x => data.unit.some(u => u.properties.level_id === x.properties.level_id && coincide(u.geometry, x.geometry));
+  for (const x of kept) if (NO_OVERLAP.has(x.feature_type)) { const k = x.feature_type + x.properties.level_id, b = bboxOf(x.geometry), those = solid.get(k) || []; if (isRoom(x) || those.some(o => boxesTouch(o.b, b) && overlaps(o.g, x.geometry, .1))) over.add(x); else solid.set(k, [...those, { g: x.geometry, b }]); }
   for (const x of kept) if (x.feature_type === 'footprint' && x.properties.category === 'aerial') { const those = solid.get('aerial') || []; if (those.some(g => covers(g, x.geometry, 0) || covers(x.geometry, g, 0))) over.add(x); else solid.set('aerial', [...those, x.geometry]); }
   if (over.size) { kept = kept.filter(x => !over.has(x)); sift(); }
+  // One thing on several floors: a record whose partners are gone, or on its own floor, stands alone.
+  const linked = new Map(), alone = new Set(); for (const x of kept) if (x.properties.correlation_id) { const k = x.feature_type + x.properties.correlation_id; linked.set(k, [...(linked.get(k) || []), x]); }
+  for (const xs of linked.values()) { const on = new Set(), good = xs.filter(x => { const ls = levelsNamed(x); if (ls.some(l => on.has(l))) return false; ls.forEach(l => on.add(l)); return true; }); for (const x of xs) if (good.length < 2 || !good.includes(x)) alone.add(x); }
+  if (alone.size) { kept = kept.map(x => (alone.has(x) ? { ...x, properties: { ...x.properties, correlation_id: null } } : x)); note('kept-alone', `${alone.size} ${alone.size === 1 ? 'record' : 'records'} kept from an IMDF file no longer ${alone.size === 1 ? 'has its' : 'have their'} counterpart on another floor, so IMDF does not link ${alone.size === 1 ? 'it' : 'them'} to one.`); }
   for (const { src, ...x } of kept) { const s = doc.sources[src]; taken.add(x.id); data[x.feature_type].push({ ...x, [EXT]: { type: 'record', source: s ? Object.fromEntries(SOURCE_FIELDS.filter(k => s[k]).map(k => [k, s[k]])) : {} } }); }
   const out = doc.extra.length - kept.length;
   if (out) note('kept-out', `${out} ${out === 1 ? 'record' : 'records'} kept from an IMDF file ${out === 1 ? 'belongs' : 'belong'} to floors, buildings or rooms that are no longer drawn, or ${out === 1 ? 'reaches' : 'reach'} outside ${out === 1 ? 'its' : 'their'} floor or over a room or another of the same kind, so IMDF leaves ${out === 1 ? 'it' : 'them'} out.`);

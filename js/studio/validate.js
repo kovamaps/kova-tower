@@ -1,10 +1,10 @@
 // Checks a floor plan: the drawing itself, where it came from, and the IMDF records it makes. The IMDF rules are the ones
 // in the "Validations" list of OGC IMDF 1.0.0 that this data can break; a rule's name is its `code`.
 'use strict';
-import { polygonsOf, runsOf, bboxOf, boxesTouch, ringProblem, tooBig, finite, covers, overlaps, inGeometry, areaM2, signedArea, distance, edgeDistance, insidePoint } from './geo.js';
-import { phoneOf, isWebsite, sourceGaps, forbiddenSource, labelOf, kindOf, isUuid, TYPES, OUTLINES, signOf } from './model.js';
+import { polygonsOf, runsOf, bboxOf, boxesTouch, ringProblem, tooBig, finite, covers, overlaps, inGeometry, areaM2, signedArea, distance, edgeDistance, insidePoint, coincide } from './geo.js';
+import { isLanguage, phoneOf, isWebsite, sourceGaps, forbiddenSource, labelOf, kindOf, isUuid, TYPES, OUTLINES, signOf } from './model.js';
 import { readBase, sameGeometry, takenFrom, unwritable, misshapen, copySources } from './cells.js';
-import { buildImdf, FEATURE_TYPES, EXT, ON_LEVEL, NO_OVERLAP } from './imdf.js';
+import { buildImdf, FEATURE_TYPES, EXT, ON_LEVEL, NO_OVERLAP, levelsNamed } from './imdf.js';
 import { IMDF_CATEGORIES } from './imdf-categories.js';
 
 export const LEVELS = { error: 'Errors', warn: 'Warnings', info: 'Notes' };
@@ -37,7 +37,7 @@ export function checkImdf(data, { profile = 'ogc' } = {}) {
     }
     for (const k of ['name', 'alt_name', 'short_name']) if (p[k] != null && (typeof p[k] !== 'object' || !Object.keys(p[k]).length || Object.values(p[k]).some(v => typeof v !== 'string' || !v.trim()))) say('error', 'LabelMustNotBeBlank', `A ${f.feature_type} has a blank or malformed ${k}.`, f);
     for (const k of ['name', 'alt_name', 'short_name']) if (p[k] && typeof p[k] === 'object' && Object.keys(p[k]).length && !('en' in p[k])) say('error', 'LabelMustContainDefaultLanguage', `The ${k} of ${name(f)} has no English text, the language of the file.`, f);
-    for (const k of ['name', 'alt_name', 'short_name']) if (p[k] && typeof p[k] === 'object' && Object.keys(p[k]).some(l => !/^[a-z]{2,3}(-[a-z0-9]{1,8})*$/i.test(l))) say('error', 'InvalidLanguageTag', `The ${k} of ${name(f)} is in a language with no such code.`, f);
+    for (const k of ['name', 'alt_name', 'short_name']) if (p[k] && typeof p[k] === 'object' && Object.keys(p[k]).some(l => !isLanguage(l))) say('error', 'InvalidLanguageTag', `The ${k} of ${name(f)} is in a language with no such code.`, f);
     if (p.access_control != null && !(Array.isArray(p.access_control) && p.access_control.length && p.access_control.every(x => IMDF_CATEGORIES.access_control.has(x)))) say('error', 'AccessControlMustBeValid', `${name(f)} has an access control IMDF does not know.`, f);
     if (p.door != null && ((p.door.type != null && !IMDF_CATEGORIES.door.has(p.door.type)) || (p.door.material != null && !IMDF_CATEGORIES.door_material.has(p.door.material)))) say('error', 'OpeningDoorMustBeValid', `${name(f)} has a door of a type or material IMDF does not know.`, f);
     if (typeof p.phone === 'string' && p.phone.trim() && phoneOf(p.phone) !== p.phone) say('error', 'InvalidPhoneNumber', `The phone number of ${name(f)} must be written like +17185551234.`, f);
@@ -122,6 +122,7 @@ export function checkImdf(data, { profile = 'ogc' } = {}) {
   for (const [id, o] of overlapped) say('warn', 'UnitsShouldNotOverlap', `On floor ${name(byId.get(id))}, ${o.n} ${o.n === 1 ? 'pair' : 'pairs'} of rooms or areas overlap. IMDF expects each spot to belong to one.`, null, { ids: [...o.ids], floor: byId.get(id)[EXT]?.id });
 
   // Places
+  const repeats = list => new Set(list).size < list.length;
   const levelOf = f => byId.get(f.feature_type === 'occupant' ? byId.get(byId.get(f.properties.anchor_id)?.properties.unit_id)?.properties.level_id : byId.get(f.properties.unit_ids?.[0])?.properties.level_id)?.id;
   const spots = new Map(), gates = new Map(), pairs = new Map();
   for (const a of data.amenity || []) {
@@ -141,8 +142,8 @@ export function checkImdf(data, { profile = 'ogc' } = {}) {
   }
   for (const a of data.anchor || []) { const u = a.properties.unit_id ? link(a, a.properties.unit_id, 'unit') : (say('error', 'AnchorMustReferenceUnit', 'An anchor is in no room.', a), null); if (u && a.geometry && !covers(u.geometry, a.geometry, .05)) say('error', 'AnchorMustBeCoveredByReferencedUnit', 'A shop is outside the room it belongs to.', a); }
   for (const o of data.occupant || []) { if (!o.properties.name) say('error', 'OccupantMustHaveName', 'A shop has no name.', o); if (!o.properties.anchor_id) say('error', 'OccupantMustReferenceAnchor', `${name(o)} has no anchor.`, o); else link(o, o.properties.anchor_id, 'anchor'); }
-  for (const f of [...(data.amenity || []), ...(data.occupant || [])]) { const c = f.properties.correlation_id; if (!c) continue; if (!isUuid(c)) say('error', 'InvalidCorrelationID', `${name(f)} has a malformed correlation ID.`, f); const k = f.feature_type + c; if (!pairs.has(k)) pairs.set(k, []); pairs.get(k).push(f); }
-  for (const fs of pairs.values()) { if (fs.length < 2) say('error', 'CorrelationIdMustBeMatched', `${name(fs[0])} claims to be on another floor too, but is not.`, fs[0]); else if (new Set(fs.map(levelOf)).size < fs.length) say('error', 'LevelIDsMustBeDissimilarForCorrelationID', `${name(fs[0])} is on one floor twice.`, fs[0]); }
+  for (const f of ['amenity', 'occupant', 'section', 'geofence'].flatMap(t => data[t] || [])) { const c = f.properties.correlation_id; if (!c) continue; if (!isUuid(c)) say('error', 'InvalidCorrelationID', `${name(f)} has a malformed correlation ID.`, f); const k = f.feature_type + c; if (!pairs.has(k)) pairs.set(k, []); pairs.get(k).push(f); }
+  for (const fs of pairs.values()) { if (fs.length < 2) say('error', 'CorrelationIdMustBeMatched', `${name(fs[0])} claims to be on another floor too, but is not.`, fs[0]); else if (repeats(fs.flatMap(f => (levelsNamed(f).length ? levelsNamed(f) : f.feature_type === 'geofence' ? [] : [levelOf(f)])))) say('error', 'LevelIDsMustBeDissimilarForCorrelationID', `${name(fs[0])} is on one floor twice.`, fs[0]); }
 
   // Links between floors
   for (const r of data.relationship || []) {
@@ -162,7 +163,7 @@ export function checkImdf(data, { profile = 'ogc' } = {}) {
     const l = byId.get(f.properties.level_id), us = unitsBy.get(f.properties.level_id); if (!us || !f.geometry) continue;
     if (flat(l) && !covers(l.geometry, f.geometry, .1)) say('error', t[0].toUpperCase() + t.slice(1) + 'MustBeCoveredByReferencedLevel', `${name(f)} (${t}) reaches outside its floor.`, f);
     if (t === 'opening' && f.geometry.type === 'LineString' && !us.some(u => f.geometry.coordinates.every(p => edgeDistance(p, u.geometry) <= .3))) stray('OpeningMustBeCoveredByUnitBoundary', f);
-    if (NO_OVERLAP.has(t) && us.some(u => sameGeometry(u.geometry, f.geometry))) say('error', t === 'kiosk' ? 'KioskMustNotEqualUnit' : 'FixtureMustNotEqualUnit', `${name(f)} (${t}) is exactly a room.`, f);
+    if (NO_OVERLAP.has(t) && us.some(u => coincide(u.geometry, f.geometry))) say('error', t === 'kiosk' ? 'KioskMustNotEqualUnit' : 'FixtureMustNotEqualUnit', `${name(f)} (${t}) is exactly a room.`, f);
     if (NO_OVERLAP.has(t) && flat(f)) { const p = insidePoint(f.geometry); if (!us.some(u => inGeometry(p, u.geometry))) stray(t === 'kiosk' ? 'KioskMustBeCoveredByUnit' : 'FixtureMustBeCoveredByUnit', f); }
   }
   for (const [code, fs] of loose) { const n = fs.length, one = n === 1, t = fs[0].feature_type; say('warn', code, t === 'opening' ? `${n} ${one ? 'door or opening is' : 'doors or openings are'} not on the edge of any room.` : `${n} ${t}${one ? ' is' : 's are'} in no room or area.`); }
@@ -229,7 +230,7 @@ export function checkDoc(doc, { profile = 'ogc' } = {}) {
   }
   const imdf = buildImdf(doc, { profile });
   // Notes that lose drawn work are warnings; the rest is expected.
-  const LEVEL = { 'no-unit': 'warn', 'no-floor': 'warn', 'level-grown': 'warn', 'no-landing': 'warn', 'kept-out': 'warn', 'empty-building': 'info', line: 'info' }, perFloor = new Map();
+  const LEVEL = { 'no-unit': 'warn', 'no-floor': 'warn', 'level-grown': 'warn', 'no-landing': 'warn', 'kept-out': 'warn', 'kept-alone': 'warn', 'empty-building': 'info', line: 'info' }, perFloor = new Map();
   for (const n of imdf.notes) {
     if (n.code === 'no-unit') { if (!perFloor.has(n.floor)) perFloor.set(n.floor, new Set()); n.ids.forEach(i => perFloor.get(n.floor).add(i)); continue; }
     say(LEVEL[n.code], n.code, n.text, n.ids, { floor: n.floor, for: 'imdf' });
