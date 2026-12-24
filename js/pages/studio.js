@@ -200,7 +200,7 @@ export async function studioVenue(ctx) {
     drawn(can.includes('point') ? { type: 'Point', coordinates: at } : can.includes('rect') ? { type: 'Polygon', coordinates: [[p(-h, -h), p(h, -h), p(h, h), p(-h, h), p(-h, -h)]] } : { type: 'LineString', coordinates: [p(-h, 0), p(h, 0)] });
   }
   function remove() { if (!S.sel.length) return; const n = S.sel.length; commit(M.removeFeatures(S.doc, S.sel), { sel: [] }); ctx.notice(`Deleted ${plural(n, 'feature', 'features')}. Undo brings ${n === 1 ? 'it' : 'them'} back.`); }
-  const copyOf = (f, over) => { const { imdf, placed: was, ...rest } = f; return [f, { ...rest, id: M.uuid(), osm: null, ...over }]; };
+  const copyOf = (f, over) => { const { imdf, placed: was, ...rest } = f; return derived(S.doc, f, { ...rest, id: M.uuid(), osm: null, ...over }); };
   function zoomTo(fs) { if (fs.length) map.fit(joinBoxes(fs.map(f => bboxOf(f.geom))), 21); }
   function fitFloor() { const on = S.doc.features.filter(f => (S.floor === 'none' ? f.type !== 'outline' && !f.floors.length : f.floors.includes(S.floor))); const fs = on.length ? on : S.doc.features; if (fs.length) zoomTo(fs); else { const f = frame([S.doc.venue.lon, S.doc.venue.lat]), r = S.doc.venue.radius; map.fit([...f.from([-r, -r]), ...f.from([r, r])]); } }
 
@@ -262,7 +262,7 @@ export async function studioVenue(ctx) {
     'floor-remove'() { const n = M.onlyOnFloor(S.doc, S.floor).length, f = floorNow(); commit(M.removeFloor(S.doc, S.floor)); ctx.notice(`Deleted floor ${f.short}${n ? ` and ${plural(n, 'feature', 'features')} only on it` : ''}. Undo brings it back.`); },
     pick(id, e) { const f = feature(id); if (!f) return; S.sel = e.shiftKey || e.metaKey || e.ctrlKey ? (S.sel.includes(id) ? S.sel.filter(x => x !== id) : [...S.sel, id]) : [id]; S.tab = 'details'; if (S.tool !== 'select') setTool('select'); if (!map.sees(f.geom)) zoomTo([f]); },
     tool: setTool, 'add-here': addHere, zoom(id) { map.zoom(+id); }, fit: fitFloor,
-    duplicate() { const at = map.centre(), d = frame(at).from([2, -2]), { doc, made: copies } = derived(S.doc, chosen().map(f => copyOf(f, { geom: mapGeometry(f.geom, p => [round7(p[0] + d[0] - at[0]), round7(p[1] + d[1] - at[1])]) }))); commit(doc, { sel: copies.map(f => f.id) }); },
+    duplicate() { const at = map.centre(), d = frame(at).from([2, -2]), copies = chosen().map(f => copyOf(f, { geom: mapGeometry(f.geom, p => [round7(p[0] + d[0] - at[0]), round7(p[1] + d[1] - at[1])]) })); commit({ ...S.doc, features: [...S.doc.features, ...copies] }, { sel: copies.map(f => f.id) }); },
     'zoom-sel'() { zoomTo(chosen()); }, remove,
     issue(id) {
       const i = S.check?.issues[id]; if (!i) return;
@@ -273,7 +273,7 @@ export async function studioVenue(ctx) {
     },
     // The person vouches for the source shown: it replaces what every published copy says.
     'own-source'(id) { const ids = new Set(S.check?.issues[+id]?.ids || []); if (ids.size) commit({ ...S.doc, features: S.doc.features.map(f => (ids.has(f.id) ? { ...f, said: true } : f)) }); },
-    'floor-areas'() { const need = floorAreasNeeded(S.doc); if (!need.length) { ctx.notice('These places are outside every building outline. Draw a room or area under them.'); return; } if (commit(derived(S.doc, need.map(n => [n.outline, M.makeFeature('unit', 'area', n.outline.geom, { floors: [n.floor], src: n.outline.src })])).doc)) ctx.notice(`Added ${plural(need.length, 'floor area', 'floor areas')} shaped like the building outline.`); },
+    'floor-areas'() { const need = floorAreasNeeded(S.doc); if (!need.length) { ctx.notice('These places are outside every building outline. Draw a room or area under them.'); return; } if (commit({ ...S.doc, features: [...S.doc.features, ...need.map(n => derived(S.doc, n.outline, M.makeFeature('unit', 'area', n.outline.geom, { floors: [n.floor], src: n.outline.src, ...(n.outline.said ? { said: true } : {}) })))] })) ctx.notice(`Added ${plural(need.length, 'floor area', 'floor areas')} shaped like the building outline.`); },
     load() { const keys = published(); if (keys.length) return load(keys); ctx.notice('Every published cell around this venue is already loaded.'); }, 'load-missing'() { return load(S.cells.missing); },
     blank() { S.skipStart = true; paint(); $('[data-k="fa-short"]')?.focus(); },
     'imdf-zip'() { const c = current(); if (c) download(`${slug()}-imdf${S.profile === 'kova' ? '-kova' : ''}.zip`, writeZip(imdfFiles(c.imdf, now())), 'application/zip'); },
@@ -322,7 +322,7 @@ export async function studioVenue(ctx) {
     if (k === 'default-src') return commit({ ...S.doc, src: v });
     if (!S.sel.length) return;
     if (k === 'on-floor') { const id = input.dataset.id, order = S.doc.floors.map(f => f.id); return patchAll(f => (f.type === 'outline' ? {} : { floors: v ? order.filter(x => x === id || f.floors.includes(x)) : f.floors.filter(x => x !== id) })); }
-    if (k === 'copy-to') { if (!v) return; const { doc, made: copies } = derived(S.doc, chosen().filter(f => f.type !== 'outline').map(f => copyOf(f, { floors: [v] }))); if (commit(doc, { floor: v, sel: copies.map(f => f.id) })) ctx.notice(`Copied to floor ${floorNow().short}.`); return; }
+    if (k === 'copy-to') { if (!v) return; const copies = chosen().filter(f => f.type !== 'outline').map(f => copyOf(f, { floors: [v] })); if (commit({ ...S.doc, features: [...S.doc.features, ...copies] }, { floor: v, sel: copies.map(f => f.id) })) ctx.notice(`Copied to floor ${floorNow().short}.`); return; }
     if (k === 'kind') { const cat = v.split(':')[1], sub = chosen()[0].type === 'unit' || chosen()[0].type === 'place' ? M.CATEGORIES[cat].sub : ''; return patchAll({ cat, ...(cat === 'elevator' ? { dir: undefined } : {}), sub: sub === 'shop' ? 'yes' : sub ? 'service' : '' }); }
     if (k === 'sub') { if (!/^[\w:;-]{1,60}$/.test(v)) return refuse('Use a map tag value such as duty_free: letters, digits and underscores.');
       // Some words name a kind of their own: a service "cafe" is a cafe. Others name nothing the map can hold here.

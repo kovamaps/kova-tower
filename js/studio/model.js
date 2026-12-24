@@ -172,7 +172,7 @@ export const freeKey = (sources, start, ...parts) => { let id = stableUuid(...pa
 const sameSet = (a, b) => String([...a].sort()) === String([...b].sort());
 /** A feature with a change made to it. A new shop or service type also ends the finer IMDF category a file gave the old one. */
 export function patched(doc, f, patch) {
-  const out = { ...f, ...patch }; if (out.cat !== f.cat) { delete out.nopin; delete out.pinless; }
+  const out = { ...f, ...patch }; if (out.src !== f.src) delete out.from; if (out.cat !== f.cat) { delete out.nopin; delete out.pinless; }
   if (f.osm && !sameSet(out.floors, f.floors)) { // chosen by hand: the floors it had `from` the map, the ones it was put `to` (by published number where they have one), and those already `off` the draft
     const from = f.placed ? f.placed.from : f.floors; if (sameSet(from, out.floors)) delete out.placed; else out.placed = { from, to: doc.floors.filter(x => out.floors.includes(x.id)).map(x => x.level0 ?? x.id), off: doc.razed || [] };
   }
@@ -250,7 +250,7 @@ const isEnd = v => plain(v) && isUuid(v.id) && typeof v.feature_type === 'string
 const labels = v => { if (!plain(v) || !Object.keys(v).length || !Object.entries(v).every(([k, s]) => /^[a-z]{2,3}(-[a-z0-9]{1,8})*$/i.test(k) && isText(s))) return null; return 'en' in v ? { ...v } : { en: v['en-US'] ?? Object.values(v)[0], ...v }; };
 /** A phone number as the standard writes it (E.164: +17185551234), or null. "+44 (0)20" is not one: which digits to dial is a guess. */
 export const phoneOf = v => { const s = typeof v === 'string' && !/\(\s*0+\s*\)/.test(v) ? v.replace(/^tel:/i, '').replace(/[\s().\u2010-\u2013-]/g, '') : ''; return /^\+[1-9]\d{1,14}$/.test(s) ? s : null; };
-export const isWebsite = v => { try { return typeof v === 'string' && v.length <= 500 && /^https?:\/\/[^\s\\<>"^`{|}\x00-\x1f\x7f]+$/i.test(v) && !!new URL(v).hostname; } catch { return false; } };
+export const isWebsite = v => { try { return typeof v === 'string' && v.length <= 500 && !/%(?![0-9a-f]{2})/i.test(v) && /^https?:\/\/[^/?#][^\s\\<>"^`{|}\x00-\x1f\x7f]+$/i.test(v) && /^(\[[0-9a-f:.]+\]|([a-z0-9_-]+\.)*[a-z0-9_-]+\.?)$/i.test(new URL(v).hostname); } catch { return false; } };
 const one = test => v => (test(v) ? v : null);
 const PROPERTY = {
   category: one(isText), restriction: one(v => IMDF_CATEGORIES.restriction.has(v)), hours: one(isText), phone: phoneOf, website: one(isWebsite), direction: one(v => v === 'directed' || v === 'undirected'),
@@ -309,7 +309,7 @@ export function readDoc(raw) {
   const seen = new Set(); let dropped = 0;
   const feature = f => {
     const geom = cleanGeometry(f?.geom);
-    const out = geom && { ...makeFeature(f.type, f.cat, geom), id: f.id, sub: text(f.sub, 300), name: text(f.name, 300), ref: text(f.ref, 300), ...(Array.isArray(f.nopin) && f.nopin.some(x => ids.has(x)) ? { nopin: f.nopin.filter(x => ids.has(x)) } : {}), floors: Array.isArray(f.floors) ? f.floors.filter(x => ids.has(x)) : [], src: Object.hasOwn(doc.sources, f.src) ? f.src : '', osm: osm(f.osm), ...(uuids(f.imdf) ? { imdf: uuids(f.imdf) } : {}), ...(cleanStd(f.std) ? { std: cleanStd(f.std) } : {}), ...(['up', 'down'].includes(f.dir) ? { dir: f.dir } : {}), ...(Array.isArray(f.placed?.from) && Array.isArray(f.placed.to) ? { placed: { from: f.placed.from.filter(x => ids.has(x)), to: f.placed.to.map(x => (goodLevel(x) || ids.has(x) ? x : null)), off: (Array.isArray(f.placed.off) ? f.placed.off : []).filter(goodLevel) } } : {}), ...(f.said === true ? { said: true } : {}), ...(f.pinless === true ? { pinless: true } : {}) };
+    const out = geom && { ...makeFeature(f.type, f.cat, geom), id: f.id, sub: text(f.sub, 300), name: text(f.name, 300), ref: text(f.ref, 300), ...(Array.isArray(f.nopin) && f.nopin.some(x => ids.has(x)) ? { nopin: f.nopin.filter(x => ids.has(x)) } : {}), floors: Array.isArray(f.floors) ? f.floors.filter(x => ids.has(x)) : [], src: Object.hasOwn(doc.sources, f.src) ? f.src : '', osm: osm(f.osm), ...(!osm(f.osm) && osm(f.from) ? { from: osm(f.from) } : {}), ...(uuids(f.imdf) ? { imdf: uuids(f.imdf) } : {}), ...(cleanStd(f.std) ? { std: cleanStd(f.std) } : {}), ...(['up', 'down'].includes(f.dir) ? { dir: f.dir } : {}), ...(Array.isArray(f.placed?.from) && Array.isArray(f.placed.to) ? { placed: { from: f.placed.from.filter(x => ids.has(x)), to: f.placed.to.map(x => (goodLevel(x) || ids.has(x) ? x : null)), off: (Array.isArray(f.placed.off) ? f.placed.off : []).filter(goodLevel) } } : {}), ...(f.said === true ? { said: true } : {}), ...(f.pinless === true ? { pinless: true } : {}) };
     return out && Object.hasOwn(TYPES, f.type) && kindOf(out) && shapeFits(out) && isUuid(f.id) ? out : null;
   };
   for (const f of raw.features) { const out = feature(f); if (!out || seen.has(f.id)) { dropped++; continue; } seen.add(f.id); doc.features.push(out); }

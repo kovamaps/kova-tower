@@ -188,7 +188,7 @@ export function checkDoc(doc, { profile = 'ogc' } = {}) {
   if (oneFloor.length) say('warn', 'connector-floors', `${oneFloor.length} ${oneFloor.length === 1 ? 'connector is' : 'connectors are'} on one floor only. Give each every floor it serves.`, oneFloor);
   if (far.length) say('warn', 'far', `${far.length} drawn ${far.length === 1 ? 'feature is' : 'features are'} far from ${doc.venue.name}.`, far);
   const copied = new Map(), passed = new Map(), edited = new Set(doc.features.filter(f => f.osm).map(f => f.osm.type + '/' + f.osm.id)), gone = new Set(doc.removed.map(o => o.type + '/' + o.id));
-  for (const f of doc.features) { const who = published.get(f.osm?.type + '/' + f.osm?.id)?.taken && !forbiddenSource(doc.sources[f.src]) && takenFrom(doc, f); if (who) copied.set(who, [...(copied.get(who) || []), f.id]); }
+  for (const f of doc.features) { const o = f.osm || f.from, who = published.get(o?.type + '/' + o?.id)?.taken && !forbiddenSource(doc.sources[f.src]) && takenFrom(doc, f); if (who) copied.set(who, [...(copied.get(who) || []), f.id]); }
   for (const [who, list] of copied) say('error', 'source-forbidden', `${list.length} published ${list.length === 1 ? 'feature names' : 'features name'} ${who} as a source in one of the cells. Delete ${list.length === 1 ? 'it' : 'them'}, or draw ${list.length === 1 ? 'it' : 'them'} from another source and choose that one.`, list, { fix: 'own-source' });
   const named = new Set([...copied.values()].flat()), told = new Set(doc.features.filter(f => f.osm && named.has(f.id)).map(f => f.osm.type + '/' + f.osm.id));
   for (const [k, e] of published) if ((edited.has(k) ? e.stuck && !told.has(k) : e.taken) && !gone.has(k)) passed.set(e.taken, (passed.get(e.taken) || 0) + 1);

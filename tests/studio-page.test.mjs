@@ -90,7 +90,7 @@ globalThis.__rows.push({ ...row, short_name: 'EWR', name: 'Newark' }); { const w
   for (const how of ['duplicate', 'copy-to']) {
     localStorage.setItem('tower-studio:EWR', JSON.stringify(d)); el = await page(studioVenue, ['EWR']); const take = el.querySelector('[data-do=stale-take]'); if (take) { take.click(); await wait(60); el = document.querySelector('main > div'); }
     click(el, '.feature-list button'); await wait(30); if (how === 'duplicate') click(el, '[data-do=duplicate]'); else set(el, '[data-set=copy-to]', d.floors[1].id); await wait(700);
-    const now = draft('EWR'), made = now.features.find(f => !f.osm); ok(made && M.forbiddenSource(now.sources[made.src]), how + ' keeps the source of the shape');
+    const now = draft('EWR'), made = now.features.find(f => !f.osm); ok(made && C.takenFrom(M.readDoc(now).doc, made), how + ' keeps the source of the shape');
   }
   const short = () => draft('EWR').floors.map(f => f.short).join(); const was = short(); await addFloor('G;Lobby'); await wait(700); ok(short() === was && /semicolon/.test(notices.at(-1)), 'a sign with a semicolon is refused');
   localStorage.removeItem('tower-studio:EWR'); el = await page(studioVenue, ['LGA']); }

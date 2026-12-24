@@ -236,7 +236,7 @@ const saysOsm = data => !!data.osm_base || /openstreetmap/i.test(data.osm3s?.cop
  *  after another, features follow it: what the draft changed stays changed, the rest is read again. */
 function followCopies(doc, before, elements, told, origin) {
   const moved = new Map();
-  for (const f of doc.features) { const k = f.osm && elKey(f.osm), was = k && before.get(k), now = k && elements.get(k); if (was?.read && now?.read && now.read.cell !== was.read.cell && (told(now) !== told(was) || JSON.stringify(now.el) !== JSON.stringify(was.el))) moved.set(f.id, { f, was, now }); }
+  for (const f of doc.features) { const o = f.osm || f.from, k = o && elKey(o), was = k && before.get(k), now = k && elements.get(k); if (was?.read && now?.read && now.read.cell !== was.read.cell && (told(now) !== told(was) || JSON.stringify(now.el) !== JSON.stringify(was.el))) moved.set(f.id, { f, was, now }); }
   if (!moved.size) return doc;
   const all = [...moved.values()], scratch = { ...doc, features: [], extra: [] };
   const old = addRead(scratch, all.map(m => ({ el: m.was.el, read: m.was.read, told: told(m.was) })), origin);
@@ -246,7 +246,7 @@ function followCopies(doc, before, elements, told, origin) {
   const read0 = (a, b) => { const x = doc.sources[a], y = old.sources[b]; return a === b || !!(x?.origin && y?.origin) && SOURCE_FIELDS.every(k => (x[k] || '') === (y[k] || '')); };
   const features = doc.features.map(f => {
     if (!moved.has(f.id)) return f;
-    const o = oldOf.get(f.id), n = newOf.get(f.id), out = { ...f };
+    const o = oldOf.get(f.id), n = newOf.get(f.id), out = { ...f }; if (!f.osm) return !f.said && read0(f.src, o.src) ? { ...f, src: n.src } : f; // made from its shape: only the source follows
     const kept = { kind: ['type', 'cat', 'sub'].every(k => f[k] === o[k]), name: f.name === o.name, ref: f.ref === o.ref, dir: (f.dir || '') === (o.dir || ''), floors: !refloored(doc, f, moved.get(f.id).was.read), geom: sameGeometry(f.geom, o.geom), src: !f.said && read0(f.src, o.src) };
     if (kept.kind && (kept.geom || n.geom.type === f.geom.type)) Object.assign(out, { type: n.type, cat: n.cat, sub: n.sub });
     for (const k of ['name', 'ref', 'dir', 'floors', 'geom', 'src']) if (kept[k] && (k !== 'geom' || kept.kind || n.geom.type === f.geom.type)) out[k] = n[k];
@@ -258,7 +258,7 @@ function followCopies(doc, before, elements, told, origin) {
     return out;
   });
   // Its own cell has it only on floors that were taken away here: it goes with them, unless it was put on another floor by hand.
-  const gone = features.filter(f => { const m = moved.get(f.id); return m && !f.floors.length && m.now.read.levels.length && !refloored(doc, m.f, m.was.read); });
+  const gone = features.filter(f => { const m = moved.get(f.id); return m && f.osm && !f.floors.length && m.now.read.levels.length && !refloored(doc, m.f, m.was.read); });
   return { ...doc, floors: next.floors, sources: next.sources, features: features.filter(f => !gone.includes(f)), removed: [...doc.removed, ...gone.map(f => ({ ...f.osm, was: f }))] };
 }
 /** Adds published cells ({ "row_col": text, or null where none is published }) under the features already drawn. `origin`
@@ -428,23 +428,21 @@ export function misshapen(doc) {
 export const kindWith = (f, sub) => classify(shapeTags({ ...f, sub }), f.geom.type);
 /** The commercial map a published element's copies would still name after an export, or null. */
 export function takenFrom(doc, f) {
+  if (!f.osm && f.from) return f.said ? null : readBase(doc.base).elements.get(elKey(f.from))?.taken || null;
   const hit = f.osm && readBase(doc.base).elements.get(elKey(f.osm)); if (!hit?.taken || !hit.read) return null;
   const patch = tagPatch(doc, f, hit.read);
   if (hit.stuck && !f.said && !Object.values(SOURCE_TAGS).some(k => patch && (k in patch.set || (patch.drop.has(k) && k in hit.read.tags)))) return hit.stuck;
   for (const el of hit.copies) if (readElement(el)) { const who = takenIn({ tags: rewrite(doc, f, hit, patch, el, shapeIn(f, hit, el)) || patchTags(el.tags, patch) }); if (who) return who; }
   return null;
 }
-/** New features made from others' shapes: { doc, made }. What such a one was drawn from comes along: where a published copy
- *  names a map nobody may copy, the new feature has that as its source until a person chooses another. `pairs` are
- *  [the feature it is made from, the new one]. */
-export function derived(doc, pairs) {
-  const sources = { ...doc.sources };
-  const made = pairs.map(([from, f]) => {
-    const name = takenFrom(doc, from); if (!name) return f;
-    const key = Object.keys(sources).find(k => sources[k].name === name && forbiddenSource(sources[k])) || freeKey(sources, 'taken-', name);
-    sources[key] ||= { name, license: '', attribution: '', url: '', collected: '', note: '' }; return { ...f, src: key };
-  });
-  return { doc: { ...doc, sources, features: [...doc.features, ...made] }, made };
+/** Whether a person chose the source a published element has here, or vouched for it. */
+const resourced = (doc, f, read) => { const p = !f.said && tagPatch(doc, f, read); return !!f.said || !!p && Object.values(SOURCE_TAGS).some(k => k in p.set || (p.drop.has(k) && k in read.tags)); };
+/** A new feature made from another's shape. It remembers the published element that shape is `from`, so that what any copy of
+ *  it says about its source counts here too, also a copy loaded later or after the first one is deleted. Choosing or vouching
+ *  for a source ends that. */
+export function derived(doc, from, f) {
+  const { from: was, ...out } = f, read = from.osm && readBase(doc.base).elements.get(elKey(from.osm))?.read, origin = from.osm ? ((read ? !resourced(doc, from, read) : from.src === 'osm' && !from.said) ? { type: from.osm.type, id: from.osm.id } : null) : from.said ? null : from.from;
+  return origin ? { ...out, from: origin } : out;
 }
 const differs = (doc, f, read) => !!tagPatch(doc, f, read) || !sameGeometry(f.geom, read.geom);
 const patchTags = (tags, p) => { const out = {}; for (const [k, v] of Object.entries(tags)) if (!p.drop.has(k)) out[k] = v; return Object.assign(out, p.set); };

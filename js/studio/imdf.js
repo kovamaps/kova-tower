@@ -46,7 +46,7 @@ export function buildImdf(doc, { profile = 'ogc' } = {}) {
     const s = doc.sources[f.src], e = { id: f.id, type: f.type, cat: f.cat };
     for (const k of ['sub', 'name', 'ref', 'dir', 'std']) if (f[k]) e[k] = f[k];
     if (f.nopin) e.nopin = f.nopin; if (f.pinless) e.pinless = true;
-    if (f.osm) e.osm = f.osm.type + '/' + f.osm.id;
+    if (f.osm) e.osm = f.osm.type + '/' + f.osm.id; else if (f.from) e.from = f.from.type + '/' + f.from.id;
     e.source = s ? Object.fromEntries(SOURCE_FIELDS.filter(k => s[k]).map(k => [k, s[k]])) : {};
     return { ...e, ...more };
   };
@@ -280,7 +280,7 @@ export function importImdf(doc, { data, unknown = 0 }, fileName = 'IMDF file') {
     for (const [k, have] of Object.entries(sources)) if (SOURCE_FIELDS.every(n => (have[n] || '') === s[n]) && (!s.origin || have.origin === s.origin)) return k;
     const k = freeKey(sources, 'imdf-', ...Object.values(s)); sources[k] = s; return k;
   }
-  const osmOf = ext => { const m = /^(node|way|relation)\/(-?\d{1,19})$/.exec(ext?.osm || ''); return m ? { type: m[1], id: m[2] } : null; };
+  const osmOf = (ext, k = 'osm') => { const m = /^(node|way|relation)\/(-?\d{1,19})$/.exec(ext?.[k] || ''); return m ? { type: m[1], id: m[2] } : null; };
   // Records of one thing on several floors become one feature with several floors.
   const merged = new Map(), madeFrom = new Map(); let uneven = 0;
   const take = (key, type, cat, geom, floorId, { ext, name = '', ref = '', sub = '', imdf = {}, std }) => {
@@ -294,7 +294,7 @@ export function importImdf(doc, { data, unknown = 0 }, fileName = 'IMDF file') {
     if (owned.has(id)) { merged.set(full, { floors: [], imdf: {}, skip: true }); return null; }
     while (fresh.has(id)) id = stableUuid(id);
     fresh.add(id);
-    const f = makeFeature(type, cat, g, { id, name: name.slice(0, 300), ref: ref.slice(0, MAX_TEXT), sub, floors: floorId ? [floorId] : [], src: sourceKey(ext), osm: osmOf(ext), imdf: { ...imdf }, ...(std ? { std } : {}), ...(['up', 'down'].includes(ext?.dir) ? { dir: ext.dir } : {}), ...(Array.isArray(ext?.nopin) ? { nopin: ext.nopin.filter(isUuid).slice(0, 200) } : {}), ...(ext?.pinless === true ? { pinless: true } : {}) });
+    const f = makeFeature(type, cat, g, { id, name: name.slice(0, 300), ref: ref.slice(0, MAX_TEXT), sub, floors: floorId ? [floorId] : [], src: sourceKey(ext), osm: osmOf(ext), ...(!osmOf(ext) && osmOf(ext, 'from') ? { from: osmOf(ext, 'from') } : {}), imdf: { ...imdf }, ...(std ? { std } : {}), ...(['up', 'down'].includes(ext?.dir) ? { dir: ext.dir } : {}), ...(Array.isArray(ext?.nopin) ? { nopin: ext.nopin.filter(isUuid).slice(0, 200) } : {}), ...(ext?.pinless === true ? { pinless: true } : {}) });
     Object.defineProperty(f, 'says', { value: says }); merged.set(full, f); madeFrom.set(f, ext?.id); features.push(f); return f;
   };
   // Studio's own words for a record, trusted only while the record still says the same thing.
