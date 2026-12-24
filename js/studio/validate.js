@@ -163,6 +163,7 @@ export function checkDoc(doc, { profile = 'ogc' } = {}) {
     const s = f.short.trim();
     if (!s) say('error', 'floor-sign', `Floor ${f.name || signOf(f.level)} has no sign.`, [], { floor: f.id });
     if (signs.has(s) && s) say('warn', 'floor-sign-twice', `Two floors are signed "${s}".`, [], { floor: f.id }); signs.set(s, f);
+    if (f.short.includes(';')) say('error', 'floor-sign', `The sign "${f.short}" has a semicolon, which cell files use between floors. Give the floor another sign.`, [], { floor: f.id, for: 'cells' });
     if (f.level !== f.ordinal) say('info', 'floor-number', `Floor ${s || f.level} is number ${f.level} in the apps and ${f.ordinal} in IMDF order. That is expected with mezzanines${Number.isInteger(f.level) ? ' or when signs start at 1' : `; the apps show it as "${signOf(f.level)}"`}.`, [], { floor: f.id });
   }
   const bySource = new Map(), geomSeen = new Map(), far = [], noFloor = [], oneFloor = [];

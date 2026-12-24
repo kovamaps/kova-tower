@@ -257,7 +257,7 @@ export function importImdf(doc, { data, unknown = 0 }, fileName = 'IMDF file') {
   const levels = data.level.filter(l => goodOrdinal(l.properties.ordinal)), rows = new Map();
   if (levels.length < data.level.length) notes.push(`${data.level.length - levels.length} levels have no usable whole-number ordinal and were skipped.`);
   for (const l of levels) { const o = l.properties.ordinal; if (!rows.has(o)) rows.set(o, []); rows.get(o).push(l); }
-  const ords = [...rows.keys()].sort((a, b) => a - b), shortOf = l => nameOf(l.properties.short_name), numbers = ords.map(o => { const e = rows.get(o).map(mineOf).find(x => goodLevel(x?.level)); return e ? e.level : levelFromSign(shortOf(rows.get(o)[0])); });
+  const ords = [...rows.keys()].sort((a, b) => a - b), shortOf = l => nameOf(l.properties.short_name).trim(), numbers = ords.map(o => { const e = rows.get(o).map(mineOf).find(x => goodLevel(x?.level)); return e ? e.level : levelFromSign(shortOf(rows.get(o)[0])); });
   const rising = numbers.every((n, i) => goodLevel(n) && (i === 0 || n > numbers[i - 1]));
   if (!rising && ords.length) notes.push('The floor signs do not give a clear order, so floors use the IMDF ordinals as their numbers. Check them in the floor list.');
   let floors = [...doc.floors]; const floorOfLevel = new Map();

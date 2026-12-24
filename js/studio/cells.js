@@ -434,6 +434,18 @@ export function takenFrom(doc, f) {
   for (const el of hit.copies) if (readElement(el)) { const who = takenIn({ tags: rewrite(doc, f, hit, patch, el, shapeIn(f, hit, el)) || patchTags(el.tags, patch) }); if (who) return who; }
   return null;
 }
+/** New features made from others' shapes: { doc, made }. What such a one was drawn from comes along: where a published copy
+ *  names a map nobody may copy, the new feature has that as its source until a person chooses another. `pairs` are
+ *  [the feature it is made from, the new one]. */
+export function derived(doc, pairs) {
+  const sources = { ...doc.sources };
+  const made = pairs.map(([from, f]) => {
+    const name = takenFrom(doc, from); if (!name) return f;
+    const key = Object.keys(sources).find(k => sources[k].name === name && forbiddenSource(sources[k])) || freeKey(sources, 'taken-', name);
+    sources[key] ||= { name, license: '', attribution: '', url: '', collected: '', note: '' }; return { ...f, src: key };
+  });
+  return { doc: { ...doc, sources, features: [...doc.features, ...made] }, made };
+}
 const differs = (doc, f, read) => !!tagPatch(doc, f, read) || !sameGeometry(f.geom, read.geom);
 const patchTags = (tags, p) => { const out = {}; for (const [k, v] of Object.entries(tags)) if (!p.drop.has(k)) out[k] = v; return Object.assign(out, p.set); };
 /** The same shape, whichever way round its rings run (IMDF wants them one way, map data comes either way). */

@@ -248,9 +248,9 @@ const isEnd = v => plain(v) && isUuid(v.id) && typeof v.feature_type === 'string
 // Each property read by its type. What does not fit is null, as the standard writes "not given".
 // Files are written with English as their language, and every label must have its file's language.
 const labels = v => { if (!plain(v) || !Object.keys(v).length || !Object.entries(v).every(([k, s]) => /^[a-z]{2,3}(-[a-z0-9]{1,8})*$/i.test(k) && isText(s))) return null; return 'en' in v ? { ...v } : { en: v['en-US'] ?? Object.values(v)[0], ...v }; };
-/** A phone number as the standard writes it (E.164: +17185551234), or null. */
-export const phoneOf = v => { const s = typeof v === 'string' ? v.replace(/^tel:/i, '').replace(/[\s().\u2010-\u2013-]/g, '') : ''; return /^\+[1-9]\d{1,14}$/.test(s) ? s : null; };
-export const isWebsite = v => { try { return typeof v === 'string' && v.length <= 500 && /^https?:\/\/[^\s/]/i.test(v) && !!new URL(v).hostname; } catch { return false; } };
+/** A phone number as the standard writes it (E.164: +17185551234), or null. "+44 (0)20" is not one: which digits to dial is a guess. */
+export const phoneOf = v => { const s = typeof v === 'string' && !/\(\s*0+\s*\)/.test(v) ? v.replace(/^tel:/i, '').replace(/[\s().\u2010-\u2013-]/g, '') : ''; return /^\+[1-9]\d{1,14}$/.test(s) ? s : null; };
+export const isWebsite = v => { try { return typeof v === 'string' && v.length <= 500 && /^https?:\/\/[^\s\\<>"^`{|}\x00-\x1f\x7f]+$/i.test(v) && !!new URL(v).hostname; } catch { return false; } };
 const one = test => v => (test(v) ? v : null);
 const PROPERTY = {
   category: one(isText), restriction: one(v => IMDF_CATEGORIES.restriction.has(v)), hours: one(isText), phone: phoneOf, website: one(isWebsite), direction: one(v => v === 'directed' || v === 'undirected'),

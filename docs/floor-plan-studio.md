@@ -49,7 +49,7 @@ Publishing a cell replaces the whole file, so:
 - making something another kind drops only the tags that named the old kind; who may enter (`access`), descriptions and the rest stay, except where `access` is what tells a restricted area from a public one;
 - an edit is read back from every copy it was made in, and written with all of Studio's tags if a copy's own tags would change its meaning (floors kept in `repeat_on`, say); if nothing works, the export is blocked;
 - elements Studio cannot read (no tags, an id that is not a whole number) stay word for word, and two different copies of one cell in the same set of files are refused;
-- tags that say where one part came from (`source:geometry`, `name:source`, `attribution`) count as sources when they name a commercial map; choosing another source takes them out of every copy, and nothing else does, a new name included;
+- tags that say where one part came from (`source:geometry`, `name:source`, `attribution`) count as sources when they name a commercial map; choosing another source takes them out of every copy, and nothing else does: not a new name, nor copying the feature;
 - a floor's sign read from one element is not written onto the others: `level:ref` changes only when you change the sign or the element's floors;
 - element ids in other files (IMDF, `--single` output) stand for a published element only when that would change nothing in it, or when a Studio IMDF file says it was made from it; otherwise both are kept;
 - a line that ends where it begins reads as an area, so the drawing tool keeps it as two lines and the export is blocked for any other;

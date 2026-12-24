@@ -2,7 +2,7 @@
 // No dependencies: node tests/studio.test.mjs
 import * as M from '../js/studio/model.js';
 import * as G from '../js/studio/geo.js';
-import { importCells, importElements, exportCells, parseCell, cellFile, cellKeyOf, hiddenIn, openProject, kindWith } from '../js/studio/cells.js';
+import { importCells, importElements, exportCells, parseCell, cellFile, cellKeyOf, hiddenIn, openProject, kindWith, derived } from '../js/studio/cells.js';
 import { buildImdf, imdfFiles, imdfJson, readImdf, importImdf, EXT, EXTENSION } from '../js/studio/imdf.js';
 import { checkDoc, checkImdf, floorAreasNeeded, ringProblem } from '../js/studio/validate.js';
 import { readZip, writeZip } from '../js/studio/zip.js';
@@ -644,6 +644,18 @@ eq(["Applebee's", 'Overture Maps', 'mapped in person', 'see here', 'OpenStreetMa
   eq([told('555-1234', 'www.example.org'), told('+1 (718) 555-1234', 'https://example.org/a')], [[null, null, 0, true], ['+17185551234', 'https://example.org/a', 0, false]], 'phone numbers and websites are what the standard asks, or left out and reported');
   raw.occupant[0].properties.phone = '555-1234'; raw.occupant[0].properties.website = 'www.example.org'; eq(checkImdf(raw).filter(i => /^Invalid(Phone|Web)/.test(i.code)).length, 2, 'the validator checks both');
 }
+
+// ---- Review round 17 ----------------------------------------------------------------------------------------------------
+{
+  const p = [-73.873, 40.773], home = G.cellKey(...G.cellOf(p)), other = G.cellsTouching([...p, ...p]).find(k => k !== home), atm = tags => cell([node(1, p, { amenity: 'atm', level: '3', ...tags })], OSM), saved = x => openProject(JSON.parse(JSON.stringify(x))).doc;
+  const stops = x => checkDoc(x).issues.some(i => i.level === 'error' && i.code === 'source-forbidden' && i.for === 'both'), own = x => x.features.find(f => f.osm), copy = x => derived(x, [[own(x), { ...own(x), id: M.uuid(), osm: null }]]);
+  const x = importCells(plan().d, { [home]: atm({}), [other]: atm({ 'source:geometry': 'Google Maps' }) }).doc, { doc, made } = copy(x), left = saved(M.removeFeatures(doc, [own(x).id])); eq([stops(x), stops(left)], [true, true], 'a copy keeps what its shape was drawn from, also without the first one and after saving');
+  ok(!stops(M.updateFeature(left, made[0].id, { src: 'osm' })), 'until a source is chosen'); const vouched = copy(M.updateFeature(x, own(x).id, { said: true })); eq(vouched.made[0].src, 'osm', 'one that was vouched for is copied as it is');
+  const clean = importCells(plan().d, { [home]: atm({}), [other]: atm({}) }).doc; eq([copy(clean).made[0].src, copy(clean).doc.sources], ['osm', clean.sources], 'and nothing is added for others');
+}
+{ const d = plan().d, bad = M.updateFloor(d, d.floors[0].id, { short: 'G;Lobby' }); ok(checkDoc(bad).issues.some(i => i.level === 'error' && i.code === 'floor-sign' && i.for === 'cells') && !checkDoc(d).issues.some(i => i.code === 'floor-sign'), 'a sign cell files would read as two is an error there'); }
+eq(['+44 (0)20 7946 0958', '+44 20 7946 0958', '+1 (718) 555-1234', 'tel:+17185551234', '+0 123', '7185551234'].map(M.phoneOf), [null, '+442079460958', '+17185551234', '+17185551234', null, null], 'phone numbers whose digits are a guess are left out');
+eq(['https://example.org/bad path', 'https://exam\nple.org', 'https://example.org/a?b=c#d', 'http://example.org', 'javascript:alert(1)', 'https://', 'https://a.b/<x>'].map(M.isWebsite), [false, false, true, true, false, false, false], 'websites are checked as they are written');
 
 console.log(`${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

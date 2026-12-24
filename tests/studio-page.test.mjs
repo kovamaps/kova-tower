@@ -84,6 +84,16 @@ globalThis.__rows.push({ ...row, short_name: 'EWR', name: 'Newark' }); { const w
   const d = C.importCells(M.newDoc({ ...row, short_name: 'EWR', name: 'Newark' }), Object.fromEntries(G.cellsTouching([...p, ...p]).map(k => [k, text(k === home ? {} : { source: 'Google Maps' })]))).doc; localStorage.setItem('tower-studio:EWR', JSON.stringify(d));
   el = await page(studioVenue, ['EWR']); click(el, '[data-do=stale-take]'); await wait(300); click(document, '[role=tab][data-id=checks]'); await wait(50); el = document.querySelector('main > div'); const had = /Google/.test(el.querySelector('[data-panel=side]').textContent); click(el, '[data-do=own-source]'); await wait(700);
   ok(had && draft('EWR').features[0].said === true && !/Google/.test(el.querySelector('[data-panel=side]').textContent), 'the button beside the issue clears it'); localStorage.removeItem('tower-studio:EWR'); el = await page(studioVenue, ['LGA']); }
+// A copy of something drawn from a commercial map is held back like the first one, however it was made.
+{ const M = await import('../js/studio/model.js'), C = await import('../js/studio/cells.js'), p = [-73.873, 40.773], home = G.cellKey(...G.cellOf(p)), text = more => JSON.stringify({ osm_base: 'x', elements: [{ type: 'node', id: 1, lat: p[1], lon: p[0], tags: { amenity: 'atm', level: '1;2', ...more } }] });
+  const d = C.importCells(M.newDoc({ ...row, short_name: 'EWR', name: 'Newark' }), Object.fromEntries(G.cellsTouching([...p, ...p]).map(k => [k, text(k === home ? {} : { 'source:geometry': 'Google Maps' })]))).doc;
+  for (const how of ['duplicate', 'copy-to']) {
+    localStorage.setItem('tower-studio:EWR', JSON.stringify(d)); el = await page(studioVenue, ['EWR']); const take = el.querySelector('[data-do=stale-take]'); if (take) { take.click(); await wait(60); el = document.querySelector('main > div'); }
+    click(el, '.feature-list button'); await wait(30); if (how === 'duplicate') click(el, '[data-do=duplicate]'); else set(el, '[data-set=copy-to]', d.floors[1].id); await wait(700);
+    const now = draft('EWR'), made = now.features.find(f => !f.osm); ok(made && M.forbiddenSource(now.sources[made.src]), how + ' keeps the source of the shape');
+  }
+  const short = () => draft('EWR').floors.map(f => f.short).join(); const was = short(); await addFloor('G;Lobby'); await wait(700); ok(short() === was && /semicolon/.test(notices.at(-1)), 'a sign with a semicolon is refused');
+  localStorage.removeItem('tower-studio:EWR'); el = await page(studioVenue, ['LGA']); }
 // Files read slowly must not undo what was drawn meanwhile.
 { const input = el.querySelector('[data-panel=side] [data-file]') || (click(el, '[role=tab][data-id=files]'), await wait(30), el.querySelector('[data-panel=side] [data-file]'));
   let finish; const text = JSON.stringify({ osm_base: 'x', elements: [{ type: 'node', id: 77, lat: 40.773, lon: -73.873, tags: { amenity: 'atm', name: 'Late', level: '3' } }] });
