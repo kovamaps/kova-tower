@@ -227,8 +227,17 @@ export function bindElements(doc, was = () => false) {
   const { elements } = readBase(doc.base), held = new Map();
   const claim = test => { for (const f of doc.features) { const k = f.osm && elKey(f.osm), hit = k && elements.get(k); if (hit?.read && !held.has(k) && test(f, k, hit.read)) held.set(k, f.id); } };
   claim(was); claim((f, k, read) => f.id === elementId(f.osm) && !forbiddenSource(sourceOf(read.tags))); claim((f, k, read) => !differs(doc, f, read));
-  const features = doc.features.map(f => (f.osm && elements.has(elKey(f.osm)) && held.get(elKey(f.osm)) !== f.id ? { ...f, osm: null } : f));
-  return { ...doc, features, removed: doc.removed.filter(o => !held.has(elKey(o))) };
+  // A source that came along with a file was chosen by nobody (`given`, or a copy's `from`): what the cells say about the
+  // element counts over the plain OpenStreetMap it was given, and is not lost when the feature cannot stand for the element.
+  const sources = { ...doc.sources };
+  const features = doc.features.map(x => {
+    const loose = x.osm && elements.has(elKey(x.osm)) && held.get(elKey(x.osm)) !== x.id, f = loose ? { ...x, osm: null, ...(x.given && !x.said ? { from: x.osm } : {}) } : x, o = f.osm || f.from, read = o && elements.get(elKey(o))?.read;
+    if (!read || f.said || f.src !== 'osm' || (f.osm && !f.given)) return f;
+    const s = sourceOf(read.tags) || (doc.untold.includes(read.cell) ? { name: read.tags.source || '', license: '', attribution: '', url: '', collected: '', note: '' } : null); if (!s) return f;
+    const key = Object.keys(sources).find(k => sources[k].origin && SOURCE_FIELDS.every(n => (sources[k][n] || '') === s[n])) || freeKey(sources, 'cell-', ...Object.values(s)); sources[key] ||= { ...s, origin: 'Read from the published map' };
+    return { ...f, src: key };
+  });
+  return { ...doc, sources, features, removed: doc.removed.filter(o => !held.has(elKey(o))) };
 }
 // The pipeline's own files and Overpass answers say they are OpenStreetMap data. Anything else opened from disk has to be told.
 const saysOsm = data => !!data.osm_base || /openstreetmap/i.test(data.osm3s?.copyright || '') || /fetch_indoor_venues|build_indoor_plans/.test(data.generator || '');
@@ -430,18 +439,23 @@ export const kindWith = (f, sub) => classify(shapeTags({ ...f, sub }), f.geom.ty
 export function takenFrom(doc, f) {
   if (!f.osm && f.from) return f.said ? null : readBase(doc.base).elements.get(elKey(f.from))?.taken || null;
   const hit = f.osm && readBase(doc.base).elements.get(elKey(f.osm)); if (!hit?.taken || !hit.read) return null;
+  if (f.given && !f.said) return hit.taken; // its source came along with a file
   const patch = tagPatch(doc, f, hit.read);
   if (hit.stuck && !f.said && !Object.values(SOURCE_TAGS).some(k => patch && (k in patch.set || (patch.drop.has(k) && k in hit.read.tags)))) return hit.stuck;
   for (const el of hit.copies) if (readElement(el)) { const who = takenIn({ tags: rewrite(doc, f, hit, patch, el, shapeIn(f, hit, el)) || patchTags(el.tags, patch) }); if (who) return who; }
   return null;
 }
+const resourced = (doc, f, read) => { const p = tagPatch(doc, f, read); return !!p && Object.values(SOURCE_TAGS).some(k => k in p.set || (p.drop.has(k) && k in read.tags)); };
 /** Whether a person chose the source a published element has here, or vouched for it. */
-const resourced = (doc, f, read) => { const p = !f.said && tagPatch(doc, f, read); return !!f.said || !!p && Object.values(SOURCE_TAGS).some(k => k in p.set || (p.drop.has(k) && k in read.tags)); };
+export function chosenSource(doc, f) {
+  const read = f.osm && readBase(doc.base).elements.get(elKey(f.osm))?.read;
+  return !!f.said || (!f.given && (read ? resourced(doc, f, read) : f.src !== 'osm'));
+}
 /** A new feature made from another's shape. It remembers the published element that shape is `from`, so that what any copy of
  *  it says about its source counts here too, also a copy loaded later or after the first one is deleted. Choosing or vouching
  *  for a source ends that. */
 export function derived(doc, from, f) {
-  const { from: was, ...out } = f, read = from.osm && readBase(doc.base).elements.get(elKey(from.osm))?.read, origin = from.osm ? ((read ? !resourced(doc, from, read) : from.src === 'osm' && !from.said) ? { type: from.osm.type, id: from.osm.id } : null) : from.said ? null : from.from;
+  const { from: was, given, ...out } = f, origin = from.osm ? (!chosenSource(doc, from) ? { type: from.osm.type, id: from.osm.id } : null) : from.said ? null : from.from;
   return origin ? { ...out, from: origin } : out;
 }
 const differs = (doc, f, read) => !!tagPatch(doc, f, read) || !sameGeometry(f.geom, read.geom);

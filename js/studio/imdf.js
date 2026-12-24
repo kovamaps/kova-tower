@@ -5,7 +5,7 @@
 import { polygonsOf, runsOf, inGeometry, edgeDistance, insidePoint, centroid, covers, overlaps, hull, wind, areaM2, distance, same, round7 } from './geo.js';
 import { CATEGORIES, SHOPS, VENUE_CATEGORIES, ADDRESS_FIELDS, SOURCE_FIELDS, stableUuid, freeKey, isUuid, shapeFits, makeFeature, makeFloor, orderFloors, cleanGeometry, floorsOf, labelOf, kindOf, signOf, levelFromSign, cleanStd, forbiddenSource, cleanRecord, MAX_TEXT, MAX_SIGN, recordLinks, goodLevel, goodOrdinal, tooMuch, IMDF_PROPS as PROPS } from './model.js';
 import { IMDF_CATEGORIES } from './imdf-categories.js';
-import { bindElements } from './cells.js';
+import { bindElements, chosenSource } from './cells.js';
 
 export const EXTENSION = 'imdf:extension:kova-maps:studio#1.0.0', EXT = 'kova_studio';
 export const FEATURE_TYPES = ['address', 'venue', 'building', 'footprint', 'level', 'unit', 'amenity', 'anchor', 'occupant', 'relationship', 'opening', 'fixture', 'kiosk', 'section', 'geofence', 'detail'];
@@ -46,7 +46,7 @@ export function buildImdf(doc, { profile = 'ogc' } = {}) {
     const s = doc.sources[f.src], e = { id: f.id, type: f.type, cat: f.cat };
     for (const k of ['sub', 'name', 'ref', 'dir', 'std']) if (f[k]) e[k] = f[k];
     if (f.nopin) e.nopin = f.nopin; if (f.pinless) e.pinless = true;
-    if (f.osm) e.osm = f.osm.type + '/' + f.osm.id; else if (f.from) e.from = f.from.type + '/' + f.from.id;
+    if (f.osm) { e.osm = f.osm.type + '/' + f.osm.id; if (chosenSource(doc, f)) e.chosen = true; } else if (f.from) e.from = f.from.type + '/' + f.from.id;
     e.source = s ? Object.fromEntries(SOURCE_FIELDS.filter(k => s[k]).map(k => [k, s[k]])) : {};
     return { ...e, ...more };
   };
@@ -294,7 +294,7 @@ export function importImdf(doc, { data, unknown = 0 }, fileName = 'IMDF file') {
     if (owned.has(id)) { merged.set(full, { floors: [], imdf: {}, skip: true }); return null; }
     while (fresh.has(id)) id = stableUuid(id);
     fresh.add(id);
-    const f = makeFeature(type, cat, g, { id, name: name.slice(0, 300), ref: ref.slice(0, MAX_TEXT), sub, floors: floorId ? [floorId] : [], src: sourceKey(ext), osm: osmOf(ext), ...(!osmOf(ext) && osmOf(ext, 'from') ? { from: osmOf(ext, 'from') } : {}), imdf: { ...imdf }, ...(std ? { std } : {}), ...(['up', 'down'].includes(ext?.dir) ? { dir: ext.dir } : {}), ...(Array.isArray(ext?.nopin) ? { nopin: ext.nopin.filter(isUuid).slice(0, 200) } : {}), ...(ext?.pinless === true ? { pinless: true } : {}) });
+    const f = makeFeature(type, cat, g, { id, name: name.slice(0, 300), ref: ref.slice(0, MAX_TEXT), sub, floors: floorId ? [floorId] : [], src: sourceKey(ext), osm: osmOf(ext), ...(!osmOf(ext) && osmOf(ext, 'from') ? { from: osmOf(ext, 'from') } : {}), ...(osmOf(ext) || osmOf(ext, 'from') ? (ext.chosen === true ? { said: true } : { given: true }) : {}), imdf: { ...imdf }, ...(std ? { std } : {}), ...(['up', 'down'].includes(ext?.dir) ? { dir: ext.dir } : {}), ...(Array.isArray(ext?.nopin) ? { nopin: ext.nopin.filter(isUuid).slice(0, 200) } : {}), ...(ext?.pinless === true ? { pinless: true } : {}) });
     Object.defineProperty(f, 'says', { value: says }); merged.set(full, f); madeFrom.set(f, ext?.id); features.push(f); return f;
   };
   // Studio's own words for a record, trusted only while the record still says the same thing.
