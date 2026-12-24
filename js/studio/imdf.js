@@ -2,11 +2,13 @@
 // Amenities and Occupants on those levels; Studio has floors shared by the whole venue. The `kova_studio` extension
 // member on each record says which Studio feature it came from, so a Studio export reads back as the same features.
 'use strict';
-import { polygonsOf, runsOf, inGeometry, edgeDistance, insidePoint, centroid, covers, overlaps, hull, wind, areaM2, distance, same, round7, mapGeometry } from './geo.js';
+import { polygonsOf, runsOf, inGeometry, edgeDistance, insidePoint, centroid, covers, overlaps, hull, wind, areaM2, distance, same, round7, mapGeometry, bboxOf, boxesTouch } from './geo.js';
 import { CATEGORIES, SHOPS, VENUE_CATEGORIES, ADDRESS_FIELDS, SOURCE_FIELDS, stableUuid, freeKey, isUuid, shapeFits, makeFeature, makeFloor, orderFloors, cleanGeometry, floorsOf, labelOf, kindOf, signOf, levelFromSign, cleanStd, forbiddenSource, cleanRecord, MAX_TEXT, MAX_SIGN, recordLinks, goodLevel, goodOrdinal, tooMuch, EDITS, IMDF_PROPS as PROPS } from './model.js';
 import { IMDF_CATEGORIES } from './imdf-categories.js';
 import { settle, chosenSource, editedOf, placedOf, deletedOf } from './cells.js';
 
+/** Records that must lie within the level they name, and those of which no two may share space. */
+export const ON_LEVEL = new Set(['unit', 'opening', 'fixture', 'kiosk', 'section', 'detail']), NO_OVERLAP = new Set(['fixture', 'kiosk']);
 const shapeOf = geom => stableUuid(JSON.stringify(wind(mapGeometry(geom, p => p.map(round7))))).slice(0, 13); // tells whether another tool changed a shape
 export const EXTENSION = 'imdf:extension:kova-maps:studio#1.0.0', EXT = 'kova_studio';
 export const FEATURE_TYPES = ['address', 'venue', 'building', 'footprint', 'level', 'unit', 'amenity', 'anchor', 'occupant', 'relationship', 'opening', 'fixture', 'kiosk', 'section', 'geofence', 'detail'];
@@ -160,14 +162,20 @@ export function buildImdf(doc, { profile = 'ogc' } = {}) {
   }
 
   // Records Studio cannot edit go back in while everything they name is still in the file.
-  let kept = doc.extra.filter(x => !taken.has(x.id));
-  for (let n = -1; n !== kept.length;) {
+  // Their floor's shape follows the building here, so each is checked against it again; two of a kind may not share space.
+  let kept = doc.extra.filter(x => !taken.has(x.id)); const fits = new Map(), onFloor = (x, level) => { if (!fits.has(x)) fits.set(x, covers(level.geometry, x.geometry, .1)); return fits.get(x); };
+  const sift = () => { for (let n = -1; n !== kept.length;) {
     n = kept.length; const there = new Map([...Object.values(data).flat(), ...kept].map(f => [f.id, f]));
-    kept = kept.filter(x => recordLinks(x).every(([id, t]) => there.has(id) && (!t || there.get(id).feature_type === t)) && (x.feature_type !== 'unit' || covers(there.get(x.properties.level_id).geometry, x.geometry, .1)) && (x.feature_type !== 'anchor' || covers(there.get(x.properties.unit_id).geometry, x.geometry, .05)));
-  }
+    kept = kept.filter(x => recordLinks(x).every(([id, t]) => there.has(id) && (!t || there.get(id).feature_type === t)) && (!ON_LEVEL.has(x.feature_type) || !x.properties.level_id || onFloor(x, there.get(x.properties.level_id))) && (x.feature_type !== 'anchor' || covers(there.get(x.properties.unit_id).geometry, x.geometry, .05)));
+  } };
+  sift();
+  const solid = new Map(), over = new Set(), rooms = new Set(data.unit.map(u => u.properties.level_id + shapeOf(u.geometry)));
+  for (const x of kept) if (NO_OVERLAP.has(x.feature_type)) { const k = x.feature_type + x.properties.level_id, b = bboxOf(x.geometry), those = solid.get(k) || []; if (rooms.has(x.properties.level_id + shapeOf(x.geometry)) || those.some(o => boxesTouch(o.b, b) && overlaps(o.g, x.geometry, .1))) over.add(x); else solid.set(k, [...those, { g: x.geometry, b }]); }
+  for (const x of kept) if (x.feature_type === 'footprint' && x.properties.category === 'aerial') { const those = solid.get('aerial') || []; if (those.some(g => covers(g, x.geometry, 0) || covers(x.geometry, g, 0))) over.add(x); else solid.set('aerial', [...those, x.geometry]); }
+  if (over.size) { kept = kept.filter(x => !over.has(x)); sift(); }
   for (const { src, ...x } of kept) { const s = doc.sources[src]; taken.add(x.id); data[x.feature_type].push({ ...x, [EXT]: { type: 'record', source: s ? Object.fromEntries(SOURCE_FIELDS.filter(k => s[k]).map(k => [k, s[k]])) : {} } }); }
   const out = doc.extra.length - kept.length;
-  if (out) note('kept-out', `${out} ${out === 1 ? 'record' : 'records'} kept from an IMDF file ${out === 1 ? 'belongs' : 'belong'} to floors, buildings or rooms that are no longer drawn, so IMDF leaves ${out === 1 ? 'it' : 'them'} out.`);
+  if (out) note('kept-out', `${out} ${out === 1 ? 'record' : 'records'} kept from an IMDF file ${out === 1 ? 'belongs' : 'belong'} to floors, buildings or rooms that are no longer drawn, or ${out === 1 ? 'reaches' : 'reach'} outside ${out === 1 ? 'its' : 'their'} floor or over a room or another of the same kind, so IMDF leaves ${out === 1 ? 'it' : 'them'} out.`);
   for (const { why, type, ids } of lost.values()) {
     const n = ids.length, what = `${n} ${type === 'line' ? (n === 1 ? 'path or wall' : 'paths and walls') : type === 'connector' ? (n === 1 ? 'connector' : 'connectors') : type === 'unit' ? (n === 1 ? 'room or area' : 'rooms and areas') : n === 1 ? 'place' : 'places'}`;
     note(why === 'line' ? 'line' : 'no-floor', why === 'line' ? `${what} ${n === 1 ? 'is a line' : 'are lines'}. IMDF has no place for ${n === 1 ? 'it' : 'them'}; cell files keep ${n === 1 ? 'it' : 'them'}.` : `${what} ${n === 1 ? 'has' : 'have'} no floor, so IMDF leaves ${n === 1 ? 'it' : 'them'} out.`, ids);

@@ -272,7 +272,7 @@ const one = test => v => (test(v) ? v : null);
 const PROPERTY = {
   category: one(isText), restriction: one(v => IMDF_CATEGORIES.restriction.has(v)), hours: one(isText), phone: phoneOf, website: websiteOf, direction: one(v => v === 'directed' || v === 'undirected'),
   accessibility: listOf(v => IMDF_CATEGORIES.accessibility.has(v)), access_control: listOf(v => IMDF_CATEGORIES.access_control.has(v)), name: labels, alt_name: labels,
-  door: v => (plain(v) ? { type: one(isText)(v.type), automatic: one(x => typeof x === 'boolean')(v.automatic), material: one(isText)(v.material) } : null),
+  door: v => (plain(v) ? { type: one(x => IMDF_CATEGORIES.door.has(x))(v.type), automatic: one(x => typeof x === 'boolean')(v.automatic), material: one(x => IMDF_CATEGORIES.door_material.has(x))(v.material) } : null),
   display_point: v => { const g = cleanGeometry(v); return g?.type === 'Point' ? g : null; }, address_id: () => null, // addresses are not kept
   level_id: one(isUuid), unit_id: one(isUuid), anchor_id: one(isUuid), correlation_id: one(isUuid), building_ids: listOf(isUuid), level_ids: listOf(isUuid), parents: listOf(isUuid),
   origin: v => (isEnd(v) ? { id: v.id, feature_type: v.feature_type } : null), destination: v => PROPERTY.origin(v), intermediary: v => listOf(isEnd)(v)?.map(PROPERTY.origin) ?? null,
@@ -287,7 +287,7 @@ export function cleanRecord(f, src) {
   const p = Object.fromEntries(keys.split(' ').map(k => [k, PROPERTY[k](Object.hasOwn(from, k) ? from[k] : null)]));
   if (NAMES_OTHERS.some(k => k in p && p[k] === null && !isNothing(from[k]))) return null; // a damaged reference
   if (Object.hasOwn(IMDF_CATEGORIES, type) && !IMDF_CATEGORIES[type].has(p.category)) return null;
-  if ((type !== 'geofence' && 'level_id' in p && !p.level_id) || (type === 'anchor' && !p.unit_id) || (type === 'footprint' && !p.building_ids)) return null;
+  if ((type !== 'geofence' && 'level_id' in p && !p.level_id) || (type === 'anchor' && !p.unit_id) || (type === 'footprint' && !p.building_ids) || (type === 'geofence' && !p.level_ids && !p.building_ids)) return null;
   if (type === 'relationship' && (!p.direction || (p.category === 'elevator' && p.direction !== 'undirected') || (!/^traversal(\.|$)/.test(p.category) && !(p.origin && p.destination)))) return null;
   return { id: f.id, type: 'Feature', feature_type: type, geometry, properties: p, src };
 }

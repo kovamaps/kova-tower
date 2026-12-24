@@ -144,6 +144,24 @@ export const IMDF_CATEGORIES = {
     'elevator escalator movingwalkway ramp stairs traversal traversal.path'),
   opening: set(
     'automobile bicycle emergencyexit pedestrian pedestrian.principal pedestrian.transit service'),
+  fixture: set(
+    'baggagecarousel boardinggate.desk checkin.desk checkin.kiosk desk equipment furniture immigration.desk inspection.desk obstruction' + ' ' +
+    'securityequipment stage vegetation wall water'),
+  section: set(
+    'arcade baggageclaim baggageclaim.intl carrental carrental.dropoff checkin concessions cubicle dutyfree eatingdrinking entertainmentarea' + ' ' +
+    'entertainmentarea.game entertainmentarea.music entertainmentarea.performance entertainmentarea.sport exhibit exhibition gambling' + ' ' +
+    'gambling.baccarat gambling.bingo gambling.blackjack gambling.craps gambling.keno gambling.mahjong gambling.medalgame gambling.minibaccarat' + ' ' +
+    'gambling.offtrackbetting gambling.pachinko gambling.paigow gambling.poker gambling.poker.letitride gambling.poker.paigow' + ' ' +
+    'gambling.poker.threecard gambling.poker.video gambling.roulette gambling.rummy gambling.sicbo gambling.slotmachine' + ' ' +
+    'gambling.slotmachine.highlimit gatearea gatearea.holding immigration immigration.schengen information paidarea parkandride parking' + ' ' +
+    'parking.bicycle parking.compact parking.ev parking.longterm parking.motorcycle parking.shortterm parking.waitingarea platform postsecurity' + ' ' +
+    'presecurity private recomposearea recreation rental retail retaildepartment road seating seatingrow security servicearea ticketing' + ' ' +
+    'vegetation walkway'),
+  geofence: set(
+    'concourse geofence paidarea platform postsecurity presecurity terminal underconstruction'),
+  door: set(
+    'door movablepartition open revolving shutter sliding swinging turnstile turnstile.fullheight turnstile.waistheight unspecified'),
+  door_material: set('wood glass metal gate'),
   restriction: new Set(['employeesonly', 'restricted']),
   accessibility: new Set(['assisted.listening', 'braille', 'hearing', 'hearingloop', 'signlanginterpreter', 'tactilepaving', 'tdd', 'trs', 'volume', 'wheelchair']),
   access_control: new Set(['badgereader', 'fingerprintreader', 'guard', 'keyaccess', 'outofservice', 'passwordaccess', 'retinascanner', 'voicerecognition']),

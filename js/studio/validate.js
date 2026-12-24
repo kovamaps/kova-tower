@@ -1,14 +1,18 @@
 // Checks a floor plan: the drawing itself, where it came from, and the IMDF records it makes. The IMDF rules are the ones
 // in the "Validations" list of OGC IMDF 1.0.0 that this data can break; a rule's name is its `code`.
 'use strict';
-import { polygonsOf, runsOf, bboxOf, boxesTouch, ringProblem, tooBig, finite, covers, overlaps, inGeometry, areaM2, signedArea, distance } from './geo.js';
+import { polygonsOf, runsOf, bboxOf, boxesTouch, ringProblem, tooBig, finite, covers, overlaps, inGeometry, areaM2, signedArea, distance, edgeDistance, insidePoint } from './geo.js';
 import { phoneOf, isWebsite, sourceGaps, forbiddenSource, labelOf, kindOf, isUuid, TYPES, OUTLINES, signOf } from './model.js';
 import { readBase, sameGeometry, takenFrom, unwritable, misshapen, copySources } from './cells.js';
-import { buildImdf, FEATURE_TYPES, EXT } from './imdf.js';
+import { buildImdf, FEATURE_TYPES, EXT, ON_LEVEL, NO_OVERLAP } from './imdf.js';
 import { IMDF_CATEGORIES } from './imdf-categories.js';
 
 export const LEVELS = { error: 'Errors', warn: 'Warnings', info: 'Notes' };
-const COUNTRY = /^[A-Z]{2}$/, PROVINCE = /^[A-Z]{2}-[A-Z0-9]{1,3}$/;
+// The countries of ISO 3166-1, by two-letter code.
+const COUNTRIES = new Set('AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW'.split(' '));
+// Those for which ISO 3166-2 has no subdivisions, so that there is no province to give.
+const NO_PROVINCE = new Set('AI AQ AS AW AX BL BM BV CC CK CW CX EH FK FO GF GG GI GP GS GU HK HM IM IO JE KY MF MO MP MQ MS NC NF NU PF PM PN PR RE SJ SX TC TF TK VA VG VI YT'.split(' '));
+const PROVINCE = /^[A-Z]{2}-[A-Z0-9]{1,3}$/;
 // Only United States codes are checked against the list; elsewhere the form is.
 const STATES = new Set('AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY AS GU MP PR UM VI'.split(' '));
 const STRUCTURE = new Set(['brick', 'column', 'concrete', 'drywall', 'glass', 'structure', 'wood']);
@@ -33,6 +37,9 @@ export function checkImdf(data, { profile = 'ogc' } = {}) {
     }
     for (const k of ['name', 'alt_name', 'short_name']) if (p[k] != null && (typeof p[k] !== 'object' || !Object.keys(p[k]).length || Object.values(p[k]).some(v => typeof v !== 'string' || !v.trim()))) say('error', 'LabelMustNotBeBlank', `A ${f.feature_type} has a blank or malformed ${k}.`, f);
     for (const k of ['name', 'alt_name', 'short_name']) if (p[k] && typeof p[k] === 'object' && Object.keys(p[k]).length && !('en' in p[k])) say('error', 'LabelMustContainDefaultLanguage', `The ${k} of ${name(f)} has no English text, the language of the file.`, f);
+    for (const k of ['name', 'alt_name', 'short_name']) if (p[k] && typeof p[k] === 'object' && Object.keys(p[k]).some(l => !/^[a-z]{2,3}(-[a-z0-9]{1,8})*$/i.test(l))) say('error', 'InvalidLanguageTag', `The ${k} of ${name(f)} is in a language with no such code.`, f);
+    if (p.access_control != null && !(Array.isArray(p.access_control) && p.access_control.length && p.access_control.every(x => IMDF_CATEGORIES.access_control.has(x)))) say('error', 'AccessControlMustBeValid', `${name(f)} has an access control IMDF does not know.`, f);
+    if (p.door != null && ((p.door.type != null && !IMDF_CATEGORIES.door.has(p.door.type)) || (p.door.material != null && !IMDF_CATEGORIES.door_material.has(p.door.material)))) say('error', 'OpeningDoorMustBeValid', `${name(f)} has a door of a type or material IMDF does not know.`, f);
     if (typeof p.phone === 'string' && p.phone.trim() && phoneOf(p.phone) !== p.phone) say('error', 'InvalidPhoneNumber', `The phone number of ${name(f)} must be written like +17185551234.`, f);
     if (typeof p.website === 'string' && p.website.trim() && !isWebsite(p.website)) say('error', 'InvalidWebsite', `The website of ${name(f)} must start with http:// or https://.`, f);
     for (const k of ['hours', 'phone', 'website']) if (p[k] != null && (typeof p[k] !== 'string' || !p[k].trim())) say('error', 'PropertyMustBeText', `The ${k} of ${name(f)} is not text.`, f);
@@ -60,8 +67,8 @@ export function checkImdf(data, { profile = 'ogc' } = {}) {
     const p = a.properties;
     if (!p.address) say('error', 'AddressMustHaveAddressLine', 'The venue address has no address line. The venue\'s name is allowed where there is no street address.', a);
     if (!p.locality) say('error', 'AddressMustHaveLocality', 'The venue address has no city or locality.', a);
-    if (!COUNTRY.test(p.country || '')) say('error', 'InvalidCountryCode', 'The country must be a two-letter ISO 3166 code such as US.', a);
-    if (!PROVINCE.test(p.province || '')) say('error', 'InvalidIsoProvinceCode', 'The state or province must be an ISO 3166-2 code such as US-NY.', a);
+    if (!COUNTRIES.has(p.country)) say('error', 'InvalidCountryCode', `${p.country ? `"${p.country}" is not a country code. ` : ''}The country must be a two-letter ISO 3166 code such as US${p.country === 'UK' ? '; the United Kingdom is GB' : ''}.`, a);
+    if (!p.province && NO_PROVINCE.has(p.country)) { /* nothing to give */ } else if (!PROVINCE.test(p.province || '')) say('error', 'InvalidIsoProvinceCode', 'The state or province must be an ISO 3166-2 code such as US-NY.', a);
     else if (p.province.startsWith('US-') && !STATES.has(p.province.slice(3))) say('error', 'InvalidIsoProvinceCode', `${p.province} is not a state or territory of the United States.`, a);
     else if (!p.province.startsWith(p.country + '-')) say('error', 'InvalidISOCountryAndISOProvinceCodeCombination', `The province ${p.province} is not in ${p.country}.`, a);
     if (!p.postal_code) say('warn', 'AddressShouldHavePostalCode', 'The venue address has no postal code.', a);
@@ -76,12 +83,12 @@ export function checkImdf(data, { profile = 'ogc' } = {}) {
     if (!(data.footprint || []).some(f => f.properties.building_ids?.includes(b.id))) say('error', 'BuildingMustHaveAtLeastOneFootprint', `${name(b)} has no footprint.`, b);
     if (!levels.some(l => l.properties.building_ids?.includes(b.id))) say('error', 'BuildingHasNoLevel', `${name(b)} has no level.`, b);
   }
-  const ground = (data.footprint || []).filter(f => f.properties.category === 'ground' && polygonsOf(f.geometry).length);
-  ground.forEach((a, i) => ground.slice(i + 1).forEach(b => {
+  for (const kind of ['ground', 'aerial']) { const prints = (data.footprint || []).filter(f => f.properties.category === kind && polygonsOf(f.geometry).length);
+  prints.forEach((a, i) => prints.slice(i + 1).forEach(b => {
     if (!boxesTouch(bboxOf(a.geometry), bboxOf(b.geometry))) return;
     const ab = covers(a.geometry, b.geometry, 0), ba = covers(b.geometry, a.geometry, 0);
-    if (ab || ba) say('error', 'GroundFootprintMustNotContainFootprint', 'One building outline lies inside another. Give them separate footprints, or delete one.', a, { ids: [...of(a), ...of(b)] });
-  }));
+    if (ab || ba) say('error', kind === 'ground' ? 'GroundFootprintMustNotContainFootprint' : 'AerialFootprintMustNotContainFootprint', `One building ${kind === 'ground' ? 'outline' : 'overhang'} lies inside another. Give them separate footprints, or delete one.`, a, { ids: [...of(a), ...of(b)] });
+  })); }
   for (const u of units) { const l = u.properties.level_id && link(u, u.properties.level_id, 'level'); if (!u.properties.level_id) say('error', 'UnitMustReferenceLevel', `${name(u)} is on no level.`, u); else if (l) unitsBy.get(l.id).push(u); }
   for (const l of levels) {
     const p = l.properties;
@@ -149,6 +156,18 @@ export function checkImdf(data, { profile = 'ogc' } = {}) {
     if (r[EXT] && ['escalator', 'stairs'].includes(p.category)) say('info', 'EscalatorConvention', `${labelFor(r)} is linked room to room. IMDF prefers links to the doors at each end, which Studio does not draw.`, r);
   }
   for (const t of ['opening', 'fixture', 'kiosk', 'section', 'detail']) for (const f of data[t] || []) if (f.properties.level_id) link(f, f.properties.level_id, 'level'); else say('error', 'MustReferenceLevel', `${name(f)} (${t}) is on no level.`, f);
+  // Records kept from another tool, beside the floors and rooms as they are now.
+  const flat = f => polygonsOf(f.geometry).length > 0, loose = new Map(), stray = (what, f) => { if (!loose.has(what)) loose.set(what, []); loose.get(what).push(f); };
+  for (const t of ON_LEVEL) if (t !== 'unit') for (const f of data[t] || []) {
+    const l = byId.get(f.properties.level_id), us = unitsBy.get(f.properties.level_id); if (!us || !f.geometry) continue;
+    if (flat(l) && !covers(l.geometry, f.geometry, .1)) say('error', t[0].toUpperCase() + t.slice(1) + 'MustBeCoveredByReferencedLevel', `${name(f)} (${t}) reaches outside its floor.`, f);
+    if (t === 'opening' && f.geometry.type === 'LineString' && !us.some(u => f.geometry.coordinates.every(p => edgeDistance(p, u.geometry) <= .3))) stray('OpeningMustBeCoveredByUnitBoundary', f);
+    if (NO_OVERLAP.has(t) && us.some(u => sameGeometry(u.geometry, f.geometry))) say('error', t === 'kiosk' ? 'KioskMustNotEqualUnit' : 'FixtureMustNotEqualUnit', `${name(f)} (${t}) is exactly a room.`, f);
+    if (NO_OVERLAP.has(t) && flat(f)) { const p = insidePoint(f.geometry); if (!us.some(u => inGeometry(p, u.geometry))) stray(t === 'kiosk' ? 'KioskMustBeCoveredByUnit' : 'FixtureMustBeCoveredByUnit', f); }
+  }
+  for (const [code, fs] of loose) { const n = fs.length, one = n === 1, t = fs[0].feature_type; say('warn', code, t === 'opening' ? `${n} ${one ? 'door or opening is' : 'doors or openings are'} not on the edge of any room.` : `${n} ${t}${one ? ' is' : 's are'} in no room or area.`); }
+  for (const t of NO_OVERLAP) { const fs = (data[t] || []).filter(flat).map(f => ({ f, b: bboxOf(f.geometry) })); fs.forEach((x, i) => { for (const y of fs.slice(i + 1)) if (x.f.properties.level_id === y.f.properties.level_id && boxesTouch(x.b, y.b) && overlaps(x.f.geometry, y.f.geometry, .1)) say('error', t === 'kiosk' ? 'KiosksMustNotOverlap' : 'FixturesMustNotOverlap', `${name(x.f)} and ${name(y.f)} (${t}s) take up the same space.`, x.f); }); }
+  for (const f of data.geofence || []) if (!f.properties.level_ids?.length && !f.properties.building_ids?.length) say('error', 'GeofenceMustHaveLevelOrBuildingReference', `${name(f)} (geofence) names no floor or building.`, f);
   for (const f of data.geofence || []) for (const [k, t] of [['level_ids', 'level'], ['building_ids', 'building']]) for (const id of f.properties[k] || []) link(f, id, t);
   if (venue && polygonsOf(venue.geometry).length) for (const f of all) if (f !== venue && f.geometry && !covers(venue.geometry, f.geometry, .1)) say('error', 'FeatureMustBeWithinVenue', `${name(f)} is outside the venue.`, f);
   return out;

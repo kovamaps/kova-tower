@@ -41,13 +41,16 @@ let open = null; // the editor on screen
 // Where a venue is comes from Tower's record, not from a file.
 const placed = (doc, v) => ({ ...doc, venue: { ...doc.venue, name: v.name, kind: v.kind, lat: +v.latitude, lon: +v.longitude, radius: +v.radius_m || 200 } });
 const elsewhere = S => store.get(DRAFT + S.key) !== S.saved; // another tab saved this draft since we last read or wrote it
+// The two basemaps that are sources too. The map and the source of new drawings go together, also after undo and in a new
+// session; no basemap, or a source of one's own, is left alone.
+const baseFor = (src, now) => (now !== 'none' && (src === 'osm' || src === 'usgs') ? src : now);
 function sessionFor(venue) {
   const key = venue.short_name; if (sessions.has(key)) { const S = sessions.get(key); if (elsewhere(S)) S.stale = true; return S; }
   let doc = M.newDoc(venue), problem = '';
   const saved = store.get(DRAFT + key);
   if (saved) try { const r = openProject(JSON.parse(saved)); doc = placed(r.doc, venue); if (r.dropped) problem = `${plural(r.dropped, 'damaged feature was', 'damaged features were')} left out of the saved draft.`; } catch (e) { problem = 'The saved draft could not be read, so it was set aside. ' + e.message; try { store.set(DRAFT + key + ':damaged', saved); } catch {} }
   const w = toWorld([doc.venue.lon, doc.venue.lat]);
-  const S = { key, hist: M.history(doc), get doc() { return this.hist.doc; }, view: { x: w[0], y: w[1], z: 16 }, fresh: true, floor: doc.floors.find(f => f.level >= 0)?.id || doc.floors[0]?.id || null, sel: [], tool: 'select', kind: 'cat:room', base: 'osm', show: { rooms: true, places: true, connectors: true, paths: false, below: false, loose: true }, tab: 'details', filter: '', open: {}, profile: 'ogc', check: null, cells: null, busy: '', report: null, saved, status: saved ? 'saved' : 'new', problem, stale: false };
+  const S = { key, hist: M.history(doc), get doc() { return this.hist.doc; }, view: { x: w[0], y: w[1], z: 16 }, fresh: true, floor: doc.floors.find(f => f.level >= 0)?.id || doc.floors[0]?.id || null, sel: [], tool: 'select', kind: 'cat:room', base: baseFor(doc.src, 'osm'), show: { rooms: true, places: true, connectors: true, paths: false, below: false, loose: true }, tab: 'details', filter: '', open: {}, profile: 'ogc', check: null, cells: null, busy: '', report: null, saved, status: saved ? 'saved' : 'new', problem, stale: false };
   sessions.set(key, S); return S;
 }
 
@@ -79,6 +82,8 @@ export async function studioVenue(ctx) {
     if (over) { ctx.notice(over + ' Nothing was changed.'); for (const b of qsa('[data-panel]', root)) b.markup = null; draw(); return false; }
     S.hist.commit(next); Object.assign(S, more); changed(); return true;
   }
+  function rebase() { const to = baseFor(S.doc.src, S.base); if (to !== S.base) { S.base = to; map.setBasemap(to); } }
+  function step(way) { const src = S.doc.src; S.hist[way](); if (S.doc.src !== src) rebase(); changed(); }
   function changed() {
     S.sel = S.sel.filter(id => feature(id)); if (S.floor !== 'none' && !floorNow()) S.floor = S.doc.floors[0]?.id || null;
     S.check = null; S.cells = null; itemsFor = null; later('check', recheck, 250); later('save', () => save(), 500); if (!S.stale) S.status = 'saving'; draw();
@@ -246,7 +251,7 @@ export async function studioVenue(ctx) {
       if (!alive()) return;
       if (S.doc !== began) throw new Error('The draft changed while the files were being read, so nothing was added. Open them again.');
       S.report = { text: said.join('. ') + '.', notes }; S.skipStart = true; commit(doc, { tab: 'files', ...(was ? { floor: doc.floors.find(f => f.level === 1)?.id || doc.floors[0]?.id || null } : {}) });
-      if (was) { paint(); fitFloor(); }
+      if (doc.src !== began.src) rebase(); if (was) { paint(); fitFloor(); }
     } catch (e) { ctx.fail(e); }
   }
   function download(name, data, type) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type })); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }
@@ -254,7 +259,7 @@ export async function studioVenue(ctx) {
 
   // ---- Commands ---------------------------------------------------------------------------------------------------------
   const COMMANDS = {
-    undo() { S.hist.undo(); changed(); }, redo() { S.hist.redo(); changed(); },
+    undo() { step('undo'); }, redo() { step('redo'); },
     tab(id) { S.tab = id; if (matchMedia('(max-width: 900px)').matches) $('.studio-right').scrollIntoView({ block: 'start' }); },
     'list-more'() { const n = S.listed || P.LIMIT; S.listed = n + P.LIMIT; paint(); qsa('.feature-list button', root)[n]?.focus(); },
     floor(id) { S.floor = id; S.listed = P.LIMIT; S.sel = S.sel.filter(x => { const f = feature(x); return f?.type === 'outline' || (id === 'none' ? !f?.floors.length : f?.floors.includes(id)); }); if (S.tool !== 'hand' && S.tool !== 'select' && id === 'none') setTool('select'); },
