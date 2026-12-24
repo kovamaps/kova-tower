@@ -109,7 +109,7 @@ export function edgeDistance(p, g) {
   for (const run of runsOf(g)) d = Math.min(d, run.length === 1 ? Math.hypot(...f.to(run[0])) : nearestOn([0, 0], run.map(f.to)).d);
   return d;
 }
-/** A place inside a polygon for a label or an anchor: its centroid when that is inside, else the middle of its widest span. */
+/** A place inside a polygon for a label or an anchor: its centroid when that is inside, else the roomiest middle of a span. */
 export function insidePoint(g) {
   const c = centroid(g);
   if (!polygonsOf(g).length || (inGeometry(c, g) && edgeDistance(c, g) > .05)) return c;
@@ -120,7 +120,7 @@ export function insidePoint(g) {
       const y = b[1] + (b[3] - b[1]) * k, xs = [];
       for (const r of rings) for (let i = 0; i + 1 < r.length; i++) { const p = r[i], q = r[i + 1]; if ((p[1] > y) !== (q[1] > y)) xs.push(p[0] + (y - p[1]) * (q[0] - p[0]) / (q[1] - p[1])); }
       xs.sort((m, n) => m - n);
-      for (let i = 0; i + 1 < xs.length; i += 2) if (!best || xs[i + 1] - xs[i] > best.w) best = { w: xs[i + 1] - xs[i], p: [(xs[i] + xs[i + 1]) / 2, y] };
+      for (let i = 0; i + 1 < xs.length; i += 2) { const p = [(xs[i] + xs[i + 1]) / 2, y], room = edgeDistance(p, g); if (!best || room > best.room) best = { room, p }; }
     }
   }
   return best ? best.p : c;
@@ -177,8 +177,8 @@ export function covers(outer, inner, tol = .05) {
     for (let i = 0; i + 1 < run.length; i++) if (!piecesOf(run[i], run[i + 1], rings).every(p => nearIn(p, out, tol))) return false;
   }
   // A courtyard of the outer shape inside the inner one is not covered.
-  const inn = flat(inner, f);
-  return !inn.length || !out.some(p => p.slice(1).some(h => h.some(v => deepIn(v, inn, tol)) || deepIn(centroid({ type: 'Polygon', coordinates: [h] }), inn, tol)));
+  const inn = flat(inner, f), holes = polygonsOf(outer).flatMap(p => p.slice(1)), middle = h => f.to(insidePoint({ type: 'Polygon', coordinates: [h] }));
+  return !inn.length || !holes.some(h => h.some(v => deepIn(f.to(v), inn, tol)) || deepIn(middle(h), inn, tol));
 }
 /** Whether two polygons share floor space deeper than `tol` metres from their edges. */
 export function overlaps(a, b, tol = .1) {

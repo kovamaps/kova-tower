@@ -72,7 +72,7 @@ export async function studioVenue(ctx) {
     <aside class="studio-right" aria-label="Inspector"><div class="tabs" role="tablist" aria-label="Inspector">${Object.entries(P.TABS).map(([k, l]) => html`<button type="button" role="tab" id="st-${k}" aria-controls="studio-panel" data-do="tab" data-id="${k}">${l}</button>`)}</div><div class="studio-panel" id="studio-panel" role="tabpanel" tabindex="-1" data-panel="side"></div></aside>
   </div>`.s;
   const root = qs('.studio', el), $ = s => qs(s, root), abort = new AbortController(), alive = () => ctx.alive() && !abort.signal.aborted;
-  let timers = {}, held = false, waiting = false, itemsFor = null;
+  let timers = {}, held = false, waiting = false, itemsFor = null, picking = null, owed = false;
 
   // ---- Changing the document ---------------------------------------------------------------------------------------
   const feature = id => S.doc.features.find(f => f.id === id), floorNow = () => S.doc.floors.find(f => f.id === S.floor);
@@ -131,20 +131,32 @@ export async function studioVenue(ctx) {
     list.sort((a, b) => (b.outline ? 1 : 0) - (a.outline ? 1 : 0) || size(b) - size(a));
     itemsFor = { doc: S.doc, key: S.floor + JSON.stringify(S.show), list }; return list;
   }
-  // A panel is replaced whole. That waits while a mouse button is down (or its click would land on nothing), and focus,
-  // the caret and scroll positions are put back after.
+  // A panel is replaced whole. That waits while a mouse button is down (or its click would land on nothing), while a list
+  // is open, and while a field holds text not yet taken in: replacing it would lose the text, or the change event that
+  // reports it. Focus, the caret and scroll positions are put back after.
+  const isText = i => !!i?.matches('input[data-set]:not([type=checkbox]),textarea[data-set]'), typing = i => isText(i) && (i.type === 'date' || i.value !== i.was);
+  function take(i) {
+    if (isText(i)) { if (i.value === i.was) return; i.was = i.value; }
+    const box = i.closest('[data-panel]'); if (box) box.markup = null; // it no longer shows what was drawn, even if an undo comes first
+    set(i.dataset.set, i); draw();
+  }
+  /** Takes in what is being typed, before anything replaces the drawing or the page without the field losing focus. */
+  function settle() { const i = document.activeElement; if (root.contains(i) && isText(i)) take(i); }
   function draw() { if (waiting) return; waiting = true; setTimeout(() => { waiting = false; if (alive() && !held) paint(); }, 0); }
   function put(name, markup) {
-    const box = $(`[data-panel="${name}"]`); if (box.markup === markup.s) return; box.markup = markup.s;
-    const focus = box.contains(document.activeElement) ? document.activeElement : null, k = focus?.dataset.k, caret = focus && 'selectionStart' in focus ? (() => { try { return [focus.selectionStart, focus.selectionEnd, focus.value]; } catch { return null; } })() : null;
+    const box = $(`[data-panel="${name}"]`); if (box.markup === markup.s) return;
+    const focus = box.contains(document.activeElement) ? document.activeElement : null; if (typing(focus) || (picking && box.contains(picking))) { owed = true; return; } box.markup = markup.s;
+    const k = focus?.dataset.k, caret = focus && 'selectionStart' in focus ? (() => { try { return [focus.selectionStart, focus.selectionEnd, focus.value]; } catch { return null; } })() : null;
     const typed = Object.fromEntries(qsa('form [data-k]', box).map(i => [i.dataset.k, i.value])), scroll = qs('[data-scroll]', box)?.scrollTop, top = box.scrollTop;
     box.innerHTML = markup.s;
     for (const i of qsa('form [data-k]', box)) if (typed[i.dataset.k] && i.tagName === 'INPUT') i.value = typed[i.dataset.k];
+    for (const i of qsa('[data-set]', box)) i.was = i.value;
     qsa('[data-some]', box).forEach(i => { i.indeterminate = true; });
     if (scroll != null && qs('[data-scroll]', box)) qs('[data-scroll]', box).scrollTop = scroll; box.scrollTop = top;
     if (k) { const next = qsa('[data-k]', box).find(n => n.dataset.k === k); if (next && !next.disabled) { next.focus({ preventScroll: true }); if (caret && next.value === caret[2]) try { next.setSelectionRange(caret[0], caret[1]); } catch {} } else { box.tabIndex = -1; box.focus({ preventScroll: true }); } }
   }
   function paint() {
+    owed = false;
     put('floors', P.floorsPanel(S)); put('list', P.listPanel(S)); put('tools', toolsBar());
     const side = $('[data-panel="side"]'), panel = { details: P.detailsPanel, checks: P.checksPanel, files: P.filesPanel, setup: P.setupPanel }[S.tab](S);
     if (side.dataset.tab !== S.tab) { side.scrollTop = 0; side.markup = null; } side.dataset.tab = S.tab; put('side', panel); side.setAttribute('aria-labelledby', 'st-' + S.tab);
@@ -217,7 +229,7 @@ export async function studioVenue(ctx) {
   async function load(keys) {
     S.busy = 'Loading…'; draw();
     try {
-      const { out, failed } = await fetchCells(keys); if (!alive()) return;
+      const { out, failed } = await fetchCells(keys); if (!alive()) return; settle();
       if (failed) throw new Error(`${plural(failed, 'cell', 'cells')} could not be loaded from kovamaps.com, so nothing was added. Try again.`);
       const found = Object.values(out).filter(Boolean).length, was = M.isEmpty(S.doc), r = importCells(S.doc, out);
       S.report = { text: found ? `Loaded ${plural(found, 'published cell', 'published cells')}: ${plural(r.added, 'feature', 'features')} added${r.kept ? `, ${r.kept} other elements kept as they are` : ''}.${r.gone ? ` ${plural(r.gone, 'feature', 'features')} on floors you removed ${r.gone === 1 ? 'was' : 'were'} left out, and will leave the published cells too.` : ''}` : `Kova has no published indoor map here yet (${plural(keys.length, 'cell', 'cells')} checked). Draw it from the start.` };
@@ -247,7 +259,7 @@ export async function studioVenue(ctx) {
       if (Object.keys(cells).length) { const r = importCells(doc, cells, 'Imported from ' + (list.length === 1 ? list[0].name : 'cell files')); doc = r.doc; said.push(`${plural(Object.keys(cells).length, 'cell file', 'cell files')}: ${plural(r.added, 'feature', 'features')} added`); if (r.gone) notes.push(`${plural(r.gone, 'feature', 'features')} on floors you removed ${r.gone === 1 ? 'was' : 'were'} left out, and will leave the published cells too.`); if (r.kept) notes.push(`${r.kept} elements Studio does not edit stay in the files.`); }
       for (const f of single) { const r = importElements(doc, f.text, f.name); doc = r.doc; said.push(`${f.name}: ${plural(r.added, 'feature', 'features')} added`); if (r.kept) notes.push(`${r.kept} elements in ${f.name} are of a kind Studio does not read.`); if (r.unlike) notes.push(`${plural(r.unlike, 'element', 'elements')} in ${f.name} ${r.unlike === 1 ? 'is' : 'are'} here already with another direction or source. What was here is kept.`); }
       if (imdf.length) { const r = importImdf(doc, readImdf(imdf), list.length === 1 ? list[0].name : 'IMDF files'); doc = r.doc; said.push(`IMDF: ${plural(r.added, 'feature', 'features')} added`); notes.push(...r.notes); }
-      if (!alive()) return;
+      if (!alive()) return; settle();
       if (S.doc !== began) throw new Error('The draft changed while the files were being read, so nothing was added. Open them again.');
       S.report = { text: said.join('. ') + '.', notes }; S.skipStart = true; commit(doc, { tab: 'files', ...(was ? { floor: doc.floors.find(f => f.level === 1)?.id || doc.floors[0]?.id || null } : {}) });
       if (was) { paint(); fitFloor(); }
@@ -344,7 +356,8 @@ export async function studioVenue(ctx) {
   // ---- Events ----------------------------------------------------------------------------------------------------------------
   const listen = (on, type, fn, o) => on.addEventListener(type, fn, { ...o, signal: abort.signal });
   listen(root, 'click', e => { const b = e.target.closest('[data-do]'); if (!b || b.disabled) return; const r = COMMANDS[b.dataset.do]?.(b.dataset.id, e); draw(); r?.catch?.(ctx.fail); });
-  listen(root, 'change', e => { held = false; const i = e.target; if (i.matches('[data-file]')) { const files = [...i.files]; i.value = ''; if (files.length) openFiles(files); return; } if (i.dataset.set) set(i.dataset.set, i); });
+  listen(root, 'change', e => { held = false; const i = e.target; if (i === picking) picking = null; if (i.matches('[data-file]')) { const files = [...i.files]; i.value = ''; if (files.length) openFiles(files); return; } if (i.dataset.set) take(i); });
+  listen(root, 'focusout', e => { if (e.target === picking) picking = null; if (owed) draw(); });
   listen(root, 'input', e => { if (e.target.matches('[data-filter]')) { S.filter = e.target.value; S.listed = P.LIMIT; draw(); } });
   listen(root, 'submit', e => {
     if (e.target.dataset.form !== 'floor') return; e.preventDefault();
@@ -355,11 +368,12 @@ export async function studioVenue(ctx) {
     if (known.includes(level)) { ctx.notice(`Floor ${S.doc.floors.find(f => f.level === level).short} is already number ${level}.`); return; }
     const r = M.addFloor(S.doc, { short, name, level }); e.target.reset(); S.skipStart = true; commit(r.doc, { floor: r.id });
   });
-  listen(root, 'toggle', e => { if (e.target.dataset?.open) { S.open[e.target.dataset.open] = e.target.open; for (const b of qsa('[data-panel]', root)) if (b.contains(e.target)) b.markup = null; } }, { capture: true });
-  listen(root, 'pointerdown', e => { held = !e.target.closest('select'); // a native list may swallow the release
+  listen(root, 'toggle', e => { const k = e.target.dataset?.open; if (k && !!S.open[k] !== e.target.open) { S.open[k] = e.target.open; for (const b of qsa('[data-panel]', root)) if (b.contains(e.target)) b.markup = null; } }, { capture: true });
+  listen(root, 'pointerdown', e => { picking = e.target.closest('select'); held = !picking; // a native list may swallow the release
     const l = $('.layers'); if (l?.open && !l.contains(e.target)) { l.open = false; S.open.layers = false; } }, { capture: true });
   for (const t of ['pointerup', 'pointercancel']) listen(window, t, () => { if (held) { held = false; setTimeout(() => { if (alive()) paint(); }, 0); } });
   listen(root, 'keydown', e => {
+    if (picking && !e.target.closest('select')) picking = null;
     if (e.target.getAttribute('role') === 'tab' && ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) { const all = Object.keys(P.TABS), i = all.indexOf(S.tab); S.tab = e.key === 'Home' ? all[0] : e.key === 'End' ? all.at(-1) : all[(i + (e.key === 'ArrowLeft' ? all.length - 1 : 1)) % all.length]; e.preventDefault(); paint(); $('#st-' + S.tab).focus(); }
     if (e.key === 'Escape' && S.open.layers && e.target.closest('.layers')) { S.open.layers = false; $('.layers').open = false; $('[data-k="layers"]').focus(); }
     if (e.target.matches('.feature-list button,.floor-list button') && ['ArrowDown', 'ArrowUp'].includes(e.key)) { const li = e.target.closest('li')[e.key === 'ArrowDown' ? 'nextElementSibling' : 'previousElementSibling']; if (li) { e.preventDefault(); qs('button', li).focus(); } }
@@ -374,9 +388,9 @@ export async function studioVenue(ctx) {
     const t = { v: 'select', h: 'hand', r: 'rect', p: 'poly', l: 'line', o: 'point' }[k]; if (t) { e.preventDefault(); if (SHAPES[t] && !shapesFor(S.kind).includes(t)) { ctx.notice(`${M.kindOf({ type: S.kind.startsWith('cat:') ? 'unit' : S.kind.split(':')[0], cat: S.kind.split(':')[1] }).label} cannot be drawn as a ${SHAPES[t][0].toLowerCase()}.`); return; } setTool(t); $('[data-map]').focus({ preventScroll: true }); }
   });
   listen(window, 'storage', e => { if (e.key === DRAFT + S.key && e.newValue !== S.saved) { S.stale = true; drawBar(); } });
-  listen(window, 'pagehide', () => { if (S.status === 'saving') save(); }); listen(document, 'visibilitychange', () => { if (document.hidden && S.status === 'saving') save(); });
+  listen(window, 'pagehide', () => { settle(); if (S.status === 'saving') save(); }); listen(document, 'visibilitychange', () => { if (document.hidden) { settle(); if (S.status === 'saving') save(); } });
   listen(window, 'hashchange', () => close());
-  function close() { if (abort.signal.aborted) return; if (S.status === 'saving') save(); Object.values(timers).forEach(clearTimeout); abort.abort(); map.destroy(); if (open === me) open = null; }
+  function close() { if (abort.signal.aborted) return; settle(); if (S.status === 'saving') save(); Object.values(timers).forEach(clearTimeout); abort.abort(); map.destroy(); if (open === me) open = null; }
   const me = { close }; open = me;
 
   map.setBasemap(S.base); map.setTool(S.tool); paint();

@@ -120,6 +120,24 @@ globalThis.__rows.push({ ...row, short_name: 'EWR', name: 'Newark' }); { const w
   click(el, '[data-do=undo]'); await wait(30); click(el, '[role=tab][data-id=setup]'); await wait(30); click(el, '[data-do=source-remove][data-id=survey]'); await says('usgs,USGS imagery', 'another source removed'); click(el, `[data-do=source-remove][data-id=${draft('EWR').src}]`); await says('osm,OpenStreetMap', 'the source of the map on screen removed');
   set(el, '[data-set=base]', 'usgs'); await wait(30); click(el, '[role=tab][data-id=setup]'); await wait(30); set(el, '[data-set=default-src]', 'osm'); await says('osm,OpenStreetMap', 'the other map chosen as the source');
   localStorage.removeItem('tower-studio:EWR'); el = await page(studioVenue, ['LGA']); }
+// What is being typed outlives every redraw and is never lost: checks arriving, cells loading, leaving the page.
+{ const field = k => el.querySelector(`[data-panel=side] [data-k="${k}"]`), type = (k, v) => { const i = field(k); i.focus(); i.value = v; return i; }, last = () => draft('LGA').features.at(-1);
+  el = await page(studioVenue, ['LGA']); if (el.querySelector('[data-do=stale-take]')) { click(el, '[data-do=stale-take]'); await wait(60); el = document.querySelector('main > div'); }
+  set(el, '[data-k=tool-kind]', 'cat:atm'); await wait(20); click(el, '[data-do=add-here]'); await wait(400);
+  set(el, '[data-k=name]', 'North'); await wait(20); const i = type('ref', 'ATM-2'); await wait(700);
+  ok(field('ref') === i && i.value === 'ATM-2' && document.activeElement === i, 'checks finishing leave a half-typed number alone');
+  i.dispatchEvent(new window.Event('change', { bubbles: true })); i.blur(); await wait(700); ok(last().ref === 'ATM-2' && last().name === 'North' && field('ref') !== i && field('ref').value === 'ATM-2', 'and it is saved, then the panel catches up');
+  set(el, '[data-k=ref]', 'Oops'); click(el, '[data-do=undo]'); await wait(700); ok(field('ref').value === 'ATM-2' && last().ref === 'ATM-2', 'undo pressed straight from a field shows the old value again');
+  type('name', 'Typed while loading'); await wait(300); ok(field('name').value === 'Typed while loading' && last().name === 'North', 'text waits in its field');
+  window.dispatchEvent(new window.Event('hashchange')); ok(last().name === 'Typed while loading', 'leaving the page keeps what was typed (' + last().name + ')');
+  el = await page(studioVenue, ['LGA']); const depth = el.querySelector('[data-do=undo]').disabled; field('name').focus(); field('name').blur(); await wait(30); ok(!depth && last().name === 'Typed while loading', 'looking into a field changes nothing');
+  { click(el, '[role=tab][data-id=files]'); await wait(300); const quick = globalThis.fetch, waiting = []; globalThis.fetch = async (...a) => { await new Promise(r => waiting.push(r)); return quick(...a); };
+    localStorage.removeItem('tower-studio:EWR'); el = await page(studioVenue, ['EWR']); if (el.querySelector('[data-do=stale-take]')) { click(el, '[data-do=stale-take]'); await wait(60); el = document.querySelector('main > div'); }
+    if (el.querySelector('[data-start] [data-do=blank]')) click(el, '[data-start] [data-do=blank]'); await addFloor('1'); click(el, '[data-do=add-here]'); await wait(400); click(el, '[role=tab][data-id=files]'); await wait(30); click(el, '[data-panel=side] [data-do=load]'); await wait(30); click(el, '[role=tab][data-id=details]'); await wait(30);
+    type('name', 'Typed while cells came'); globalThis.fetch = quick; for (let k = 0; k < 40; k++) { waiting.splice(0).forEach(r => r()); await wait(10); } await wait(700);
+    ok(draft('EWR').features.some(f => f.name === 'Typed while cells came') && Object.keys(draft('EWR').base).length > 0, 'cells arriving keep what was being typed'); localStorage.removeItem('tower-studio:EWR'); el = await page(studioVenue, ['LGA']); click(el, '[role=tab][data-id=details]'); await wait(30); }
+  type('coords', 'nonsense').dispatchEvent(new window.Event('change', { bubbles: true })); await wait(30); ok(field('coords').value !== 'nonsense', 'refused text still goes back');
+  field('coords').blur(); }
 // No room in the browser: the failure is shown, with a way out.
 const real = window.Storage.prototype.setItem; window.Storage.prototype.setItem = () => { throw new Error('quota'); }; click(el, '[data-do=add-here]'); await wait(700); window.Storage.prototype.setItem = real;
 ok(/no room left/.test(el.textContent) && el.querySelector('[data-alert] [data-do=project]'), 'a failed save says so and offers the project file');
