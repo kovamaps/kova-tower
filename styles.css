@@ -414,7 +414,7 @@ body.role-viewer main .studio :is(button.primary,button.danger){pointer-events:a
   .studio :is(.floor-list,.feature-list) button{height:40px}
   .studio-tools{flex-wrap:nowrap;overflow:auto hidden;scrollbar-width:none}.tool-group{flex:none}.tool-group:last-child{margin-left:0}.studio-tools button.icon,.studio-tools select{height:40px}.studio-tools button.icon{width:40px}
   .layers{position:static}.layers-menu{right:var(--s2);top:56px}
-  .look-floors{max-height:max(110px,calc(62dvh - 310px))}
+  .look-floors{max-height:max(110px,calc(62dvh - 324px))}
   .studio-foot{flex-wrap:wrap}.studio-foot [data-cursor]{display:none}.studio-bar [data-do=preview] span{display:none}
 }
 
