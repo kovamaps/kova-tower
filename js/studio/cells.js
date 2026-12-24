@@ -227,13 +227,13 @@ export function bindElements(doc, was = () => false) {
   const { elements } = readBase(doc.base), held = new Map();
   const claim = test => { for (const f of doc.features) { const k = f.osm && elKey(f.osm), hit = k && elements.get(k); if (hit?.read && !held.has(k) && test(f, k, hit.read)) held.set(k, f.id); } };
   claim(was); claim((f, k, read) => f.id === elementId(f.osm) && !forbiddenSource(sourceOf(read.tags))); claim((f, k, read) => !differs(doc, f, read));
-  // A source that came along with a file was chosen by nobody (`given`, or a copy's `from`): what the cells say about the
-  // element counts over the plain OpenStreetMap it was given, and is not lost when the feature cannot stand for the element.
+  // A source nobody chose (`given`) follows what the cells say about the element, whatever it was, also when the feature is
+  // a copy or cannot stand for the element. A copy in another cell that names no source says nothing against one that did.
   const sources = { ...doc.sources };
   const features = doc.features.map(x => {
-    const loose = x.osm && elements.has(elKey(x.osm)) && held.get(elKey(x.osm)) !== x.id, f = loose ? { ...x, osm: null, ...(x.given && !x.said ? { from: x.osm } : {}) } : x, o = f.osm || f.from, read = o && elements.get(elKey(o))?.read;
-    if (!read || f.said || f.src !== 'osm' || (f.osm && !f.given)) return f;
-    const s = sourceOf(read.tags) || (doc.untold.includes(read.cell) ? { name: read.tags.source || '', license: '', attribution: '', url: '', collected: '', note: '' } : null); if (!s) return f;
+    const loose = x.osm && elements.has(elKey(x.osm)) && held.get(elKey(x.osm)) !== x.id, f = loose ? { ...x, osm: null, ...(x.given && !x.said ? { from: x.osm } : {}) } : x, o = f.osm || f.from, hit = o && elements.get(elKey(o)), read = hit?.read;
+    if (!read || f.said || !f.given) return f;
+    const s = sourceOf(read.tags) || (doc.untold.includes(read.cell) ? { name: read.tags.source || '', license: '', attribution: '', url: '', collected: '', note: '' } : null); if (!s) return hit.settled && f.src !== 'osm' ? { ...f, src: 'osm' } : f;
     const key = Object.keys(sources).find(k => sources[k].origin && SOURCE_FIELDS.every(n => (sources[k][n] || '') === s[n])) || freeKey(sources, 'cell-', ...Object.values(s)); sources[key] ||= { ...s, origin: 'Read from the published map' };
     return { ...f, src: key };
   });
@@ -455,8 +455,8 @@ export function chosenSource(doc, f) {
  *  it says about its source counts here too, also a copy loaded later or after the first one is deleted. Choosing or vouching
  *  for a source ends that. */
 export function derived(doc, from, f) {
-  const { from: was, given, ...out } = f, origin = from.osm ? (!chosenSource(doc, from) ? { type: from.osm.type, id: from.osm.id } : null) : from.said ? null : from.from;
-  return origin ? { ...out, from: origin } : out;
+  const { from: was, given, said, ...out } = f, origin = from.osm ? (!chosenSource(doc, from) ? { type: from.osm.type, id: from.osm.id } : null) : from.said ? null : from.from;
+  return origin ? { ...out, from: origin, given: true } : said ? { ...out, said } : out;
 }
 const differs = (doc, f, read) => !!tagPatch(doc, f, read) || !sameGeometry(f.geom, read.geom);
 const patchTags = (tags, p) => { const out = {}; for (const [k, v] of Object.entries(tags)) if (!p.drop.has(k)) out[k] = v; return Object.assign(out, p.set); };

@@ -181,6 +181,8 @@ export function patched(doc, f, patch) {
   if (Object.keys(out.std).length < 2) delete out.std;
   return out;
 }
+/** A source with its details changed. That is a person's word for everything that names it, as choosing another source is. */
+export const updateSource = (doc, id, patch) => ({ ...doc, sources: { ...doc.sources, [id]: { ...doc.sources[id], ...patch } }, features: doc.features.map(f => { if (f.src !== id || !(f.given || f.from)) return f; const { given, from, ...out } = f; return out; }) });
 export const updateFeature = (doc, id, patch) => ({ ...doc, features: doc.features.map(f => (f.id === id ? patched(doc, f, patch) : f)) });
 export const addFeature = (doc, f) => ({ ...doc, features: [...doc.features, f] });
 export function removeFeatures(doc, ids) {
@@ -255,8 +257,9 @@ export const phoneOf = v => { const s = typeof v === 'string' && !/\(\s*0+\s*\)/
 export function websiteOf(v) {
   if (typeof v !== 'string' || v.length > 500 || /[\s\\\p{C}]/u.test(v)) return null;
   let url; try { url = new URL(v); } catch { return null; }
-  const text = /^[\x21-\x7e]+$/.test(v) ? v : url.href;
-  return /^https?:\/\/(\[[0-9a-f:.]+\]|([a-z0-9]([a-z0-9_-]*[a-z0-9])?\.)*[a-z0-9]([a-z0-9-]*[a-z0-9])?)(:\d{1,5})?(\/([\w.~!$&'()*+,;=:@/-]|%[0-9a-f]{2})*)?(\?([\w.~!$&'()*+,;=:@/?-]|%[0-9a-f]{2})*)?(#([\w.~!$&'()*+,;=:@/?-]|%[0-9a-f]{2})*)?$/i.test(text) ? text : null;
+  // Letters outside ASCII are checked as plain ones first, so that nothing else in it is mended on the way.
+  const text = /^[\x21-\x7e]+$/.test(v) ? v : url.href, fits = s => /^https?:\/\/(\[[0-9a-f:.]+\]|([a-z0-9]([a-z0-9_-]*[a-z0-9])?\.)*[a-z0-9]([a-z0-9-]*[a-z0-9])?)(:\d{1,5})?(\/([\w.~!$&'()*+,;=:@/-]|%[0-9a-f]{2})*)?(\?([\w.~!$&'()*+,;=:@/?-]|%[0-9a-f]{2})*)?(#([\w.~!$&'()*+,;=:@/?-]|%[0-9a-f]{2})*)?$/i.test(s);
+  return fits(v.replace(/[^\x21-\x7e]/gu, 'a')) && fits(text) ? text : null;
 }
 export const isWebsite = v => websiteOf(v) !== null && websiteOf(v) === v;
 const one = test => v => (test(v) ? v : null);

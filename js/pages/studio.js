@@ -318,7 +318,7 @@ export async function studioVenue(ctx) {
     }
     if (k.startsWith('venue.')) return commit({ ...S.doc, venue: { ...S.doc.venue, [k.slice(6)]: v } });
     if (k.startsWith('address.')) return commit({ ...S.doc, venue: { ...S.doc.venue, address: { ...S.doc.venue.address, [k.slice(8)]: ['address.country', 'address.province'].includes(k) ? v.toUpperCase() : v } } });
-    if (k.startsWith('source.')) { const [, id, key] = k.split('.'); if (id === 'osm') return; return commit({ ...S.doc, sources: { ...S.doc.sources, [id]: { ...S.doc.sources[id], [key]: v } } }); }
+    if (k.startsWith('source.')) { const [, id, key] = k.split('.'); if (id === 'osm') return; return commit(M.updateSource(S.doc, id, { [key]: v })); }
     if (k === 'default-src') return commit({ ...S.doc, src: v });
     if (!S.sel.length) return;
     if (k === 'on-floor') { const id = input.dataset.id, order = S.doc.floors.map(f => f.id); return patchAll(f => (f.type === 'outline' ? {} : { floors: v ? order.filter(x => x === id || f.floors.includes(x)) : f.floors.filter(x => x !== id) })); }

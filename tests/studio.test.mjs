@@ -671,7 +671,8 @@ eq(['https://example.org/bad path', 'https://exam\nple.org', 'https://example.or
 // ---- Review round 19: a source nobody chose is never lost ------------------------------------------------------------------
 { // Every order of up to four steps, for every pair of sources the element's two published copies can name.
   const p = [-73.873, 40.773], home = G.cellKey(...G.cellOf(p)), other = G.cellsTouching([...p, ...p]).find(k => k !== home), city = { source: 'City', 'source:license': 'CC0-1.0', 'source:attribution': 'City' };
-  const SAYS = { none: {}, city, google: { source: 'Google Maps' }, part: { 'source:geometry': 'google_maps' } }, isMap = s => s === 'google' || s === 'part', drawn = (d, f) => d.sources[f.src]?.name === 'Survey', mine = d => d.features.filter(f => !drawn(d, f));
+  const county = { ...city, 'source:license': 'CC-BY-4.0', 'source:attribution': 'City and County' }, credit = s => (s?.name ? [s.name, s.license, s.attribution].join() : ''), OF = { none: credit(M.SOURCE_PRESETS.osm), city: 'City,CC0-1.0,City', county: 'City,CC-BY-4.0,City and County' };
+  const SAYS = { none: {}, city, county, google: { source: 'Google Maps' }, part: { 'source:geometry': 'google_maps' } }, isMap = s => s === 'google' || s === 'part', drawn = (d, f) => d.sources[f.src]?.name === 'Survey', mine = d => d.features.filter(f => !drawn(d, f));
   const src = { src: 'mine' }, start = (() => { let d = M.addFloor(blank(), { short: '1', level: 1 }).doc; d = { ...d, sources: { ...d.sources, mine: { name: 'Survey', license: 'CC0-1.0', attribution: 'Us', url: '', collected: '', note: '' } } };
     d = M.addFeature(d, M.makeFeature('outline', 'terminal', box(-60, -60, 120, 120), src)); return M.addFeature(d, M.makeFeature('unit', 'area', box(-50, -50, 100, 100), { ...src, floors: [d.floors[0].id] })); })();
   const load = (d, k, s) => importCells(d, { [k]: cell([node(1, p, { amenity: 'atm', level: '1', ...SAYS[s] })], OSM) }).doc;
@@ -679,12 +680,17 @@ eq(['https://example.org/bad path', 'https://exam\nple.org', 'https://example.or
     copy: d => { const f = mine(d)[0]; return f && M.addFeature(d, derived(d, f, { ...f, id: M.uuid(), osm: null })); }, remove: d => mine(d)[0] && M.removeFeatures(d, [mine(d)[0].id]), reopen: d => openProject(JSON.parse(JSON.stringify(d))).doc,
     rename: d => mine(d).reduce((x, f) => M.updateFeature(x, f.id, { name: 'N' }), d), imdf: d => mine(d).length && importImdf(blank(), { data: JSON.parse(JSON.stringify(buildImdf(d).data)) }).doc };
   let states = 0; const bad = [];
-  const walk = (d, h, o, left, seen, path) => { for (const step of left) {
+  // `knew` is what the counting copy said last: a neighbouring copy that names no source says nothing against it.
+  const walk = (d, h, o, left, seen, path, knew = 'none') => { for (const step of left) {
     if (step === 'imdf' && ((seen.home && isMap(h)) || (seen.other && isMap(o)))) continue; // an export of this is refused
     const next = step === 'home' ? load(d, home, h) : step === 'other' ? load(d, other, o) : STEPS[step](d); if (!next) continue;
     const now = step === 'imdf' ? {} : { ...seen, [step]: true }, steps = [...path, step], map = (now.home && isMap(h)) || (now.other && isMap(o)); states++;
-    for (const f of mine(next)) { const alone = { ...next, features: next.features.filter(x => x === f || drawn(next, x)) }; if (map ? !checkDoc(alone).issues.some(i => i.code === 'source-forbidden' && i.for === 'both') : now.home && h === 'city' && next.sources[f.src].name !== 'City') bad.push([h, o, ...steps].join(' ')); }
-    if (steps.length < 4) walk(next, h, o, step === 'imdf' ? [...new Set([...left.filter(x => x !== 'imdf'), 'home', 'other'])] : left.filter(x => x !== step), now, steps); } };
+    const counts = now.home ? h : now.other ? o : knew, known = counts === 'none' && !now.home ? knew : counts, quiet = known !== counts;
+    if (!map) { const want = quiet ? [OF[known], OF.none] : [OF[known]]; if (mine(next).some(f => !want.includes(credit(next.sources[f.src])))) bad.push(['credit', h, o, ...steps].join(' '));
+      // The published copies keep the credits they had, whatever else was changed about the element.
+      if (!quiet) for (const { key: k, text } of exportCells(next).files) if (now[k === home ? 'home' : 'other']) for (const e of JSON.parse(text).elements.filter(e => e.id === 1)) if (e.tags.source !== SAYS[k === home ? h : o].source || e.tags['source:attribution'] !== SAYS[k === home ? h : o]['source:attribution']) bad.push(['cells', h, o, ...steps].join(' ')); }
+    for (const f of mine(next)) { const alone = { ...next, features: next.features.filter(x => x === f || drawn(next, x)) }; if (map ? !checkDoc(alone).issues.some(i => i.code === 'source-forbidden' && i.for === 'both') : false) bad.push([h, o, ...steps].join(' ')); }
+    if (steps.length < 4) walk(next, h, o, step === 'imdf' ? [...new Set([...left.filter(x => x !== 'imdf'), 'home', 'other'])] : left.filter(x => x !== step), now, steps, known); } };
   for (const h in SAYS) for (const o in SAYS) walk(start, h, o, ['home', 'other', ...Object.keys(STEPS)], {}, []);
   ok(states > 1000 && !bad.length, `sources survive every order of loading, copying, deleting, reopening and IMDF (${states} states): ${bad.slice(0, 5).join(' | ')}`);
   // A choice made here is a choice after a round trip, and what came along is not.
@@ -693,6 +699,21 @@ eq(['https://example.org/bad path', 'https://exam\nple.org', 'https://example.or
 }
 eq(['https://\\example.org', 'https://\nexample.org', 'https://example.org'].map(M.isWebsite), [false, false, true], 'the first letter of a host counts too');
 eq(['https://a.b:8080/x?q=1&r=(2)#top', 'https://exämple.org/é', 'https://a.b#x#y', 'https://user:pw@a.b/', 'https://a.b/[x]', 'https:/a.b', 'https://-a.b', 'ftp://a.b', 'https://a.b/\u200b', 'HTTPS://A.B/%c3'].map(M.websiteOf), ['https://a.b:8080/x?q=1&r=(2)#top', 'https://xn--exmple-cua.org/%C3%A9', null, null, null, null, null, null, null, 'HTTPS://A.B/%c3'], 'only what an address may have');
+
+// ---- Review round 20: a source nobody chose follows the cells, one a person chose stays -----------------------------------
+{ const p = [-73.873, 40.773], home = G.cellKey(...G.cellOf(p)), other = G.cellsTouching([...p, ...p]).find(k => k !== home), by = who => ({ source: 'City', 'source:license': 'CC-BY-4.0', 'source:attribution': who });
+  const load = (d, k, tags) => importCells(d, { [k]: cell([node(1, p, { amenity: 'atm', level: '1', ...tags })], OSM) }).doc, trip = d => importImdf(blank(), { data: JSON.parse(JSON.stringify(buildImdf(d).data)) }).doc;
+  const roomy = d => { const src = { src: 'mine' }; d = { ...d, sources: { ...d.sources, mine: { name: 'Survey', license: 'CC0-1.0', attribution: 'Us', url: '', collected: '', note: '' } } }; d = M.addFeature(d, M.makeFeature('outline', 'terminal', box(-60, -60, 120, 120), src)); return M.addFeature(d, M.makeFeature('unit', 'area', box(-50, -50, 100, 100), { ...src, floors: [d.floors[0].id] })); };
+  const atm = d => d.features.find(f => f.cat === 'atm'), who = d => d.sources[atm(d).src].attribution, there = trip(roomy(load(blank(), other, by('City'))));
+  const both = [[home, by('City and County')], [other, by('City')]]; for (const order of [both, [...both].reverse()]) eq(who(order.reduce((d, [k, t]) => load(d, k, t), there)), 'City and County', 'the credit in its own cell counts after IMDF');
+  eq(who(load(load(there, home, {}), other, by('City'))), M.SOURCE_PRESETS.osm.attribution, 'also when that is OpenStreetMap'); eq(who(load(there, other, {})), 'City', 'a neighbouring copy that names none takes no credit away');
+  // Details a person changed are theirs.
+  eq(who(load(M.updateSource(there, atm(there).src, { attribution: 'Mine' }), home, by('City and County'))), 'Mine', 'changed details stay'); eq(who(load(trip(M.updateSource(load(there, other, by('City')), atm(load(there, other, by('City'))).src, { attribution: 'Mine' })), home, by('City and County'))), 'Mine', 'also through IMDF');
+  // Vouching for a copy holds through IMDF, and a copy nobody vouched for stays refused.
+  const d = roomy(load(blank(), home, {})), f = atm(d), copy = M.removeFeatures(M.addFeature(d, derived(d, f, { ...f, id: M.uuid(), osm: null })), [f.id]), refused = x => checkDoc(x).issues.some(i => i.code === 'source-forbidden' && i.ids.includes(atm(copy).id)), again = x => { const y = load(load(trip(x), home, {}), other, { 'source:geometry': 'Google Maps' }); return [y.features.find(q => q.id === atm(copy).id).said === true, refused(y)]; };
+  eq([again({ ...copy, features: copy.features.map(x => (x.cat === 'atm' ? { ...x, said: true } : x)) }), again(copy)], [[true, false], [false, true]], 'a copy a person vouched for stays vouched for');
+}
+eq(['https:münchen.de', 'https:///münchen.de', 'https:/münchen.de', 'https://@münchen.de', 'https://münchen.de:/x', 'https://münchen.de/<x>', 'https://münchen.de/a?b=é#ü'].map(M.websiteOf), [null, null, null, null, null, null, 'https://xn--mnchen-3ya.de/a?b=%C3%A9#%C3%BC'], 'addresses with letters outside ASCII are not mended either');
 
 console.log(`${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

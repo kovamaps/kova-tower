@@ -46,7 +46,8 @@ export function buildImdf(doc, { profile = 'ogc' } = {}) {
     const s = doc.sources[f.src], e = { id: f.id, type: f.type, cat: f.cat };
     for (const k of ['sub', 'name', 'ref', 'dir', 'std']) if (f[k]) e[k] = f[k];
     if (f.nopin) e.nopin = f.nopin; if (f.pinless) e.pinless = true;
-    if (f.osm) { e.osm = f.osm.type + '/' + f.osm.id; if (chosenSource(doc, f)) e.chosen = true; } else if (f.from) e.from = f.from.type + '/' + f.from.id;
+    if (f.osm) e.osm = f.osm.type + '/' + f.osm.id; else if (f.from) e.from = f.from.type + '/' + f.from.id;
+    if ((f.osm || f.from) && chosenSource(doc, f)) e.chosen = true;
     e.source = s ? Object.fromEntries(SOURCE_FIELDS.filter(k => s[k]).map(k => [k, s[k]])) : {};
     return { ...e, ...more };
   };
