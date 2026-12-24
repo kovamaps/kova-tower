@@ -86,9 +86,11 @@ export const SOURCE_PRESETS = {
 export const SOURCE_FIELDS = ['name', 'license', 'attribution', 'url', 'collected', 'note'];
 /** The longest text each field may hold. Editing, reading files and reading drafts share these, so nothing is cut short later. */
 export const MAX_TEXT = 300, MAX_SIGN = 20;
-const COMMERCIAL = /\b(apple|google|mapbox|tomtom|waze|bing|yandex|baidu|mapquest|navteq|here (maps|technologies|wego)|mazemap|pointr|locuslabs|mappedin)\b|gstatic|(^|\.)(here|apple|google)\.com/i;
+const COMMERCIAL = /\b(((apple|google|bing|yandex|baidu|mapbox|tom ?tom|waze|navteq) ?(maps?|earth|street ?view|places|indoors?|mymaps)?|gmaps?|map ?quest|here ?(maps?|technologies|wego|global)|maze ?map|pointr|locus ?labs|mappedin)\b|gstatic)|(^|[/.])((here|apple|google)\.com|goo\.gl)|^\W*here\W*$/i;
+// Names as tags spell them: google_maps, GoogleMaps, google-maps, Google2024.
+const spellings = v => { const s = v.normalize('NFKC').replace(/\p{Cf}/gu, ''); return [s, s.replace(/[_\-+]+/g, ' ').replace(/(\p{L})(?=\p{N})|(\p{N})(?=\p{L})|(\p{Ll})(?=\p{Lu})/gu, '$& ')]; };
 /** The commercial map a source names, or null. Their maps cannot be copied, whatever license is claimed. */
-export const forbiddenSource = s => { for (const k of ['name', 'attribution', 'url', 'note', 'license']) { const m = COMMERCIAL.exec(s?.[k] || ''); if (m) return m[0]; } return null; };
+export const forbiddenSource = s => { for (const k of ['name', 'attribution', 'url', 'note', 'license']) for (const v of spellings(s?.[k] || '')) { const m = COMMERCIAL.exec(v); if (m) return m[0].trim(); } return null; };
 
 // ---- Levels ------------------------------------------------------------------------------------------------------
 export const MAX_LEVEL = 200, MAX_FEATURES = 20000; // no venue comes near these; damaged files do
@@ -98,21 +100,23 @@ export const levelText = n => String(Object.is(n, -0) ? 0 : n);
 /** How the iOS app labels a floor number: 3 → "3", -1 → "B1". A floor's sign starts as this. */
 export const signOf = n => (n < 0 ? 'B' + levelText(-n) : levelText(n));
 /** OSM's free-form `level` ("1", "0;1", "1-3", "-1--2", "0,5"), read the way the iOS app reads it. */
-export function parseLevels(raw) {
-  const out = new Set();
+export const parseLevels = raw => [...new Set(levelsAsWritten(raw))].sort((a, b) => a - b);
+/** The same numbers in the order they are written, which is the order `level:ref` names them in. */
+export function levelsAsWritten(raw) {
+  const out = [];
   for (const part of String(raw ?? '').split(';')) {
     const piece = part.trim(), commas = piece.split(',').map(s => s.trim());
     const list = commas.length > 1 && commas.every(s => /^[+-]?\d+$/.test(s)) && !(commas.length === 2 && commas[1] === '5');
     for (const item of list ? commas : [piece]) {
       const text = item.replace(',', '.');
-      if (/^[+-]?(\d+\.?\d*|\.\d+)$/.test(text)) { out.add(Number(text)); continue; }
+      if (/^[+-]?(\d+\.?\d*|\.\d+)$/.test(text)) { out.push(Number(text)); continue; }
       const m = /^([+-]?\d+(?:\.\d+)?)-([+-]?\d+(?:\.\d+)?)$/.exec(text);
       if (!m) continue;
       const lo = Math.min(+m[1], +m[2]), hi = Math.max(+m[1], +m[2]);
-      if (hi - lo <= 60) for (let i = 0; i <= hi - lo; i++) out.add(lo + i);
+      if (hi - lo <= 60) for (let i = 0; i <= hi - lo; i++) out.push(lo + i);
     }
   }
-  return [...out].filter(goodLevel).map(n => (n === 0 ? 0 : n)).sort((a, b) => a - b);
+  return out.filter(goodLevel).map(n => (n === 0 ? 0 : n));
 }
 /** The app's number for a floor from its sign: "3" → 3, "B1" → -1, "G" → 0, "3A" and "3M" → 3.5, else null. */
 export function levelFromSign(sign) { const n = signLevel(sign); return n !== null && goodLevel(n) ? n : null; }
@@ -292,7 +296,7 @@ export function readDoc(raw) {
   const ids = new Set();
   for (const f of raw.floors) {
     if (!f || !isUuid(f.id) || ids.has(f.id) || !goodLevel(f.level) || !goodOrdinal(f.ordinal)) throw new Error('A floor in the project is damaged.');
-    ids.add(f.id); doc.floors.push({ id: f.id, level: f.level, ordinal: f.ordinal, short: text(f.short, 20), name: text(f.name, MAX_TEXT), ...(typeof f.sign0 === 'string' && goodLevel(f.level0) && !doc.floors.some(x => x.level0 === f.level0) ? { sign0: f.sign0.slice(0, MAX_SIGN), level0: f.level0 } : {}), outdoor: f.outdoor === true, category: text(f.category, 40) || 'unspecified', ...(uuids(f.imdf) ? { imdf: uuids(f.imdf) } : {}) });
+    ids.add(f.id); doc.floors.push({ id: f.id, level: f.level, ordinal: f.ordinal, short: text(f.short, 20), name: text(f.name, MAX_TEXT), ...(typeof f.sign0 === 'string' && goodLevel(f.level0) && !doc.floors.some(x => x.level0 === f.level0) ? { sign0: f.sign0.slice(0, MAX_SIGN), level0: f.level0, ...(f.own === true ? { own: true } : {}) } : {}), outdoor: f.outdoor === true, category: text(f.category, 40) || 'unspecified', ...(uuids(f.imdf) ? { imdf: uuids(f.imdf) } : {}) });
   }
   doc.floors.sort(byLevel);
   if (raw.sources && typeof raw.sources === 'object') for (const [k, s] of Object.entries(raw.sources)) if (/^[\w-]{1,60}$/.test(k) && k !== '__proto__' && k !== 'osm' && s && typeof s === 'object') doc.sources[k] = { ...Object.fromEntries(SOURCE_FIELDS.map(n => [n, text(s[n], MAX_TEXT)])), ...(s.origin ? { origin: text(s.origin, MAX_TEXT) } : {}) };

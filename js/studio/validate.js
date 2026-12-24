@@ -9,6 +9,8 @@ import { IMDF_CATEGORIES } from './imdf-categories.js';
 
 export const LEVELS = { error: 'Errors', warn: 'Warnings', info: 'Notes' };
 const COUNTRY = /^[A-Z]{2}$/, PROVINCE = /^[A-Z]{2}-[A-Z0-9]{1,3}$/;
+// Only United States codes are checked against the list; elsewhere the form is.
+const STATES = new Set('AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY AS GU MP PR UM VI'.split(' '));
 const STRUCTURE = new Set(['brick', 'column', 'concrete', 'drywall', 'glass', 'structure', 'wood']);
 
 export { ringProblem };
@@ -57,6 +59,7 @@ export function checkImdf(data, { profile = 'ogc' } = {}) {
     if (!p.locality) say('error', 'AddressMustHaveLocality', 'The venue address has no city or locality.', a);
     if (!COUNTRY.test(p.country || '')) say('error', 'InvalidCountryCode', 'The country must be a two-letter ISO 3166 code such as US.', a);
     if (!PROVINCE.test(p.province || '')) say('error', 'InvalidIsoProvinceCode', 'The state or province must be an ISO 3166-2 code such as US-NY.', a);
+    else if (p.province.startsWith('US-') && !STATES.has(p.province.slice(3))) say('error', 'InvalidIsoProvinceCode', `${p.province} is not a state or territory of the United States.`, a);
     else if (!p.province.startsWith(p.country + '-')) say('error', 'InvalidISOCountryAndISOProvinceCodeCombination', `The province ${p.province} is not in ${p.country}.`, a);
     if (!p.postal_code) say('warn', 'AddressShouldHavePostalCode', 'The venue address has no postal code.', a);
     if (!referenced.has(a.id)) say('error', 'AddressMustBeReferenced', 'An address is used by nothing.', a);

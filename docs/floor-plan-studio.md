@@ -85,6 +85,6 @@ Doors, fixtures, walls and other records Studio has no tool for are kept, with t
 - Shapes over 0.2° or 5,000 corners, floor numbers past ±200, and more than 200 floors or 20,000 features in one plan are refused. Reading, importing and editing share these limits.
 - One shape per connector on all its floors; in one piece; no doors (openings), so stairs and escalators link room to room.
 - An imported level's own polygon is replaced by the building outline.
-- The validator covers the rules in OGC's list that this data can break. It is not Apple's IMDF Sandbox; run a file through that before giving it to Apple.
+- The validator covers the rules in OGC's list that this data can break. It is not Apple's IMDF Sandbox; run a file through that before giving it to Apple. State codes are checked against the list for the United States only; elsewhere only their form is.
 - `localStorage` holds about five airports. When it is full Studio says so and offers the project file.
 - On a phone the editor stacks into one page; it is meant for looking and small fixes.

@@ -588,5 +588,24 @@ const cellOut = d => JSON.parse(exportCells(d).files.find(f => f.key === KEY).te
   const n = load(blank(), other, atm()), ghost = JSON.parse(JSON.stringify(n)), f = ghost.features.pop(); ghost.removed = [{ ...f.osm, was: { ...f, floors: [], name: 'ghost' } }]; eq(load(load(openProject(ghost).doc, '0_0', null), home, atm()).features.length, 0, 'a damaged record of a removed element brings nothing back');
 }
 
+// ---- Review round 14 ----------------------------------------------------------------------------------------------------
+for (const name of ['google_maps', 'GoogleMaps', 'AppleMaps', 'googlemaps', 'survey;apple-maps', 'HERE', 'Go\u200bogle', 'maps.google.com', 'https://maps.app.goo.gl/x']) ok(M.forbiddenSource({ name }), `${name} is a map nobody may copy`);
+eq(["Applebee's", 'Overture Maps', 'mapped in person', 'see here', 'OpenStreetMap'].map(name => M.forbiddenSource({ name })), [null, null, null, null, null], 'and these are not');
+{
+  const p = [-73.873, 40.773], home = G.cellKey(...G.cellOf(p)), other = G.cellsTouching([...p, ...p]).find(k => k !== home), saved = x => openProject(JSON.parse(JSON.stringify(x))).doc, load = (x, k, t) => importCells(x, { [k]: t }).doc;
+  const atm = tags => cell([node(1, p, { amenity: 'atm', level: '3', ...tags })], OSM), tagsIn = (x, k = home) => JSON.parse(exportCells(x).files.find(f => f.key === k).text).elements[0].tags;
+  for (const source of ['google_maps', 'AppleMaps']) { const d = load(plan().d, home, atm({ source })), n = M.updateFeature(d, d.features.find(f => f.osm).id, { name: 'A' }), c = checkDoc(n); ok(c.issues.some(i => i.level === 'error' && i.code === 'source-forbidden'), `"${source}" on a published element stops the export`); }
+  ok(!checkDoc(load(plan().d, home, atm({ source: 'bing_aerial' }))).issues.some(i => i.code === 'source-forbidden'), 'imagery OpenStreetMap may trace does not');
+
+  const drawn = M.addFloor(blank(), { short: 'M', level: 3 }).doc, cells = [[other, atm({ 'level:ref': 'M' })], [home, atm({ 'level:ref': '3A' })]], signs = order => order.reduce((x, [k, t]) => saved(load(x, k, t)), drawn).floors.map(f => f.short);
+  eq([signs(cells), signs([...cells].reverse())], [['M'], ['M']], 'a floor drawn here keeps its sign, also when a cell happened to use the same');
+
+  const lift = (l, r) => cell([node(1, p, { highway: 'elevator', level: l, 'level:ref': r })], OSM), d = importCells(blank(), { [home]: lift('3;2', 'L3;L2'), [other]: lift('2;3', 'L2;L3') }).doc, by = l => d.floors.find(f => f.level0 === l).id;
+  eq([d.floors.map(f => [f.level, f.short]), exportCells(d).changed], [[[2, 'L2'], [3, 'L3']], 0], 'signs go with the floors they are written beside');
+  const up = M.updateFloor(d, by(3), { level: 5 }); eq([home, other].map(k => [tagsIn(up, k).level, tagsIn(up, k)['level:ref']]), [['2;5', 'L2;L3'], ['2;5', 'L2;L3']], 'in every copy, after a new number');
+  const named = tagsIn(M.updateFeature(d, d.features[0].id, { name: 'Lift' })); eq([named.level, named['level:ref']], ['3;2', 'L3;L2'], 'and another edit leaves them alone');
+}
+{ const d = plan().d, says = province => checkDoc({ ...d, venue: { ...d.venue, address: { ...address, province } } }).issues.some(i => i.code === 'InvalidIsoProvinceCode'); eq([says('US-NY'), says('US-NYC'), says('CA-ON')], [false, true, false], 'a state the United States does not have'); }
+
 console.log(`${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

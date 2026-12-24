@@ -4,7 +4,7 @@
 // 63-bit ids do not fit a JavaScript number.
 'use strict';
 import { finite, same, polygonsOf, inRing, bboxOf, centroid, cellOf, cellKey, cellsTouching, round7, signedArea, wind, tooBig, mapGeometry } from './geo.js';
-import { CATEGORIES, CONNECTORS, OUTLINES, SHOPS, SOURCE_PRESETS, forbiddenSource, tooMuch, MAX_TEXT, MAX_SIGN, makeFeature, makeFloor, orderFloors, stableUuid, freeKey, parseLevels, levelText, signOf, cellId, floorsOf, readDoc, SOURCE_FIELDS } from './model.js';
+import { CATEGORIES, CONNECTORS, OUTLINES, SHOPS, SOURCE_PRESETS, forbiddenSource, tooMuch, MAX_TEXT, MAX_SIGN, makeFeature, makeFloor, orderFloors, stableUuid, freeKey, parseLevels, levelsAsWritten, levelText, signOf, cellId, floorsOf, readDoc, SOURCE_FIELDS } from './model.js';
 
 export const GENERATOR = 'Kova Tower Floor Plan Studio';
 export const cellFile = key => `indoor_${key}.json`;
@@ -107,6 +107,14 @@ function readElement(el) {
   return { ...kind, ...describe(t, kind), geom, tags: t };
 }
 const describe = (t, kind) => ({ name: t.name || '', ref: t.ref || '', levels: kind.type === 'outline' ? [] : [...new Set([...parseLevels(t.level), ...parseLevels(t.repeat_on)])].sort((a, b) => a - b), dir: kind.cat === 'escalator' ? wayUp(t) : '' });
+/** What `level:ref` calls each floor of an element: Map of number to sign, in the order `level` is written ("3;2" with
+ *  "L3;L2"), or empty when the two lists do not go together. */
+function signsOn(t) {
+  const refs = (t['level:ref'] || '').split(';').map(s => s.trim()), own = levelsAsWritten(t.level), all = [...new Set([...own, ...parseLevels(t.repeat_on)])];
+  const levels = [own, [...new Set(own)], all.sort((a, b) => a - b)].find(l => l.length === refs.length), out = new Map();
+  if (t['level:ref'] && levels) levels.forEach((l, i) => { if (refs[i] && !out.has(l)) out.set(l, refs[i]); });
+  return out;
+}
 // Which way an escalator carries people: OpenStreetMap says how the way slopes and whether the belt runs along it.
 const wayUp = t => (!['up', 'down'].includes(t.incline) || !['forward', 'backward'].includes(t.conveying) ? '' : (t.incline === 'up') === (t.conveying === 'forward') ? 'up' : 'down');
 /** Where an element says it came from, or null when it says nothing beyond what mappers note in OpenStreetMap: a bare
@@ -115,7 +123,7 @@ function sourceOf(t) {
   if (!Object.values(SOURCE_TAGS).some(tag => t[tag])) return null;
   const s = Object.fromEntries(Object.entries(SOURCE_TAGS).map(([k, tag]) => [k, t[tag] || '']));
   const bare = !Object.values(SOURCE_TAGS).some(tag => tag !== 'source' && t[tag]);
-  const rest = s.name.split(/[;,]/).filter(x => !/^\s*bing( (maps?|aerial|imagery|satellite))*\s*$/i.test(x)).join(';');
+  const rest = s.name.split(/[;,]/).filter(x => !/^\s*bing([\s_-]*(maps?|aerial|imagery|satellite))*\s*$/i.test(x)).join(';');
   return bare && !forbiddenSource({ name: rest }) ? null : s;
 }
 // A floor is known by the number it was published with, `level0`, whatever number it has here; one drawn here has none.
@@ -170,14 +178,14 @@ function withLevels(floors, levels, signs = new Map()) {
 /** What elements call the floors they are on: the first one to name a floor counts. */
 function signsIn(entries) {
   const signs = new Map();
-  for (const { read } of entries) { const refs = (read.tags['level:ref'] || '').split(';').map(s => s.trim()); if (refs.length === read.levels.length) read.levels.forEach((l, i) => { if (refs[i] && refs[i].length <= MAX_SIGN && !signs.has(l)) signs.set(l, refs[i]); }); }
+  for (const { read } of entries) for (const [l, sign] of signsOn(read.tags)) if (sign.length <= MAX_SIGN && !signs.has(l)) signs.set(l, sign);
   return signs;
 }
 /** The published floors' signs, read again from every cell there is now. A sign changed here, or a floor drawn here, keeps its own. */
 function resign(doc, had, before, after) {
   const was = signsIn([...before.values()].filter(e => e.read)), now = signsIn([...after.values()].filter(e => e.read)), old = new Map(had.map(f => [f.id, f]));
   const floors = doc.floors.map(f => {
-    const o = old.get(f.id); if (f.level0 === undefined || (o ? o.level0 === undefined || o.sign0 !== (was.get(f.level0) || signOf(f.level0)) : false)) return f;
+    const o = old.get(f.id); if (f.level0 === undefined || f.own || (o ? o.level0 === undefined || o.sign0 !== (was.get(f.level0) || signOf(f.level0)) : false)) return f;
     const sign0 = now.get(f.level0) || signOf(f.level0); return f.sign0 === sign0 ? f : { ...f, sign0, short: f.short === f.sign0 ? sign0 : f.short };
   });
   return { ...doc, floors };
@@ -192,7 +200,8 @@ function addRead(doc, entries, origin = null, more = []) {
   const clash = fresh.find(l => doc.floors.some(f => f.level === l)); if (clash !== undefined) throw new Error(`These cells have a floor ${signs.get(clash) || signOf(clash)}, but this draft gave the number ${levelText(clash)} to another floor. Give that floor another number first. Nothing was added.`);
   // A floor drawn here becomes the published one only when these cells have a floor of its number that is no other floor here.
   const named = new Set(entries.flatMap(e => e.read.levels).concat(more).filter(l => file || !razed(doc, l)));
-  let floors = withLevels(doc.floors, fresh, signs); if (!file) for (const l of named) { const at = on(floors, l); if (at.level0 === undefined) floors = floors.map(f => (f === at ? { ...f, sign0: f.short, level0: l } : f)); }
+  const had = new Set(doc.floors.map(f => f.id)); // `own`: drawn here, so its sign was given by hand
+  let floors = withLevels(doc.floors, fresh, signs); if (!file) for (const l of named) { const at = on(floors, l); if (at.level0 === undefined) floors = floors.map(f => (f === at ? { ...f, sign0: f.short, level0: l, ...(had.has(f.id) ? { own: true } : {}) } : f)); }
   const idOf = l => (named.has(l) ? on(floors, l).id : null), sources = { ...doc.sources };
   const sourceKey = (read, told) => {
     const said = sourceOf(read.tags), s = said || (told === false && { name: read.tags.source || '', license: '', attribution: '', url: '', collected: '', note: '' }); if (!s) return 'osm';
@@ -307,9 +316,11 @@ function tagsFor(f, floors, source) {
   return t;
 }
 const wanted = (doc, f) => tagsFor(f, floorsOf(doc, f), f.osm && f.src === 'osm' ? null : doc.sources[f.src] || {});
+/** An element's own `level:ref`, in the rising order Studio writes `level` in. */
+const refOf = read => { const signs = signsOn(read.tags); return signs.size && read.levels.every(l => signs.has(l)) ? read.levels.map(l => signs.get(l)).join(';') : read.tags['level:ref']; };
 function published(read) {
   const t = tagsFor(read, read.levels.map(level => ({ level, short: '' })), sourceOf(read.tags));
-  if (read.tags['level:ref']) t['level:ref'] = read.tags['level:ref'];
+  if (read.tags['level:ref']) t['level:ref'] = refOf(read);
   if (read.cat === 'elevator' && !read.name) delete t.name;
   return t;
 }
@@ -322,7 +333,7 @@ function tagPatch(doc, f, read) {
   // Published data without a source is OpenStreetMap's and stays as it is. In a file that never said so, choosing it is an edit.
   if (f.src === 'osm' && (doc.untold.includes(read.cell) || (f.said && read.cells?.some(k => doc.untold.includes(k))))) Object.assign(want, tagsFor(f, [], SOURCE_PRESETS.osm));
   else if (f.src === 'osm' && theirs && ['name', 'license', 'attribution', 'url', 'collected', 'note'].every(k => theirs[k] === SOURCE_PRESETS.osm[k])) for (const tag of Object.values(SOURCE_TAGS)) if (read.tags[tag]) want[tag] = read.tags[tag]; // it already says so itself
-  if (want.level === was.level && on.every(x => x.short === x.sign0 && x.level === x.level0)) { if (read.tags['level:ref']) want['level:ref'] = read.tags['level:ref']; else delete want['level:ref']; }
+  if (want.level === was.level && on.every(x => x.short === x.sign0 && x.level === x.level0)) { if (read.tags['level:ref']) want['level:ref'] = refOf(read); else delete want['level:ref']; }
   if (f.cat === 'elevator' && !f.name && !read.name) delete want.name; // the stand-in name is for new pins only
   if (f.type !== read.type || f.cat !== read.cat) { // a different kind of thing: nothing that named the old kind stays. Who may enter, a description and the like do.
     for (const k of KIND_TAGS) if (!(k in want)) drop.add(k);
@@ -366,9 +377,9 @@ function rewrite(doc, f, hit, patch, el, shape) {
 /** A copy that names other floors than the one that counts, when floors were given new numbers or signs: each of its own
  *  floors follows, and the rest stay as they are. */
 function relevel(doc, f, tags) {
-  const levels = describe(tags, { type: 'unit' }).levels, refs = (tags['level:ref'] || '').split(';').map(s => s.trim()), told = refs.length === levels.length; let changed = false;
-  const now = levels.flatMap((l, i) => {
-    const x = doc.floors.find(q => q.level0 === l), sign = told ? refs[i] : '';
+  const levels = describe(tags, { type: 'unit' }).levels, signs = signsOn(tags); let changed = false;
+  const now = levels.flatMap(l => {
+    const x = doc.floors.find(q => q.level0 === l), sign = signs.get(l) || '';
     if (razed(doc, l)) { changed = true; return []; }
     if (!x || (x.level === l && x.short === x.sign0)) return [{ level: l, sign: sign || signOf(l), said: !!sign }];
     changed = true; return [{ level: x.level, sign: x.short || signOf(x.level), said: false }];
