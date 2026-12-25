@@ -5,5 +5,5 @@ if (window.top !== window.self) {
   document.documentElement.style.display = 'none';
   try { window.top.location = window.self.location.href; } catch { /* sandboxed frame: stays blank */ }
 }
-try { const t = localStorage.getItem('tower-theme'); if (t === 'dark' || t === 'light') document.documentElement.dataset.theme = t; } catch {}
+try { const t = localStorage.getItem('tower-theme'); if (t === 'dark' || t === 'light') { document.documentElement.dataset.theme = t; document.querySelectorAll('meta[name="theme-color"]').forEach(m => { m.content = t === 'dark' ? '#0d0f12' : '#f7f8f9'; }); } } catch {}
 try { if (localStorage.getItem('tower-sidebar') === 'collapsed') document.documentElement.dataset.sidebar = 'collapsed'; } catch {}

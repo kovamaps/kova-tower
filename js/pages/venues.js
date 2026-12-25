@@ -1,6 +1,6 @@
 // Indoor venues: list with inline enable toggles, an add form, and a record page with editing.
 'use strict';
-import { html, raw, qs, qsa, fmtDate, rel, href, table, mapsLink, badge, upgradeCard, downloadCSV } from '../util.js';
+import { html, raw, qs, qsa, fmtDate, stamp, rel, href, table, mapsLink, badge, upgradeCard, downloadCSV } from '../util.js';
 import * as api from '../api.js';
 import { annotations, auditList, tagChips } from '../records.js';
 
@@ -25,7 +25,7 @@ function readForm(form) {
 
 export default async function venues(ctx) {
   ctx.el.innerHTML = html`<section class="card">
-    <div class="card-head"><h2>Venues</h2><div class="row"><button type="button" class="ghost sm" data-export>Export CSV</button><details class="collapse"><summary>Add venue</summary><form data-add class="stack" style="margin-top:10px">${fields()}<div class="row"><button class="primary">Add venue</button></div></form></details></div></div>
+    <div class="card-head"><h2>Venues</h2><div class="row"><button type="button" class="ghost sm" data-export>Export CSV</button><details class="collapse"><summary>Add venue</summary><form data-add class="stack">${fields()}<div class="row"><button class="primary">Add venue</button></div></form></details></div></div>
     <p class="muted small">Venues with floor plans. The app refreshes this list, so a change here reaches users without an update.</p>
     <div data-list><p class="loading">Loading…</p></div></section>`.s;
   qs('[data-add]', ctx.el).onsubmit = async e => {
@@ -40,7 +40,7 @@ export default async function venues(ctx) {
     let tags = {}; try { tags = await api.tagsFor('venue', rows.map(r => r.short_name)); } catch (e) { if (!e.needsUpgrade) throw e; }
     if (!ctx.alive()) return;
     list.innerHTML = table(['Short name', 'Name', 'Kind', 'Location', 'Radius', 'Sources', 'Updated', 'Enabled'], rows.map(r => [
-      html`<strong>${r.short_name}</strong> <span class="chips">${tagChips(tags[r.short_name])}</span>`, r.name, r.kind, mapsLink(r.latitude, r.longitude), r.radius_m + ' m', (r.sources || []).join(', '), html`<span title="${fmtDate(r.updated_at)}">${rel(r.updated_at)}</span>`,
+      html`<a class="row-link" href="${href('/venues/' + encodeURIComponent(r.short_name))}">${r.short_name}</a> <span class="chips">${tagChips(tags[r.short_name])}</span>`, r.name, r.kind, mapsLink(r.latitude, r.longitude), r.radius_m + ' m', (r.sources || []).join(', '), html`<span title="${fmtDate(r.updated_at)}">${rel(r.updated_at)}</span>`,
       html`<input type="checkbox" data-toggle="${r.short_name}" aria-label="Enabled: ${r.name}" ${raw(r.enabled ? 'checked' : '')}>`,
     ]), { clickable: true, rowId: i => rows[i].short_name, emptyText: 'No venues yet.' }).s;
     qsa('tr[data-id]', list).forEach(tr => tr.onclick = e => { if (e.target.closest('a,input,button')) return; location.hash = '/venues/' + encodeURIComponent(tr.dataset.id); });
@@ -57,9 +57,9 @@ export async function venueDetail(ctx) {
   ctx.el.innerHTML = html`
     <p class="breadcrumb"><a href="#/venues">Venues</a> / ${v.short_name}</p>
     <div class="grid two">
-      <section class="card"><div class="card-head"><h2>${v.name}</h2><label class="inline" style="margin:0"><input type="checkbox" data-enabled ${raw(v.enabled ? 'checked' : '')}> Enabled</label></div>
-        <dl class="kv"><dt>Location</dt><dd>${mapsLink(v.latitude, v.longitude)}</dd><dt>Updated</dt><dd>${fmtDate(v.updated_at)}</dd></dl>
-        <h3 style="margin:16px 0 8px">Edit</h3>
+      <section class="card"><div class="card-head"><h2>${v.name}</h2><label class="inline"><input type="checkbox" data-enabled ${raw(v.enabled ? 'checked' : '')}> Enabled</label></div>
+        <dl class="kv"><dt>Location</dt><dd>${mapsLink(v.latitude, v.longitude)}</dd><dt>Updated</dt><dd>${stamp(v.updated_at)}</dd></dl>
+        <h3>Edit</h3>
         <form data-edit class="stack">${fields(v)}<div class="row"><button class="primary">Save changes</button><span class="muted small">The short name is the key and cannot change.</span></div></form></section>
       <div class="stack"><section class="card" data-annotations></section><section class="card"><h2>Admin history</h2><div data-audit></div></section></div>
     </div>`.s;
