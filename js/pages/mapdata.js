@@ -60,7 +60,7 @@ export default async function mapData(ctx) {
     <section class="card"><div class="card-head"><h2>Tile data</h2><span class="muted small">tiles.kovamaps.com (Cloudflare R2) and tree_cover_tiles</span></div><div data-tiles><p class="loading">Loading…</p></div>
       <p class="footnote">The iPhone app reads lane arrows, trees and buildings from these files first and falls back to the database or Overpass. They are built and published by the iOS repo's import scripts (<code>lanes_tile.py</code>, <code>publish_tiles.py</code>); Tower can see them but not rebuild them.</p></section>
 
-    <section class="card"><div class="card-head"><h2>Indoor maps</h2><a class="small" href="${href('/venues')}">Manage venues</a></div>
+    <section class="card"><div class="card-head"><h2>Indoor maps</h2><div class="row"><a class="small" href="${href('/studio')}">Floor Plan Studio</a><a class="small" href="${href('/venues')}">Manage venues</a></div></div>
       ${table(['Kind', 'Venues', 'On', 'With Mapbox plans', 'Updated'], ven.map(v => [html`<strong>${v.kind}</strong>`, fmtNum(v.total), fmtNum(v.enabled), fmtNum(v.mapbox), rel(v.updated_at)]), { emptyText: 'No venues.' })}
       <p class="footnote">Airports draw Mapbox's floor plans; stations, malls and others draw OpenStreetMap plans that a nightly job publishes to kovamaps.com/indoor (<span data-cells-line>checking…</span>). A venue switched off disappears from the apps' venue list. The Indoor maps switch on App controls turns the whole feature off.</p>
       <h3>To do: airports without Mapbox floor plans</h3><div data-indoor-todo><p class="loading">Loading…</p></div></section>`.s;

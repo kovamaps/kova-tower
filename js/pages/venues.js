@@ -25,7 +25,7 @@ function readForm(form) {
 
 export default async function venues(ctx) {
   ctx.el.innerHTML = html`<section class="card">
-    <div class="card-head"><h2>Venues</h2><div class="row"><button type="button" class="ghost sm" data-export>Export CSV</button><details class="collapse"><summary>Add venue</summary><form data-add class="stack">${fields()}<div class="row"><button class="primary">Add venue</button></div></form></details></div></div>
+    <div class="card-head"><h2>Venues</h2><div class="row"><a class="btn ghost sm" href="#/studio">Floor Plan Studio</a><button type="button" class="ghost sm" data-export>Export CSV</button><details class="collapse"><summary>Add venue</summary><form data-add class="stack">${fields()}<div class="row"><button class="primary">Add venue</button></div></form></details></div></div>
     <p class="muted small">Venues with floor plans. The app refreshes this list, so a change here reaches users without an update.</p>
     <div data-list><p class="loading">Loading…</p></div></section>`.s;
   qs('[data-add]', ctx.el).onsubmit = async e => {
@@ -58,7 +58,7 @@ export async function venueDetail(ctx) {
     <p class="breadcrumb"><a href="#/venues">Venues</a> / ${v.short_name}</p>
     <div class="grid two">
       <section class="card"><div class="card-head"><h2>${v.name}</h2><label class="inline"><input type="checkbox" data-enabled ${raw(v.enabled ? 'checked' : '')}> Enabled</label></div>
-        <dl class="kv"><dt>Location</dt><dd>${mapsLink(v.latitude, v.longitude)}</dd><dt>Updated</dt><dd>${stamp(v.updated_at)}</dd></dl>
+        <dl class="kv"><dt>Location</dt><dd>${mapsLink(v.latitude, v.longitude)}</dd><dt>Updated</dt><dd>${stamp(v.updated_at)}</dd><dt>Floor plan</dt><dd><a href="${href('/studio/' + encodeURIComponent(v.short_name))}">Open in Floor Plan Studio</a></dd></dl>
         <h3>Edit</h3>
         <form data-edit class="stack">${fields(v)}<div class="row"><button class="primary">Save changes</button><span class="muted small">The short name is the key and cannot change.</span></div></form></section>
       <div class="stack"><section class="card" data-annotations></section><section class="card"><h2>Admin history</h2><div data-audit></div></section></div>

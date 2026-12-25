@@ -39,7 +39,7 @@ const PAGES = [
   ['feedback', 'default', []], ['feedback', 'feedbackDetail', [F]], ['reports', 'default', []],
   ['venues', 'default', []], ['feeds', 'default', []], ['mapdata', 'default', []], ['health', 'default', []], ['errors', 'default', []],
   ['moderation', 'default', []], ['admins', 'default', []], ['search', 'default', []], ['controls', 'default', []],
-  ['system', 'default', []], ['messages', 'default', []],
+  ['system', 'default', []], ['messages', 'default', []], ['studio', 'default', []], ['studio', 'studioVenue', ['x']],
 ];
 
 // Anything the stub data could have turned into markup.
