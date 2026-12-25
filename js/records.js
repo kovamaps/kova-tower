@@ -25,10 +25,10 @@ export async function annotations(el, type, id, ctx) {
     <div class="card-head"><h2>Tags</h2></div>
     <div class="chips" data-tags>
       ${tags.map(t => html`<span class="chip">${t.tag}<button type="button" data-untag="${t.tag}" aria-label="Remove tag ${t.tag}">×</button></span>`)}
-      <form data-tag-form class="row" style="gap:6px"><input class="chip-input" name="tag" placeholder="add-tag" pattern="[a-z0-9][a-z0-9_-]{0,39}" title="Lower-case letters, digits, hyphen or underscore" maxlength="40" required aria-label="New tag"><button class="sm" type="submit">Add</button></form>
+      <form data-tag-form class="row"><input class="chip-input" name="tag" placeholder="add-tag" pattern="[a-z0-9][a-z0-9_-]{0,39}" title="Lower-case letters, digits, hyphen or underscore" maxlength="40" required aria-label="New tag"><button class="sm" type="submit">Add</button></form>
     </div>
-    <div class="card-head" style="margin-top:18px"><h2>Notes</h2><span class="muted small">${notes.length ? notes.length + (notes.length === 1 ? ' note' : ' notes') : 'Visible to admins only'}</span></div>
-    <form data-note-form class="stack" style="gap:8px"><textarea name="body" placeholder="Write a note for the team…" maxlength="8000" required aria-label="New note"></textarea><div class="row"><button class="primary" type="submit">Add note</button></div></form>
+    <div class="card-head"><h2>Notes</h2><span class="muted small">${notes.length ? notes.length + (notes.length === 1 ? ' note' : ' notes') : 'Visible to admins only'}</span></div>
+    <form data-note-form class="stack"><textarea name="body" placeholder="Write a note for the team…" maxlength="8000" required aria-label="New note"></textarea><div class="row"><button class="primary" type="submit">Add note</button></div></form>
     <div data-notes>${notes.length ? notes.map(n => html`
       <article class="note" data-note="${n.id}">
         <div class="meta"><strong>${who(n.author)}</strong><span title="${fmtDate(n.created_at)}">${rel(n.created_at)}${n.updated_at !== n.created_at ? ' · edited' : ''}</span>
@@ -75,7 +75,9 @@ export async function auditList(el, type, id, ctx) {
   if (!ctx.alive()) return;
   el.innerHTML = rows.length ? html`<ul class="timeline">${rows.map(r => html`<li class="ev">${actionIcon(r.action)}<span class="what"><strong>${actionText(r.action)}</strong> <span class="muted">by ${label(r.actor)?.email || 'an admin'}</span>${detailText(r.details)}</span><span class="when" title="${fmtDate(r.at)}">${rel(r.at)}</span></li>`)}</ul>`.s : empty('No admin actions recorded for this record.').s;
 }
-export const actionKind = a => ['signup', 'signin', 'report', 'feedback'].includes(a) ? a : a?.startsWith('note') ? 'note' : a?.startsWith('tag') ? 'tag' : a?.startsWith('user') ? 'user' : a?.startsWith('admin') ? 'admins' : a?.startsWith('venue') ? 'venues' : a?.startsWith('feed') ? 'feeds' : a?.startsWith('message') ? 'message' : a?.startsWith('config') ? 'controls' : a?.startsWith('report') ? 'report' : 'dot';
+// The first matching prefix wins, so feedback_* has to come before feed_*.
+const KIND_ICONS = [['note', 'note'], ['tag', 'tag'], ['user', 'user'], ['admin', 'admins'], ['venue', 'venues'], ['feedback', 'feedback'], ['feed', 'feeds'], ['message', 'message'], ['config', 'controls'], ['report', 'reports'], ['client_errors', 'bug'], ['data_region', 'map']];
+export const actionKind = a => ['signup', 'signin'].includes(a) ? a : KIND_ICONS.find(([prefix]) => a?.startsWith(prefix))?.[1] || 'dot';
 export const actionIcon = a => { const k = actionKind(a); return html`<span class="ico tone-${k}">${icon(k)}</span>`; };
 export const actionText = a => ({
   signup: 'Signed up', signin: 'Signed in', report: 'Reported', feedback: 'Sent feedback',

@@ -1,6 +1,6 @@
 // Who can open Tower, with what role, and who gets the daily digest.
 'use strict';
-import { html, raw, qs, qsa, fmtDate, fmtNum, rel, href, table, badge, upgradeCard, debounce, empty } from '../util.js';
+import { html, raw, qs, qsa, stamp, fmtNum, rel, href, table, badge, upgradeCard, debounce, empty, cap } from '../util.js';
 import * as api from '../api.js';
 import { state } from '../app.js';
 
@@ -10,18 +10,17 @@ const roleSelect = (value, data) => html`<select ${data === 'newrole' ? html`dat
 
 export default async function admins(ctx) {
   const owner = state.role === 'owner';
-  ctx.el.innerHTML = html`<div class="grid two">
-    <section class="card"><div class="card-head"><h2>Admins</h2><span class="muted small">Roles are enforced by the database</span></div><div data-list><p class="loading">Loading…</p></div>
-      <dl class="kv" style="margin-top:14px">${ROLES.map(([, l, d]) => html`<dt>${l}</dt><dd class="muted small">${d}</dd>`)}</dl></section>
-    <div class="stack">
+  ctx.el.innerHTML = html`<section class="card"><div class="card-head"><h2>Admins</h2><span class="muted small">Roles are enforced by the database</span></div><div data-list><p class="loading">Loading…</p></div>
+      <dl class="kv">${ROLES.map(([, l, d]) => html`<dt>${l}</dt><dd class="muted small">${d}</dd>`)}</dl></section>
+    <div class="grid two">
       ${owner ? html`<section class="card"><h2>Add an admin</h2><p class="muted small">The person must have signed in to Kova Maps or Tower once. Search by email, choose a role, grant.</p>
-        <div class="form-grid" style="margin-top:10px"><label>Find account<input data-find type="search" placeholder="Start typing an email…" autocomplete="off"></label><label>Role${roleSelect('viewer', 'newrole')}</label></div><div data-matches style="margin-top:10px"></div></section>` : ''}
-      <section class="card"><div class="card-head"><h2>Daily digest</h2><label class="inline" style="margin:0"><input type="checkbox" data-digest> Email me</label></div>
-        <p class="muted small" style="margin-top:-4px">A morning email with sign-ups, reports, new feedback and admin actions from the last 24 hours. Preview of what it would say right now:</p>
+        <div class="form-grid"><label>Find account<input data-find type="search" placeholder="Start typing an email…" autocomplete="off"></label><label>Role${roleSelect('viewer', 'newrole')}</label></div><div data-matches></div></section>` : ''}
+      <section class="card"><div class="card-head"><h2>Daily digest</h2><label class="inline"><input type="checkbox" data-digest> Email me</label></div>
+        <p class="muted small">A morning email with sign-ups, reports, new feedback and admin actions from the last 24 hours. Preview of what it would say right now:</p>
         <div data-preview><p class="loading">Loading…</p></div>
-        <h3 class="eyebrow" style="margin-top:16px">Recent sends</h3><div data-runs><p class="loading">Loading…</p></div>
-        <p class="muted small" style="margin:8px 0 0">Sent daily at 13:00 UTC through Resend, only on days something happened. Until kovamaps.com is verified in Resend, mail only reaches the address that owns the Resend account.</p></section>
-    </div></div>`.s;
+        <h3>Recent sends</h3><div data-runs><p class="loading">Loading…</p></div>
+        <p class="footnote">Sent daily at 13:00 UTC through Resend, only on days something happened. Until kovamaps.com is verified in Resend, mail only reaches the address that owns the Resend account.</p></section>
+    </div>`.s;
   const list = qs('[data-list]', ctx.el);
   async function load() {
     let rows, factors;
@@ -36,14 +35,14 @@ export default async function admins(ctx) {
       if (!fs.length) return html`<span class="muted small">None</span>`;
       const mine = a.user_id === ctx.user.id;
       const approver = f => f.approved_by ? html` <span class="muted">by ${emailOf(f.approved_by)}</span>` : '';
-      return html`${fs.map(f => html`<div class="small">${f.friendly_name || 'Authenticator'} <span class="muted">added ${fmtDate(f.created_at)}</span> ${f.approved ? html`${badge('Approved', 'ok')}${approver(f)}${f.confirmed === false ? html` ${badge('Unconfirmed', 'tone-seen')}` : ''}` : badge('Waiting for approval', 'danger')}${owner && (!f.approved || (f.confirmed === false && state.mfa?.required)) ? html` <button type="button" class="sm" data-approve="${f.factor_id}" data-email="${a.email || a.user_id}" data-mine="${mine ? '1' : ''}">${f.approved ? 'Approve again' : 'Approve'}</button>` : ''}${owner && !mine ? html` <button type="button" class="sm ghost" data-reject="${f.factor_id}" data-email="${a.email || a.user_id}">Remove</button>` : ''}</div>`)}`;
+      return html`${fs.map(f => html`<div class="small">${f.friendly_name || 'Authenticator'} <span class="muted">added ${stamp(f.created_at)}</span> ${f.approved ? html`${badge('Approved', 'ok')}${approver(f)}${f.confirmed === false ? html` ${badge('Unconfirmed', 'tone-seen')}` : ''}` : badge('Waiting for approval', 'danger')}${owner && (!f.approved || (f.confirmed === false && state.mfa?.required)) ? html` <button type="button" class="sm" data-approve="${f.factor_id}" data-email="${a.email || a.user_id}" data-mine="${mine ? '1' : ''}">${f.approved ? 'Approve again' : 'Approve'}</button>` : ''}${owner && !mine ? html` <button type="button" class="sm ghost" data-reject="${f.factor_id}" data-email="${a.email || a.user_id}">Remove</button>` : ''}</div>`)}`;
     };
     const me = rows.find(a => a.user_id === ctx.user.id);
     const dg = qs('[data-digest]', ctx.el); if (me && 'digest' in me) dg.checked = !!me.digest; else dg.disabled = true;
     dg.onchange = async () => { try { await api.setDigest(dg.checked); ctx.notice(dg.checked ? 'You will get the daily digest.' : 'Digest turned off.'); } catch (e) { dg.checked = !dg.checked; ctx.fail(e); } };
     list.innerHTML = table(['Admin', 'Role', 'Two-factor', 'Last sign-in', ''], rows.map(a => [
-      html`<a href="${href('/users/' + a.user_id)}">${a.email || a.user_id}</a>${a.user_id === ctx.user.id ? html` ${badge('You')}` : ''}<br><span class="muted small">added ${fmtDate(a.added_at)}</span>`,
-      a.role ? (owner && a.user_id !== ctx.user.id ? roleSelect(a.role, a.user_id) : badge(a.role, a.role === 'owner' ? 'accent' : '')) : '—',
+      html`<a class="row-link" href="${href('/users/' + a.user_id)}">${a.email || a.user_id}</a>${a.user_id === ctx.user.id ? html` ${badge('You')}` : ''}<br><span class="muted small">added ${stamp(a.added_at)}</span>`,
+      a.role ? (owner && a.user_id !== ctx.user.id ? roleSelect(a.role, a.user_id) : badge(cap(a.role), a.role === 'owner' ? 'accent' : '')) : '—',
       mfaCell(a),
       a.last_sign_in_at ? rel(a.last_sign_in_at) : 'Never',
       owner && a.user_id !== ctx.user.id ? html`<button type="button" class="sm danger" data-revoke="${a.user_id}" data-email="${a.email || a.user_id}">Revoke</button>` : '',
@@ -59,14 +58,14 @@ export default async function admins(ctx) {
     try {
       const res = await api.search(q); if (!ctx.alive() || find.value.trim() !== q) return;
       const users = res.users || [];
-      matches.innerHTML = users.length ? table(['Account', 'Last sign-in', ''], users.map(u => [html`${u.display_name ? html`<strong>${u.display_name}</strong><br>` : ''}${u.email || u.user_id}`, u.last_sign_in_at ? rel(u.last_sign_in_at) : 'Never', html`<button type="button" class="sm primary" data-grant="${u.user_id}" data-email="${u.email || u.user_id}">Grant</button>`])).s : empty('No accounts match.').s;
+      matches.innerHTML = users.length ? table(['Account', 'Last sign-in', ''], users.map(u => [html`${u.display_name ? html`<strong>${u.display_name}</strong><br>` : ''}${u.email || u.user_id}`, u.last_sign_in_at ? rel(u.last_sign_in_at) : 'Never', html`<button type="button" class="sm primary" data-grant="${u.user_id}" data-email="${u.email || u.user_id}">Grant</button>`]), { stack: true }).s : empty('No accounts match.').s;
       qsa('[data-grant]', matches).forEach(b => b.onclick = async () => { const role = qs('[data-newrole]', ctx.el).value; if (!confirm(`Give ${b.dataset.email} ${role} access to Tower?`)) return; b.disabled = true; try { await api.grantAdmin(b.dataset.grant, role); ctx.notice('Admin access granted.'); find.value = ''; matches.innerHTML = ''; await ctx.refreshStats(); await load(); } catch (err) { ctx.fail(err); b.disabled = false; } });
     } catch (e) { if (ctx.alive()) matches.innerHTML = e.needsUpgrade ? upgradeCard() : html`<p class="muted">${e.message}</p>`.s; }
   }, 300);
   const preview = qs('[data-preview]', ctx.el);
   (async () => {
     try { const d = await api.digest(); if (!ctx.alive()) return;
-      preview.innerHTML = html`<dl class="kv"><dt>New sign-ups</dt><dd>${fmtNum(d.signups)}</dd><dt>Active users</dt><dd>${fmtNum(d.active_users)} of ${fmtNum(d.total_users)}</dd><dt>Traffic reports</dt><dd>${fmtNum(d.reports)}</dd><dt>New feedback</dt><dd>${fmtNum(d.feedback)} <span class="muted small">(${fmtNum(d.feedback_new_total)} untriaged in total)</span></dd><dt>Admin actions</dt><dd>${fmtNum(d.admin_actions)}</dd><dt>Recipients</dt><dd class="small">${(d.recipients || []).join(', ') || 'nobody opted in'}</dd></dl>`.s;
+      preview.innerHTML = html`<dl class="kv"><dt>New sign-ups</dt><dd><span class="mono">${fmtNum(d.signups)}</span></dd><dt>Active users</dt><dd><span class="mono">${fmtNum(d.active_users)} of ${fmtNum(d.total_users)}</span></dd><dt>Traffic reports</dt><dd><span class="mono">${fmtNum(d.reports)}</span></dd><dt>New feedback</dt><dd><span class="mono">${fmtNum(d.feedback)}</span> <span class="muted small">(${fmtNum(d.feedback_new_total)} untriaged in total)</span></dd><dt>Admin actions</dt><dd><span class="mono">${fmtNum(d.admin_actions)}</span></dd><dt>Recipients</dt><dd class="small">${(d.recipients || []).join(', ') || 'nobody opted in'}</dd></dl>`.s;
     } catch (e) { if (ctx.alive()) preview.innerHTML = e.needsUpgrade ? '<p class="muted small">Needs <code>supabase/migrations/0005_messages_roles.sql</code>.</p>' : html`<p class="muted small">${e.message}</p>`.s; }
   })();
   api.digestRuns().then(runs => { const host = qs('[data-runs]', ctx.el); if (!host || !ctx.alive()) return;

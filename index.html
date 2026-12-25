@@ -5,7 +5,7 @@
 <!-- No inline scripts or handlers; scripts only from this origin (supabase-js is vendored). style-src keeps
      'unsafe-inline' for the style="" attributes pages render. frame-ancestors cannot be set from a meta tag:
      Tower should also be served with Content-Security-Policy: frame-ancestors 'none' where the host allows it. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: https://*.googleusercontent.com https://fbumdslhguoytlhlrkyr.supabase.co; connect-src 'self' https://fbumdslhguoytlhlrkyr.supabase.co wss://fbumdslhguoytlhlrkyr.supabase.co https://api.github.com https://kovamaps.com https://app.kovamaps.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'self'; object-src 'none'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: https://*.googleusercontent.com https://tile.openstreetmap.org https://basemap.nationalmap.gov https://fbumdslhguoytlhlrkyr.supabase.co; connect-src 'self' https://fbumdslhguoytlhlrkyr.supabase.co wss://fbumdslhguoytlhlrkyr.supabase.co https://api.github.com https://kovamaps.com https://app.kovamaps.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'self'; object-src 'none'; upgrade-insecure-requests">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex, nofollow">
@@ -39,8 +39,8 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Tower">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0d1117" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f7f8f9" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0d0f12" media="(prefers-color-scheme: dark)">
 <link rel="preconnect" href="https://fbumdslhguoytlhlrkyr.supabase.co" crossorigin>
 <link rel="modulepreload" href="./js/app.js">
 <link rel="modulepreload" href="./js/util.js">
@@ -49,9 +49,8 @@
 <link rel="modulepreload" href="./js/records.js">
 <link rel="modulepreload" href="./js/auth-url.js">
 <link rel="modulepreload" href="./js/mfa.js">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=optional">
+<link rel="preload" href="./fonts/geist-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="./fonts/geist-mono-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="./styles.css">
 <script src="./js/theme-boot.js"></script>
 <script defer src="./vendor/supabase-js-2.49.1/supabase.js" integrity="sha384-tuevtT+97g9yLeuT/m52ejUJbc0hzsN6MPLiQEccySreiGjrcgk2tMBJR7/l6HGM"></script>
@@ -70,7 +69,7 @@
     <div class="sidebar-foot">
       <p class="muted small" id="signed-in"></p>
       <button id="signout" type="button" class="ghost" data-tooltip="Sign out"><span class="sidebar-label">Sign out</span></button>
-      <p class="muted small" id="tower-version" style="margin:6px 0 0"></p>
+      <p class="muted small" id="tower-version"></p>
     </div>
   </aside>
   <div id="scrim" aria-hidden="true" hidden></div>
@@ -79,7 +78,7 @@
     <header id="topbar">
       <button id="menu" type="button" class="icon" aria-label="Collapse sidebar" aria-controls="sidebar" aria-expanded="true" aria-keyshortcuts="Alt+Shift+M"></button>
       <h1 id="page-title">Kova Tower</h1>
-      <form id="search-form" role="search"><input id="search" type="search" placeholder="Search users, feedback, venues…" aria-label="Search everything" autocomplete="off"></form>
+      <form id="search-form" role="search"><input id="search" type="search" placeholder="Search users, feedback, venues…" aria-label="Search everything" autocomplete="off"><kbd aria-hidden="true">/</kbd></form>
       <button id="refresh" type="button" class="icon" aria-label="Refresh"></button>
       <button id="theme" type="button" class="icon" aria-label="Toggle dark mode"></button>
     </header>

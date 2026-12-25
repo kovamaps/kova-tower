@@ -2,7 +2,7 @@
 // that are off, and every counted build seen in the last 7 days with the car-screen switch it reads,
 // so a switch that reaches a known-bad build stands out before anyone has to go looking.
 'use strict';
-import { html, raw, fmtNum, rel, href, badge, versionLess, announcementLive, announcementReach, installCohort, readersOf } from './util.js';
+import { html, raw, fmtNum, rel, href, badge, table, versionLess, announcementLive, announcementReach, installCohort, readersOf } from './util.js';
 import * as api from './api.js';
 
 const PLATFORM = { ios: 'iOS', android: 'Android', web: 'Web' };
@@ -17,7 +17,7 @@ const buildNum = b => /^\d+$/.test(b || '') ? +b : -1;
 export async function liveStatusCard() {
   let cfg, rows;
   try { [cfg, rows] = await Promise.all([api.config(), api.liveBuilds()]); }
-  catch (e) { return html`<section class="card live"><div class="card-head"><h2>Live status</h2></div><p class="alert alert-warn" style="margin:0">Live status unavailable: ${e.needsUpgrade ? 'apply supabase/migrations/0021_b73_trees.sql' : e.message}. Check App controls directly.</p></section>`; }
+  catch (e) { return html`<section class="card live"><div class="card-head"><h2>Live status</h2></div><p class="alert alert-warn">Live status unavailable: ${e.needsUpgrade ? 'apply supabase/migrations/0021_b73_trees.sql' : e.message}. Check App controls directly.</p></section>`; }
   const conf = Object.fromEntries(cfg.map(r => [r.key, r.value]));
   const features = conf.features || {}, overrides = conf.platform_overrides || {};
   const on = (platform, key) => features[key] !== false && overrides[platform]?.features?.[key] !== false;
@@ -81,12 +81,8 @@ export async function liveStatusCard() {
     const confirmed = g.keys.has('features.' + car.key);
     return html`<code>${car.key}</code>${confirmed ? '' : html`<span class="muted small"> (by build)</span>`} ${live ? badge(car.bad ? 'On · crashes' : 'On', car.bad ? 'danger' : 'ok') : badge('Off', car.bad ? 'ok' : 'tone-seen')}${others.length ? html`<br><span class="muted small">telemetry also reports ${others.join(', ')}</span>` : ''}`;
   };
-  const body = rows.map(g => html`<tr>
-      <td><span class="plat plat-${g.platform}">${PLATFORM[g.platform] || g.platform}</span></td>
-      <td><strong>${g.version}</strong> <span class="muted">· ${g.build}</span></td>
-      <td>${fmtNum(g.n)}${g.beta ? html` <span class="muted small">(${g.beta} beta)</span>` : ''}</td>
-      <td>${carCell(g)}</td>
-      <td class="muted small">${rel(g.last)}</td></tr>`);
+  const body = rows.map(g => [html`<strong>${PLATFORM[g.platform] || g.platform}</strong>`, g.version, g.build,
+    html`${fmtNum(g.n)}${g.beta ? html` <span class="muted">(${g.beta} beta)</span>` : ''}`, carCell(g), rel(g.last)]);
 
   if (risky.length) {
     const n = risky.reduce((a, g) => a + +g.n, 0);
@@ -94,9 +90,9 @@ export async function liveStatusCard() {
   }
   const pill = ([tone, text]) => html`<li class="alert alert-${tone}">${text}</li>`;
   return html`<section class="card live">
-    <div class="card-head"><div><h2>Live status</h2><p class="muted small" style="margin:2px 0 0">Counted installs seen in the last 7 days, and the switches they obey</p></div>
+    <div class="card-head"><div><h2>Live status</h2><p class="muted small">Counted installs seen in the last 7 days, and the switches they obey</p></div>
       <a class="small" href="${href('/controls')}">App controls</a></div>
-    ${alerts.length ? html`<ul class="alerts">${alerts.map(pill)}</ul>` : html`<p class="all-clear"><span class="dot"></span>All systems normal · no maintenance, every switch on</p>`}
-    ${rows.length ? html`<div class="scroll"><table><thead><tr><th>App</th><th>Version · build</th><th>Installs</th><th>Car screen</th><th>Last seen</th></tr></thead><tbody>${body}</tbody></table></div>` : html`<p class="muted">No counted installs this week.</p>`}
+    ${alerts.length ? html`<ul class="alerts">${alerts.map(pill)}</ul>` : html`<p class="all-clear"><span class="dot"></span>All systems normal: no maintenance, every switch on</p>`}
+    ${rows.length ? table(['App', 'Version', 'Build', 'Installs', 'Car screen', 'Last seen'], body) : html`<p class="muted">No counted installs this week.</p>`}
   </section>`;
 }

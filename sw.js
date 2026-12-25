@@ -1,8 +1,9 @@
 // Tower service worker: makes the home-screen app open instantly and show the last loaded shell offline.
 // Same-origin files only, network first (so a deploy shows up on the next open), cache as fallback.
 // Supabase and other cross-origin requests are never touched, so data is always live.
-const CACHE = 'tower-shell-v4'; // bump when SHELL changes
+const CACHE = 'tower-shell-v5'; // bump when SHELL changes
 const SHELL = ['./', './index.html', './styles.css', './config.js', './manifest.webmanifest', './icons/icon-192.png',
+  './fonts/geist-latin-wght-normal.woff2', './fonts/geist-latin-ext-wght-normal.woff2', './fonts/geist-mono-latin-wght-normal.woff2',
   './js/theme-boot.js', './js/sidebar.js', './vendor/supabase-js-2.49.1/supabase.js'];
 
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
