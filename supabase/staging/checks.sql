@@ -91,11 +91,14 @@ checks(name, ok, detail) as (
     union all
     -- A reviewed signature that does not resolve here (renamed, dropped or a changed argument list) is
     -- reported by name rather than silently left out of the comparison below. 0028's heatmap and hourly check-in may be
-    -- absent only while 0028 itself is (its table missing): a rehearsal of 0027 alone.
+    -- absent only while 0028 itself is (its table missing): a rehearsal of 0027 alone. Likewise 0031's config
+    -- rollback while 0031 is not applied (no app_config_revisions).
     select 'every reviewed API signature exists', not exists (select 1 from kova_private.api_grants() g where to_regprocedure(g.sig) is null
-                   and not (g.sig in ('public.admin_usage_heatmap(integer,text)', 'public.report_client_hour(uuid,text,text,text,text,text,text[],integer)') and to_regclass('kova_private.app_client_hours') is null)),
+                   and not (g.sig in ('public.admin_usage_heatmap(integer,text)', 'public.report_client_hour(uuid,text,text,text,text,text,text[],integer)') and to_regclass('kova_private.app_client_hours') is null)
+                   and not (g.sig = 'public.admin_config_rollback(bigint,text,bigint)' and to_regclass('public.app_config_revisions') is null)),
            (select string_agg(g.sig, ', ') from kova_private.api_grants() g where to_regprocedure(g.sig) is null
-                   and not (g.sig in ('public.admin_usage_heatmap(integer,text)', 'public.report_client_hour(uuid,text,text,text,text,text,text[],integer)') and to_regclass('kova_private.app_client_hours') is null))
+                   and not (g.sig in ('public.admin_usage_heatmap(integer,text)', 'public.report_client_hour(uuid,text,text,text,text,text,text[],integer)') and to_regclass('kova_private.app_client_hours') is null)
+                   and not (g.sig = 'public.admin_config_rollback(bigint,text,bigint)' and to_regclass('public.app_config_revisions') is null))
     union all
     select 'nothing in the API schemas is waiting for review', not exists (select 1 from kova_private.unreviewed_routines()),
            (select string_agg(routine, ', ') from kova_private.unreviewed_routines())

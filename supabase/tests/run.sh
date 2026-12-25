@@ -26,6 +26,16 @@
 # until the rollback block, which checks the 0027 rollback refuses, rolls 0030 back (0027's view again, byte for
 # byte), re-applies it and rolls it back before 0027's. In tower_then_ios: 0030, then the full iOS schema over it,
 # its tests and the 0027 tests, then its rollback before 0027's.
+# 0031 (Config v2) after the 0030 re-apply: v1 rows and app_config's grants and policies unchanged, its tests (with
+# the shared shape cases of fixtures/config_v2_cases.json), the two-session build-gate race, a re-run that keeps
+# edited rows, the non-superuser probe,
+# 0027 re-run over it (rollback RPC still granted, nothing reported) and 0030 again, the tests again; its rollback
+# refusing while a v2 row is in use, then discarding on request, re-runnable, and a re-apply; rolled back again
+# before 0027's rollback.
+#
+#   ONLY_0031=1 supabase/tests/run.sh   # targeted: stand-ins, every migration up to 0026b, 0027, 0030, then the
+#                                       # 0031 block only (its own race included; skips the iOS-schema databases
+#                                       # and the 0027 races)
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 repo="$(cd "$here/../.." && pwd)"
@@ -50,8 +60,8 @@ before_0027() {
     run "base schema" "$here/fixtures/base_schema.sql"
     # C-locale order, so 0026_cameras_google_b83 runs before 0026b_ios_b79_tiles whatever the caller's locale.
     while IFS= read -r f; do
-        # 0027 and everything after it (0028 needs 0027; 0029 runs after 0028) are applied by the steps below.
-        case "$f" in *_rollback.sql|*/0027_*|*/0028_*|*/0029_*|*/0030_*) continue ;; esac
+        # 0027 and everything after it (0028 needs 0027; 0029 runs after 0028; 0031 needs 0027) are applied by the steps below.
+        case "$f" in *_rollback.sql|*/0027_*|*/0028_*|*/0029_*|*/0030_*|*/0031_*) continue ;; esac
         run "$(basename "$f")" "$f"
         case "$f" in */0020_*) run "enforcement_cameras (iOS import schema)" "$here/fixtures/after_0020_cameras.sql" ;; esac
     done < <(find "$repo/supabase/migrations" -maxdepth 1 -name '*.sql' | LC_ALL=C sort)
@@ -94,7 +104,91 @@ rollback_check() { # $1 label prefix
     run_quiet_notices "$1: rollback checks" "$here/0027_rollback_test.sql"
 }
 
+# 0031: app_config before and after, its tests, re-runs, 0027 over it, its rollback (refused while in use, then
+# discarded on request) and a re-apply. Leaves 0031 applied.
+v2_rows="'rules_v2', 'endpoints', 'min_build', 'latest_build'"
+v1_state() { q1 "select md5(string_agg(key || '=' || value::text || '|' || coalesce(description, '') || '|' || updated_at::text || '|' || coalesce(updated_by::text, ''), ',' order by key))
+                   from public.app_config where key not in ($v2_rows)"; }
+app_config_acl() { q1 "select coalesce(c.relacl::text, '') || ' ' || (select string_agg(attname || ':' || coalesce(attacl::text, ''), ',' order by attnum) from pg_attribute where attrelid = c.oid and attnum > 0 and not attisdropped)
+                        || ' ' || (select string_agg(policyname || ':' || cmd || ':' || array_to_string(roles, '/') || ':' || coalesce(qual, '') || ':' || coalesce(with_check, ''), ',' order by policyname) from pg_policies where schemaname = 'public' and tablename = 'app_config')
+                        || ' ' || (select string_agg(tgname || ':' || tgfoid::regproc::text || ':' || tgtype, ',' order by tgname) from pg_trigger where tgrelid = c.oid and not tgisinternal and tgname not in ('app_config_v2_check', 'app_config_revision'))
+                      from pg_class c where c.oid = 'public.app_config'::regclass"; }
+gone_0031() { q1 "select to_regclass('public.app_config_revisions') is null and to_regprocedure('public.admin_config_rollback(bigint,text,bigint)') is null
+                   and not exists (select 1 from pg_trigger where tgrelid = 'public.app_config'::regclass and tgname in ('app_config_v2_check', 'app_config_revision'))
+                   and not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'kova_private'
+                                    and (p.proname like 'config_v2_%' or p.proname in ('app_config_revision', 'app_config_revisions_append_only', 'app_config_v2_check', 'app_config_v2_error', 'app_config_build_pair_error')))
+                   and not exists (select 1 from public.app_config where key in ($v2_rows))"; }
+block_0031() {
+    local v1 acl revs
+    export KOVA_V2_CASES; KOVA_V2_CASES="$(cat "$here/fixtures/config_v2_cases.json")"
+    v1="$(v1_state)"; acl="$(app_config_acl)"
+    run_quiet_notices "0031 (Config v2)" "$repo/supabase/migrations/0031_app_config_v2.sql"
+    [ "$(v1_state)" = "$v1" ] && [ "$(app_config_acl)" = "$acl" ] || { echo "FAIL: 0031 changed a v1 row or app_config's grants, policies or triggers"; exit 1; }
+    [ "$(q1 "select count(*) from public.app_config_revisions where key in ($v2_rows) and op = 'added' and changed_by is null")" = 4 ] \
+        || { echo "FAIL: 0031's seeded rows are not each recorded as added"; exit 1; }
+    echo "ok - 0031 adds the four v2 rows (recorded in the history) and leaves every v1 row, grant, policy and trigger exactly as it was"
+    run_quiet_notices "0031 tests" "$here/0031_app_config_v2_test.sql"
+    echo "== build gates saved at once (two sessions)"
+    bash "$here/0031_build_gate_race_test.sh"
+    # Re-running keeps rows someone edited (insert-if-absent) and writes no history.
+    # Build gates and an endpoint set too: the seed must not be checked against them (a BEFORE INSERT trigger runs
+    # even for rows ON CONFLICT skips).
+    q1 "update public.app_config set value = '{\"schema\": 1, \"rules\": [{\"key\": \"enable.google_proxy_fallback\", \"value\": true}]}' where key = 'rules_v2';
+        update public.app_config set value = '{\"google_proxy\": \"https://fbumdslhguoytlhlrkyr.supabase.co/functions/v1/google-v2\"}' where key = 'endpoints';
+        update public.app_config set value = '{\"ios\": 92, \"android\": 6}' where key = 'latest_build';
+        update public.app_config set value = '{\"ios\": 85, \"android\": 5}' where key = 'min_build';" >/dev/null
+    revs="$(q1 "select count(*) from public.app_config_revisions")"
+    run_quiet_notices "0031 (second run)" "$repo/supabase/migrations/0031_app_config_v2.sql"
+    [ "$(q1 "select value->'rules'->0->>'key' from public.app_config where key = 'rules_v2'")" = enable.google_proxy_fallback ] \
+      && [ "$(q1 "select string_agg(key || '=' || value::text, ' ' order by key) from public.app_config where key in ('min_build', 'latest_build', 'endpoints')")" \
+           = 'endpoints={"google_proxy": "https://fbumdslhguoytlhlrkyr.supabase.co/functions/v1/google-v2"} latest_build={"ios": 92, "android": 6} min_build={"ios": 85, "android": 5}' ] \
+      && [ "$(q1 "select count(*) from public.app_config_revisions")" = "$revs" ] && [ "$(v1_state)" = "$v1" ] \
+        || { echo "FAIL: re-running 0031 changed an existing row or wrote history"; exit 1; }
+    echo "ok - re-running 0031 keeps edited v2 rows (rules, an endpoint, build gates) and writes no history"
+    # Inert gates again for what follows (minimum first).
+    q1 "update public.app_config set value = '{\"ios\": null, \"android\": null}' where key = 'min_build';
+        update public.app_config set value = '{\"ios\": null, \"android\": null}' where key = 'latest_build';
+        update public.app_config set value = '{}' where key = 'endpoints';" >/dev/null
+    hosted_role "0031"
+    # 0027 re-run over 0031: the rollback RPC stays granted (0027's reviewed list names it) and nothing is reported.
+    run_quiet_notices "0027 over 0031" "$repo/supabase/migrations/0027_security_hardening.sql"
+    if grep -qE 'admin_config_rollback|app_config_v2|config_v2_' "$work/out"; then cat "$work/out"; echo "FAIL: 0027 re-run over 0031 reported a 0031 routine"; exit 1; fi
+    [ "$(q1 "select has_function_privilege('authenticated', 'public.admin_config_rollback(bigint,text,bigint)', 'execute') and not has_function_privilege('anon', 'public.admin_config_rollback(bigint,text,bigint)', 'execute')")" = t ] \
+        || { echo "FAIL: 0027 re-run over 0031 changed the rollback RPC's grants"; exit 1; }
+    echo "ok - 0027 re-run over 0031 keeps the rollback RPC granted to authenticated only and reports nothing"
+    run_quiet_notices "0030 (after 0027 re-ran over 0031)" "$repo/supabase/migrations/0030_traffic_reporter_count.sql"
+    run_quiet_notices "0031 tests (after 0027 and 0030 re-ran)" "$here/0031_app_config_v2_test.sql"
+    # The rollback refuses while a v2 row is in use (rules_v2 has a rule) and changes nothing.
+    prep "$repo/supabase/rollback/0031_app_config_v2_rollback.sql"
+    if psql -X -q -v ON_ERROR_STOP=1 -f "$work/current.sql" >"$work/out" 2>&1; then echo "FAIL: the 0031 rollback ran with a v2 rule in use"; exit 1; fi
+    grep -q "Config v2 rows still in use: rules_v2" "$work/out" || { cat "$work/out"; echo "FAIL: the 0031 rollback failed for another reason"; exit 1; }
+    [ "$(q1 "select to_regclass('public.app_config_revisions') is not null and exists (select 1 from public.app_config where key = 'rules_v2')")" = t ] \
+        || { echo "FAIL: the refused 0031 rollback changed something"; exit 1; }
+    echo "ok - the 0031 rollback refuses while a v2 row is in use and changes nothing"
+    echo "== 0031 rollback (discarding on request)"
+    PGOPTIONS='-c client_min_messages=warning -c kova.rollback_0031_discard=on' psql -X -q -v ON_ERROR_STOP=1 -f "$work/current.sql" >"$work/out" 2>&1 || { cat "$work/out"; exit 1; }
+    grep -q "Discarding Config v2 rows still in use: rules_v2" "$work/out" || { cat "$work/out"; echo "FAIL: the discarding 0031 rollback did not name what it discarded"; exit 1; }
+    [ "$(gone_0031)" = t ] && [ "$(v1_state)" = "$v1" ] && [ "$(app_config_acl)" = "$acl" ] \
+        || { echo "FAIL: the 0031 rollback left something behind or changed a v1 row, grant, policy or trigger"; exit 1; }
+    run_quiet_notices "0031 rollback (second run)" "$repo/supabase/rollback/0031_app_config_v2_rollback.sql"
+    echo "ok - the 0031 rollback removes everything 0031 added, leaves v1 exactly as it was, and re-runs"
+    run_quiet_notices "0031 (after its rollback)" "$repo/supabase/migrations/0031_app_config_v2.sql"
+    run_quiet_notices "0031 tests (after its rollback and a re-apply)" "$here/0031_app_config_v2_test.sql"
+    # Inert v2 rows do not hold the rollback up.
+    [ "$(q1 "select count(*) from public.app_config where key in ($v2_rows)")" = 4 ] || { echo "FAIL: 0031 re-applied without its rows"; exit 1; }
+}
+
 before_0027
+if [ -n "${ONLY_0031:-}" ]; then
+    run_quiet_notices "0027" "$repo/supabase/migrations/0027_security_hardening.sql"
+    run_quiet_notices "0030" "$repo/supabase/migrations/0030_traffic_reporter_count.sql"
+    block_0031
+    run_quiet_notices "0031 rollback (inert rows)" "$repo/supabase/rollback/0031_app_config_v2_rollback.sql"
+    [ "$(gone_0031)" = t ] || { echo "FAIL: the 0031 rollback over inert rows left something behind"; exit 1; }
+    echo "ok - with inert v2 rows the 0031 rollback runs without the discard setting"
+    echo "0031 database tests passed (ONLY_0031: the rest of the suite was skipped)."
+    exit 0
+fi
 # Sync order 1: the iOS schema (newest-wins, version) is already there when 0027 lands, in a database of its
 # own (made here, once the main run has created the cluster's roles).
 createdb ios_first
@@ -279,6 +373,9 @@ run_quiet_notices "sync contract: iOS schema and the old clamp, then 0027" "$her
 run_quiet_notices "0030 (after the later 0027 re-runs)" "$repo/supabase/migrations/0030_traffic_reporter_count.sql"
 [ "$(view_state)" = "$view_0030" ] || { echo "FAIL: 0030 after the later 0027 re-runs differs from the first apply"; exit 1; }
 run_quiet_notices "0030 tests (0027 re-runs, iOS sync schema, old clamp, then 0030)" "$here/0030_reporter_count_test.sql"
+# 0031 (Config v2) on top; rolled back again before 0027's rollback below.
+block_0031
+[ "$(view_state)" = "$view_0030" ] || { echo "FAIL: the 0031 block (0027 and 0030 re-runs) changed the traffic view"; exit 1; }
 if [ -f "$repo/supabase/rollback/0027_security_hardening_rollback.sql" ]; then
     # 0027's rollback refuses while 0030 is applied (0008's view cannot drop reporter_count) and changes nothing.
     prep "$repo/supabase/rollback/0027_security_hardening_rollback.sql"
@@ -299,6 +396,8 @@ if [ -f "$repo/supabase/rollback/0027_security_hardening_rollback.sql" ]; then
     [ "$(view_state)" = "$view_0030" ] || { echo "FAIL: 0030 re-applied over its rollback differs from the first apply"; exit 1; }
     run_quiet_notices "0030 tests (after its rollback and a re-apply)" "$here/0030_reporter_count_test.sql"
     run_quiet_notices "0030 rollback (before 0027's)" "$repo/supabase/rollback/0030_traffic_reporter_count_rollback.sql"
+    run_quiet_notices "0031 rollback (before 0027's)" "$repo/supabase/rollback/0031_app_config_v2_rollback.sql"
+    [ "$(gone_0031)" = t ] || { echo "FAIL: the 0031 rollback left something behind"; exit 1; }
     run_quiet_notices "0027 rollback" "$repo/supabase/rollback/0027_security_hardening_rollback.sql"
     run_quiet_notices "rollback checks" "$here/0027_rollback_test.sql"
     run "approvals as an earlier 0027 revision left them" "$here/fixtures/earlier_0027_mfa_approvals.sql"

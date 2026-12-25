@@ -1,0 +1,5189 @@
+{
+ "about": "Config v2 shape cases (docs/app-controls-contract.md, section 1b). Run through kova_private.app_config_v2_error by supabase/tests/0031_app_config_v2_test.sql and through v2Error in js/config-v2.js by tests/config-v2.test.mjs; both must agree with \"valid\". \"previous\", where given, is the value being replaced.",
+ "features": {
+  "carplay": true,
+  "transit": true
+ },
+ "cases": [
+  {
+   "key": "rules_v2",
+   "value": {
+    "schema": 1,
+    "rules": []
+   },
+   "valid": true,
+   "note": "the seeded value: no rules"
+  },
+  {
+   "key": "rules_v2",
+   "value": {
+    "schema": 1,
+    "rules": [
+     {
+      "key": "features.carplay",
+      "platform": "ios",
+      "min_build": 88,
+      "max_build": 88,
+      "channel": "production",
+      "value": false,
+      "rollout_percent": 100,
+      "note": "Build 88 crashes in the car"
+     }
+    ]
+   },
+   "valid": true,
+   "note": "every field"
+  },
+  {
+   "key": "rules_v2",
+   "value": {
+    "schema": 1,
+    "rules": [
+     {
+      "key": "enable.google_proxy_fallback",
+      "value": true
+     }
+    ]
+   },
+   "valid": true,
+   "note": "no targeting: every install"
+  },
+  {
+   "key": "rules_v2",
+   "value": {
+    "schema": 1,
+    "rules": [
+     {
+      "key": "enable.steer_confirmed_reports",
+      "platform": "*",
+      "channel": "*",
+      "value": true,
+      "rollout_percent": 0
+     }
+    ]
+   },
+   "valid": true,
+   "note": "wildcards and a 0% rollout"
+  },
+  {
+   "key": "rules_v2",
+   "value": {
+    "schema": 1,
+    "rules": [
+     {
+      "key": "features.transit",
+      "platform": null,
+      "channel": null,
+      "min_build": null,
+      "max_build": null,
+      "rollout_percent": null,
+      "note": null,
+      "value": false
+     }
+    ]
+   },
+   "valid": true,
+   "note": "null optional fields mean absent"
+  },
+  {
+   "key": "rules_v2",
+   "value": {
+    "schema": 1,
+    "rules": [
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "min_build": 0,
+      "value": false
+     }
+    ]
+   },
+   "valid": true,
+   "note": "min_build 0"
+  },
+  {
+   "key": "rules_v2",
+   "value": {
+    "schema": 1,
+    "rules": [
+     {
+      "key": "features.carplay",
+      "platform": "web",
+      "max_build": 2147483647,
+      "value": true
+     }
+    ]
+   },
+   "valid": true,
+   "note": "max_build at the 32-bit limit"
+  },
+  {
+   "key": "rules_v2",
+   "value": {
+    "schema": 1,
+    "rules": [
+     {
+      "key": "features.carplay",
+      "platform": "ios",
+      "min_build": 90,
+      "value": true
+     },
+     {
+      "key": "features.carplay",
+      "platform": "ios",
+      "value": false
+     }
+    ]
+   },
+   "valid": true,
+   "note": "two rules for one key"
+  },
+  {
+   "key": "rules_v2",
+   "value": {
+    "schema": 1,
+    "rules": [
+     {
+      "key": "features.carplay",
+      "value": false,
+      "note": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+     }
+    ]
+   },
+   "valid": true,
+   "note": "note of 200 characters"
+  },
+  {
+   "key": "rules_v2",
+   "value": [],
+   "valid": false,
+   "note": "a bare list"
+  },
+  {
+   "key": "rules_v2",
+   "value": {
+    "rules": []
+   },
+   "valid": false,
+   "note": "no schema"
+  },
+  {
+   "key": "rules_v2",
+   "value": {
+    "schema": 2,
+    "rules": []
+   },
+   "valid": false,
+   "note": "unknown schema"
+  },
+  {
+   "key": "rules_v2",
+   "value": {
+    "schema": "1",
+    "rules": []
+   },
+   "valid": false,
+   "note": "schema as text"
+  },
+  {
+   "key": "rules_v2",
+   "value": {
+    "schema": 1,
+    "rules": [],
+    "extra": true
+   },
+   "valid": false,
+   "note": "unknown top-level field"
+  },
+  {
+   "key": "rules_v2",
+   "value": {
+    "schema": 1,
+    "rules": {}
+   },
+   "valid": false,
+   "note": "rules not a list"
+  },
+  {
+   "key": "rules_v2",
+   "value": {
+    "schema": 1,
+    "rules": [
+     "features.carplay"
+    ]
+   },
+   "valid": false,
+   "note": "a rule that is not an object"
+  },
+  {
+   "key": "rules_v2",
+   "value": {
+    "schema": 1,
+    "rules": [
+     {
+      "key": "features.carplay",
+      "value": false,
+      "min_os": "18"
+     }
+    ]
+   },
+   "valid": false,
+   "note": "unknown rule field"
+  },
+  {
+   "key": "rules_v2",
+   "value": {
+    "schema": 1,
+    "rules": [
+     {
+      "key": "carplay",
+      "value": false
+     }
+    ]
+   },
+   "valid": false,
+   "note": "key without a namespace"
+  },
+  {
+   "key": "rules_v2",
+   "value": {
+    "schema": 1,
+    "rules": [
+     {
+      "key": "Features.carplay",
+      "value": false
+     }
+    ]
+   },
+   "valid": false,
+   "note": "key in capitals"
+  },
+  {
+   "key": "rules_v2",
+   "value": {
+    "schema": 1,
+    "rules": [
+     {
+      "key": "features.not_a_switch",
+      "value": false
+     }
+    ]
+   },
+   "valid": false,
+   "note": "feature not in the features control"
+  },
+  {
+   "key": "rules_v2",
+   "value": {
+    "schema": 1,
+    "rules": [
+     {
+      "key": "enable.not_a_switch",
+      "value": true
+     }
+    ]
+   },
+   "valid": false,
+   "note": "unknown new-behaviour switch"
+  },
+  {
+   "key": "rules_v2",
+   "value": {
+    "schema": 1,
+    "rules": [
+     {
+      "key": "google.enabled",
+      "value": false
+     }
+    ]
+   },
+   "valid": false,
+   "note": "unknown namespace"
+  },
+  {
+   "key": "rules_v2",
+   "value": {
+    "schema": 1,
+    "rules": [
+     {
+      "value": false
+     }
+    ]
+   },
+   "valid": false,
+   "note": "no key"
+  },
+  {
+   "key": "rules_v2",
+   "value": {
+    "schema": 1,
+    "rules": [
+     {
+      "key": "features.carplay"
+     }
+    ]
+   },
+   "valid": false,
+   "note": "no value"
+  },
+  {
+   "key": "rules_v2",
+   "value": {
+    "schema": 1,
+    "rules": [
+     {
+      "key": "features.carplay",
+      "value": "false"
+     }
+    ]
+   },
+   "valid": false,
+   "note": "value as text"
+  },
+  {
+   "key": "rules_v2",
+   "value": {
+    "schema": 1,
+    "rules": [
+     {
+      "key": "features.carplay",
+      "value": 0
+     }
+    ]
+   },
+   "valid": false,
+   "note": "value as a number"
+  },
+  {
+   "key": "rules_v2",
+   "value": {
+    "schema": 1,
+    "rules": [
+     {
+      "key": "features.carplay",
+      "value": false,
+      "platform": "windows"
+     }
+    ]
+   },
+   "valid": false,
+   "note": "unknown platform"
+  },
+  {
+   "key": "rules_v2",
+   "value": {
+    "schema": 1,
+    "rules": [
+     {
+      "key": "features.carplay",
+      "value": false,
+      "platform": "IOS"
+     }
+    ]
+   },
+   "valid": false,
+   "note": "platform in capitals"
+  },
+  {
+   "key": "rules_v2",
+   "value": {
+    "schema": 1,
+    "rules": [
+     {
+      "key": "features.carplay",
+      "value": false,
+      "platform": [
+       "ios"
+      ]
+     }
+    ]
+   },
+   "valid": false,
+   "note": "platform as a list"
+  },
+  {
+   "key": "rules_v2",
+   "value": {
+    "schema": 1,
+    "rules": [
+     {
+      "key": "features.carplay",
+      "value": false,
+      "channel": "staging"
+     }
+    ]
+   },
+   "valid": false,
+   "note": "unknown channel"
+  },
+  {
+   "key": "rules_v2",
+   "value": {
+    "schema": 1,
+    "rules": [
+     {
+      "key": "features.carplay",
+      "value": false,
+      "platform": "ios",
+      "min_build": -1
+     }
+    ]
+   },
+   "valid": false,
+   "note": "negative build"
+  },
+  {
+   "key": "rules_v2",
+   "value": {
+    "schema": 1,
+    "rules": [
+     {
+      "key": "features.carplay",
+      "value": false,
+      "platform": "ios",
+      "min_build": 88.5
+     }
+    ]
+   },
+   "valid": false,
+   "note": "fractional build"
+  },
+  {
+   "key": "rules_v2",
+   "value": {
+    "schema": 1,
+    "rules": [
+     {
+      "key": "features.carplay",
+      "value": false,
+      "platform": "ios",
+      "min_build": "88"
+     }
+    ]
+   },
+   "valid": false,
+   "note": "build as text"
+  },
+  {
+   "key": "rules_v2",
+   "value": {
+    "schema": 1,
+    "rules": [
+     {
+      "key": "features.carplay",
+      "value": false,
+      "platform": "ios",
+      "max_build": 2147483648
+     }
+    ]
+   },
+   "valid": false,
+   "note": "build past the 32-bit limit"
+  },
+  {
+   "key": "rules_v2",
+   "value": {
+    "schema": 1,
+    "rules": [
+     {
+      "key": "features.carplay",
+      "value": false,
+      "platform": "ios",
+      "min_build": 90,
+      "max_build": 88
+     }
+    ]
+   },
+   "valid": false,
+   "note": "min_build above max_build"
+  },
+  {
+   "key": "rules_v2",
+   "value": {
+    "schema": 1,
+    "rules": [
+     {
+      "key": "features.carplay",
+      "value": false,
+      "min_build": 88
+     }
+    ]
+   },
+   "valid": false,
+   "note": "build bounds without a platform"
+  },
+  {
+   "key": "rules_v2",
+   "value": {
+    "schema": 1,
+    "rules": [
+     {
+      "key": "features.carplay",
+      "value": false,
+      "platform": "*",
+      "max_build": 88
+     }
+    ]
+   },
+   "valid": false,
+   "note": "build bounds with platform *"
+  },
+  {
+   "key": "rules_v2",
+   "value": {
+    "schema": 1,
+    "rules": [
+     {
+      "key": "features.carplay",
+      "value": false,
+      "rollout_percent": 101
+     }
+    ]
+   },
+   "valid": false,
+   "note": "rollout above 100"
+  },
+  {
+   "key": "rules_v2",
+   "value": {
+    "schema": 1,
+    "rules": [
+     {
+      "key": "features.carplay",
+      "value": false,
+      "rollout_percent": -1
+     }
+    ]
+   },
+   "valid": false,
+   "note": "negative rollout"
+  },
+  {
+   "key": "rules_v2",
+   "value": {
+    "schema": 1,
+    "rules": [
+     {
+      "key": "features.carplay",
+      "value": false,
+      "rollout_percent": 12.5
+     }
+    ]
+   },
+   "valid": false,
+   "note": "fractional rollout"
+  },
+  {
+   "key": "rules_v2",
+   "value": {
+    "schema": 1,
+    "rules": [
+     {
+      "key": "features.carplay",
+      "value": false,
+      "note": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+     }
+    ]
+   },
+   "valid": false,
+   "note": "note of 201 characters"
+  },
+  {
+   "key": "rules_v2",
+   "value": {
+    "schema": 1,
+    "rules": [
+     {
+      "key": "features.carplay",
+      "value": false,
+      "note": 5
+     }
+    ]
+   },
+   "valid": false,
+   "note": "note as a number"
+  },
+  {
+   "key": "rules_v2",
+   "value": {
+    "schema": 1,
+    "rules": [
+     {
+      "key": "features.carplay",
+      "value": false
+     },
+     {
+      "key": "enable.nope",
+      "value": true
+     }
+    ]
+   },
+   "valid": false,
+   "note": "one bad rule refuses the whole list"
+  },
+  {
+   "key": "endpoints",
+   "value": {},
+   "valid": true,
+   "note": "the seeded value: no overrides"
+  },
+  {
+   "key": "endpoints",
+   "value": {
+    "google_proxy": null
+   },
+   "valid": true,
+   "note": "null means the built-in endpoint"
+  },
+  {
+   "key": "endpoints",
+   "value": {
+    "google_proxy": "https://fbumdslhguoytlhlrkyr.supabase.co/functions/v1/google",
+    "mta_proxy": "https://fbumdslhguoytlhlrkyr.supabase.co/functions/v1/mta-v2"
+   },
+   "valid": true,
+   "note": "paths on the allowed host"
+  },
+  {
+   "key": "endpoints",
+   "value": {
+    "google_proxy": "https://fbumdslhguoytlhlrkyr.supabase.co"
+   },
+   "valid": true,
+   "note": "host only"
+  },
+  {
+   "key": "endpoints",
+   "value": {
+    "google_proxy": "https://fbumdslhguoytlhlrkyr.supabase.co/"
+   },
+   "valid": true,
+   "note": "host and a slash"
+  },
+  {
+   "key": "endpoints",
+   "value": [],
+   "valid": false,
+   "note": "a list"
+  },
+  {
+   "key": "endpoints",
+   "value": {
+    "tiles": "https://fbumdslhguoytlhlrkyr.supabase.co/x"
+   },
+   "valid": false,
+   "note": "unknown endpoint name"
+  },
+  {
+   "key": "endpoints",
+   "value": {
+    "google_proxy": "http://fbumdslhguoytlhlrkyr.supabase.co/functions/v1/google"
+   },
+   "valid": false,
+   "note": "plain http"
+  },
+  {
+   "key": "endpoints",
+   "value": {
+    "google_proxy": "https://evil.example/functions/v1/google"
+   },
+   "valid": false,
+   "note": "host not allowed"
+  },
+  {
+   "key": "endpoints",
+   "value": {
+    "google_proxy": "https://fbumdslhguoytlhlrkyr.supabase.co.evil.example/x"
+   },
+   "valid": false,
+   "note": "allowed host as a prefix"
+  },
+  {
+   "key": "endpoints",
+   "value": {
+    "google_proxy": "https://evil-fbumdslhguoytlhlrkyr.supabase.co/x"
+   },
+   "valid": false,
+   "note": "allowed host as a suffix"
+  },
+  {
+   "key": "endpoints",
+   "value": {
+    "google_proxy": "https://abcdefghijklmnopqrst.supabase.co/functions/v1/google"
+   },
+   "valid": false,
+   "note": "another Supabase project"
+  },
+  {
+   "key": "endpoints",
+   "value": {
+    "google_proxy": "https://user@fbumdslhguoytlhlrkyr.supabase.co/x"
+   },
+   "valid": false,
+   "note": "user info"
+  },
+  {
+   "key": "endpoints",
+   "value": {
+    "google_proxy": "https://fbumdslhguoytlhlrkyr.supabase.co@evil.example/x"
+   },
+   "valid": false,
+   "note": "allowed host as user info"
+  },
+  {
+   "key": "endpoints",
+   "value": {
+    "google_proxy": "https://fbumdslhguoytlhlrkyr.supabase.co:443/x"
+   },
+   "valid": false,
+   "note": "explicit port"
+  },
+  {
+   "key": "endpoints",
+   "value": {
+    "google_proxy": "https://fbumdslhguoytlhlrkyr.supabase.co/functions/v1/google?key=not-a-real-key"
+   },
+   "valid": false,
+   "note": "query string (could carry a key)"
+  },
+  {
+   "key": "endpoints",
+   "value": {
+    "google_proxy": "https://fbumdslhguoytlhlrkyr.supabase.co/x#frag"
+   },
+   "valid": false,
+   "note": "fragment"
+  },
+  {
+   "key": "endpoints",
+   "value": {
+    "google_proxy": "https://FBUMDSLHGUOYTLHLRKYR.supabase.co/x"
+   },
+   "valid": false,
+   "note": "host in capitals"
+  },
+  {
+   "key": "endpoints",
+   "value": {
+    "google_proxy": "https://fbumdslhguoytlhlrkyr.supabase.co\\@evil.example/"
+   },
+   "valid": false,
+   "note": "backslash"
+  },
+  {
+   "key": "endpoints",
+   "value": {
+    "google_proxy": "https://fbumdslhguoytlhlrkyr.supabase.co/a b"
+   },
+   "valid": false,
+   "note": "space"
+  },
+  {
+   "key": "endpoints",
+   "value": {
+    "google_proxy": "https://fbumdslhguoytlhlrkyr.supabase.co/%2e%2e/"
+   },
+   "valid": false,
+   "note": "percent escapes"
+  },
+  {
+   "key": "endpoints",
+   "value": {
+    "google_proxy": " https://fbumdslhguoytlhlrkyr.supabase.co/x"
+   },
+   "valid": false,
+   "note": "leading space"
+  },
+  {
+   "key": "endpoints",
+   "value": {
+    "google_proxy": "https://fbumdslhguoytlhlrkyr.supabase.co/x\n"
+   },
+   "valid": false,
+   "note": "trailing newline"
+  },
+  {
+   "key": "endpoints",
+   "value": {
+    "google_proxy": "//fbumdslhguoytlhlrkyr.supabase.co/x"
+   },
+   "valid": false,
+   "note": "no scheme"
+  },
+  {
+   "key": "endpoints",
+   "value": {
+    "google_proxy": 5
+   },
+   "valid": false,
+   "note": "a number"
+  },
+  {
+   "key": "endpoints",
+   "value": {
+    "google_proxy": {
+     "url": "https://fbumdslhguoytlhlrkyr.supabase.co"
+    }
+   },
+   "valid": false,
+   "note": "an object"
+  },
+  {
+   "key": "endpoints",
+   "value": {
+    "google_proxy": "https://fbumdslhguoytlhlrkyr.supabase.co/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   },
+   "valid": false,
+   "note": "longer than 512 characters"
+  },
+  {
+   "key": "min_build",
+   "value": {
+    "ios": null,
+    "android": null,
+    "message": "Please update."
+   },
+   "valid": true,
+   "note": "seeded shape: no gate"
+  },
+  {
+   "key": "min_build",
+   "value": {
+    "ios": 88,
+    "android": 4
+   },
+   "valid": true,
+   "note": "both platforms"
+  },
+  {
+   "key": "min_build",
+   "value": {},
+   "valid": true,
+   "note": "empty: no gate"
+  },
+  {
+   "key": "min_build",
+   "value": {
+    "message": null
+   },
+   "valid": true,
+   "note": "null message"
+  },
+  {
+   "key": "min_build",
+   "value": {
+    "ios": 2147483647
+   },
+   "valid": true,
+   "note": "32-bit limit"
+  },
+  {
+   "key": "min_build",
+   "value": [],
+   "valid": false,
+   "note": "a list"
+  },
+  {
+   "key": "min_build",
+   "value": {
+    "ios": 0
+   },
+   "valid": false,
+   "note": "build 0"
+  },
+  {
+   "key": "min_build",
+   "value": {
+    "ios": -5
+   },
+   "valid": false,
+   "note": "negative build"
+  },
+  {
+   "key": "min_build",
+   "value": {
+    "ios": "88"
+   },
+   "valid": false,
+   "note": "build as text"
+  },
+  {
+   "key": "min_build",
+   "value": {
+    "ios": 88.5
+   },
+   "valid": false,
+   "note": "fractional build"
+  },
+  {
+   "key": "min_build",
+   "value": {
+    "ios": true
+   },
+   "valid": false,
+   "note": "build as a boolean"
+  },
+  {
+   "key": "min_build",
+   "value": {
+    "android": 2147483648
+   },
+   "valid": false,
+   "note": "past the 32-bit limit"
+  },
+  {
+   "key": "min_build",
+   "value": {
+    "web": 10
+   },
+   "valid": false,
+   "note": "web has no build gate"
+  },
+  {
+   "key": "min_build",
+   "value": {
+    "ios": 88,
+    "message": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+   },
+   "valid": false,
+   "note": "message of 501 characters"
+  },
+  {
+   "key": "min_build",
+   "value": {
+    "message": 7
+   },
+   "valid": false,
+   "note": "message as a number"
+  },
+  {
+   "key": "latest_build",
+   "value": {
+    "ios": null,
+    "android": null,
+    "message": "Please update."
+   },
+   "valid": true,
+   "note": "seeded shape: no gate"
+  },
+  {
+   "key": "latest_build",
+   "value": {
+    "ios": 88,
+    "android": 4
+   },
+   "valid": true,
+   "note": "both platforms"
+  },
+  {
+   "key": "latest_build",
+   "value": {},
+   "valid": true,
+   "note": "empty: no gate"
+  },
+  {
+   "key": "latest_build",
+   "value": {
+    "message": null
+   },
+   "valid": true,
+   "note": "null message"
+  },
+  {
+   "key": "latest_build",
+   "value": {
+    "ios": 2147483647
+   },
+   "valid": true,
+   "note": "32-bit limit"
+  },
+  {
+   "key": "latest_build",
+   "value": [],
+   "valid": false,
+   "note": "a list"
+  },
+  {
+   "key": "latest_build",
+   "value": {
+    "ios": 0
+   },
+   "valid": false,
+   "note": "build 0"
+  },
+  {
+   "key": "latest_build",
+   "value": {
+    "ios": -5
+   },
+   "valid": false,
+   "note": "negative build"
+  },
+  {
+   "key": "latest_build",
+   "value": {
+    "ios": "88"
+   },
+   "valid": false,
+   "note": "build as text"
+  },
+  {
+   "key": "latest_build",
+   "value": {
+    "ios": 88.5
+   },
+   "valid": false,
+   "note": "fractional build"
+  },
+  {
+   "key": "latest_build",
+   "value": {
+    "ios": true
+   },
+   "valid": false,
+   "note": "build as a boolean"
+  },
+  {
+   "key": "latest_build",
+   "value": {
+    "android": 2147483648
+   },
+   "valid": false,
+   "note": "past the 32-bit limit"
+  },
+  {
+   "key": "latest_build",
+   "value": {
+    "web": 10
+   },
+   "valid": false,
+   "note": "web has no build gate"
+  },
+  {
+   "key": "latest_build",
+   "value": {
+    "ios": 88,
+    "message": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+   },
+   "valid": false,
+   "note": "message of 501 characters"
+  },
+  {
+   "key": "latest_build",
+   "value": {
+    "message": 7
+   },
+   "valid": false,
+   "note": "message as a number"
+  },
+  {
+   "key": "min_build",
+   "value": {
+    "ios": 88,
+    "message": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+   },
+   "valid": true,
+   "note": "message of 500 characters"
+  },
+  {
+   "key": "features",
+   "value": [],
+   "valid": true,
+   "note": "v1 rows are never checked by 0031"
+  },
+  {
+   "key": "announcement",
+   "value": "anything",
+   "valid": true,
+   "note": "v1 rows are never checked by 0031"
+  },
+  {
+   "key": "rules_v2",
+   "value": {
+    "schema": 1,
+    "rules": [
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     }
+    ]
+   },
+   "valid": true,
+   "note": "exactly 64 KB as Postgres prints jsonb"
+  },
+  {
+   "key": "rules_v2",
+   "value": {
+    "schema": 1,
+    "rules": [
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "n"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": ""
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     },
+     {
+      "key": "features.carplay",
+      "platform": "android",
+      "channel": "production",
+      "min_build": 2147483647,
+      "max_build": 2147483647,
+      "rollout_percent": 100,
+      "value": false,
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     }
+    ]
+   },
+   "valid": false,
+   "note": "one byte over 64 KB as Postgres prints jsonb (62335 bytes as compact JSON)"
+  },
+  {
+   "key": "rules_v2",
+   "value": {
+    "schema": 1,
+    "rules": [
+     {
+      "key": "features.gone_switch",
+      "platform": "ios",
+      "value": false
+     }
+    ]
+   },
+   "previous": {
+    "schema": 1,
+    "rules": [
+     {
+      "value": false,
+      "platform": "ios",
+      "key": "features.gone_switch"
+     }
+    ]
+   },
+   "valid": true,
+   "note": "a rule already stored is not re-checked against features (key order ignored)"
+  },
+  {
+   "key": "rules_v2",
+   "value": {
+    "schema": 1,
+    "rules": [
+     {
+      "key": "features.gone_switch",
+      "value": false
+     }
+    ]
+   },
+   "previous": {
+    "schema": 1,
+    "rules": [
+     {
+      "key": "features.gone_switch",
+      "platform": "ios",
+      "value": false
+     }
+    ]
+   },
+   "valid": false,
+   "note": "a changed rule is checked again (a broader copy of a stored rule is not kept)"
+  },
+  {
+   "key": "rules_v2",
+   "value": {
+    "schema": 1,
+    "rules": [
+     {
+      "key": "features.gone_switch",
+      "platform": "ios",
+      "value": false
+     }
+    ]
+   },
+   "previous": {
+    "schema": 1,
+    "rules": []
+   },
+   "valid": false,
+   "note": "a new rule naming a switch not in features is refused"
+  }
+ ]
+}

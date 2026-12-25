@@ -90,6 +90,20 @@ to undo it.
     database owner: the rebuilt view belongs to whoever runs 0027. 0030's function and index stay meanwhile
     (unused, harmless). To undo, run
     `supabase/rollback/0030_traffic_reporter_count_rollback.sql`; the 0027 rollback refuses to run until it has.
+13. **0031 (app controls Config v2) after 0027.** Draft, not applied. It does not depend on 0028–0030. Adds four inert `app_config` rows
+    (`rules_v2`, `endpoints`, `min_build`, `latest_build`; insert-if-absent, so re-running keeps edits), a
+    BEFORE trigger that checks only those four rows' shape (v1 rows untouched), the append-only revision history
+    `public.app_config_revisions` (every value change, by anyone; admins read it through RLS) and the editor/owner
+    RPC `admin_config_rollback(revision_id, restore, expected_latest)`. Contract: `docs/app-controls-contract.md`
+    section 1b. No app reads the new rows yet, so applying it changes nothing for any app. The RPC is on the
+    current 0027's reviewed grant list, but production's 0027 predates that entry: until the current 0027 is
+    re-run, `checks.sql` lists `admin_config_rollback` as waiting for review and as an unexpected grant. So, in
+    one sitting as the database owner: 0031, then the current 0027, then 0030 again if it is applied (a 0027
+    re-run rebuilds the traffic view, see 12), then `checks.sql`. To undo, run
+    `supabase/rollback/0031_app_config_v2_rollback.sql` (before any 0027 rollback): it refuses while a v2 row is
+    in use (a rule, an endpoint override or a build gate, since removing one changes what v2 builds do) unless
+    `set kova.rollback_0031_discard = 'on';` is run first in the session, and it drops the revision history
+    (its header shows how to export it first).
 
 Release the iOS build with text-only fallback before applying 0027. Older iOS builds can drop the whole
 feedback report after eight retries when Storage refuses the screenshot. Updated iOS also sends proof
@@ -111,6 +125,7 @@ feature branches wrote a migration numbered 0026, and production has run both:
 | `0028_usage_hours.sql` | yes (2026-12-10) | Tower's "When people use the apps" heatmap: `kova_private.app_client_hours` (UTC hour, platform, install id; 90 days, pruned daily by pg_cron job `tower-usage-hours-prune`), a check-in trigger on `app_clients`, admin-only `admin_usage_heatmap(days, platform)`. Rollback: `supabase/rollback/0028_usage_hours_rollback.sql` |
 | `0029_drop_leftovers.sql` | yes (2026-12-10) | Drops two leftovers production still had after 0027: 0022's clear-by-time `admin_clear_error_group(text, text, timestamptz)` (0023 replaced and drops it; Tower calls the `bigint[]` version) and the hand-made tree import loader `tmp_import_tree_peaks(text, jsonb)`. No rollback: nothing calls them. |
 | `0030_traffic_reporter_count.sql` | no | `reporter_count` on `public.traffic_reports` (distinct same-kind reporters within 60 m in the two-hour window; hidden and expired reports and blocked reporters excluded) for iOS report steering, index `kova_private.traffic_reports_kind_cell_idx`. 0027's rows, masking, triggers and grants unchanged. Re-run it after any 0027 re-run. Rollback: `supabase/rollback/0030_traffic_reporter_count_rollback.sql` (before any 0027 rollback) |
+| `0031_app_config_v2.sql` | no (draft) | Config v2: inert `rules_v2`, `endpoints`, `min_build`, `latest_build` rows, their shape checks (trigger), `public.app_config_revisions` (append-only history of every config value change) and `admin_config_rollback(bigint, text, bigint)` (editors and owners). v1 rows, grants and policies unchanged. Re-run the current 0027 (then 0030) after it, for the grant list. Rollback: `supabase/rollback/0031_app_config_v2_rollback.sql` (before any 0027 rollback) |
 
 The order is 0026, then 0026b, then 0027 (file names in C-locale order). The two 0026 files define no
 function in common, and their registry updates only ever raise a build, so production's result is the same
