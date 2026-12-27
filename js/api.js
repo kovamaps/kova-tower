@@ -223,6 +223,17 @@ export const speedLimitCounties = (refresh = false) => rpc('admin_speed_limit_co
 export const cameras = () => rpc('admin_cameras');
 export const tileData = () => rpc('admin_tile_data');
 // tiles.kovamaps.com sends no CORS header, so its status comes through the tower-tiles Edge Function.
+export async function indoorManifest() {
+  const { data, error } = await db.functions.invoke('tower-tiles?dataset=indoor', { method: 'GET' });
+  if (error) throw error;
+  if (data?.version !== 1 || !/^[a-f0-9]{32}$/.test(data.rev) ||
+      !data.cells || Array.isArray(data.cells) || !Object.keys(data.cells).length ||
+      !Object.entries(data.cells).every(([key, value]) => /^-?\d+_-?\d+$/.test(key) && typeof value === 'boolean')) {
+    throw new Error('Invalid indoor manifest');
+  }
+  return data;
+}
+
 export async function tileStatus(sample) {
   const q = sample && Number.isInteger(sample.x) && Number.isInteger(sample.y) ? `?x=${sample.x}&y=${sample.y}` : '';
   const { data, error } = await db.functions.invoke('tower-tiles' + q, { method: 'GET' });

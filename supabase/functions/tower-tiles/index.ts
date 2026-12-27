@@ -41,6 +41,18 @@ Deno.serve(async (req) => {
   if (limitError) return json(500, { error: "rate limit unavailable" });
   if (allowed !== true) return json(429, { error: "too many tile checks, try again later" });
   const url = new URL(req.url);
+  // The indoor index has no CORS grant for Tower. Keep the upstream fixed and
+  // share the same admin, MFA, rate and timeout checks as the other tile reads.
+  if (url.searchParams.get("dataset") === "indoor") {
+    try {
+      const r = await timed(`${HOST}/indoor/v1/index.json`, { redirect: "error" });
+      if (r.ok) {
+        const { version, rev, cells } = await r.json();
+        return json(200, { version, rev, cells, last: r.headers.get("last-modified") });
+      }
+    } catch { /* Report the same unavailable state for timeouts and invalid JSON. */ }
+    return json(502, { error: "Indoor manifest unavailable" });
+  }
   const x = int(url.searchParams.get("x")), y = int(url.searchParams.get("y"));
   let lanes: unknown = null;
   try {

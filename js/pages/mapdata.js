@@ -29,7 +29,7 @@ export default async function mapData(ctx) {
       ${tile(fmtNum(sum(sl, 'segments')), 'Speed-limit segments', sl.length ? sl.map(r => r.region).join(', ') : 'none yet')}
       ${tile(fmtNum(sum(tr, 'stops')), 'Transit stops', fmtNum(sum(tr, 'agencies')) + ' agencies · ' + fmtNum(sum(tr, 'lines')) + ' rail lines')}
       ${tile(`${venOn}/${venTotal}`, 'Indoor venues on', fmtNum(sum(ven, 'mapbox')) + ' with Mapbox plans', href('/venues'))}
-      ${tile(html`<span data-cells>…</span>`, 'Indoor plan cells', html`<span data-cells-sub>nightly OpenStreetMap job</span>`)}
+      ${tile(html`<span data-cells>…</span>`, 'Indoor plan cells', html`<span data-cells-sub>checking CDN…</span>`, href('/venues'))}
       ${tile(`${feeds.enabled ?? 0}/${feeds.total ?? 0}`, 'Incident feeds on', feeds.states || 'none', href('/feeds'))}
     </div>
 
@@ -62,7 +62,7 @@ export default async function mapData(ctx) {
 
     <section class="card"><div class="card-head"><h2>Indoor maps</h2><div class="row"><a class="small" href="${href('/studio')}">Floor Plan Studio</a><a class="small" href="${href('/venues')}">Manage venues</a></div></div>
       ${table(['Kind', 'Venues', 'On', 'With Mapbox plans', 'Updated'], ven.map(v => [html`<strong>${v.kind}</strong>`, fmtNum(v.total), fmtNum(v.enabled), fmtNum(v.mapbox), rel(v.updated_at)]), { emptyText: 'No venues.' })}
-      <p class="footnote">Airports draw Mapbox's floor plans; stations, malls and others draw OpenStreetMap plans that a nightly job publishes to kovamaps.com/indoor (<span data-cells-line>checking…</span>). A venue switched off disappears from the apps' venue list. The Indoor maps switch on App controls turns the whole feature off.</p>
+      <p class="footnote"><a href="#/venues">US indoor coverage and publish history</a> · Global CDN (<span data-cells-line>checking…</span>). A venue switched off disappears from the apps' venue list. The Indoor maps switch on App controls turns the whole feature off.</p>
       <h3>To do: airports without Mapbox floor plans</h3><div data-indoor-todo><p class="loading">Loading…</p></div></section>`.s;
 
   const bindRegionSwitches = root => qsa('[data-region]', root).forEach(b => b.onclick = async () => {
@@ -115,13 +115,14 @@ export default async function mapData(ctx) {
       <p class="muted small">These show OpenStreetMap plans (or none) instead of Mapbox's. When Mapbox maps one inside, add <code>mapbox</code> to its sources on the venue page and it leaves this list.</p>`.s : '<p class="muted small">Every airport has a Mapbox floor plan.</p>'; }).catch(() => {});
   api.speedAuthority().then(a => { if (!ctx.alive()) return; qsa('[data-auth]', ctx.el).forEach(el => { const x = a[el.dataset.auth] || {}; const t = (+x.authoritative || 0) + (+x.advisory || 0);
     el.innerHTML = !t ? '—' : +x.authoritative === t ? 'All (authoritative)' : !+x.authoritative ? '<span class="muted">No (advisory)</span>' : fmtNum(x.authoritative) + ' of ' + fmtNum(t); }); }).catch(() => {});
-  indoorPlans().then(p => {
+  api.indoorManifest?.().catch(() => null).then(p => {
     if (!ctx.alive()) return;
     const cells = ctx.el.querySelector('[data-cells]'), sub = ctx.el.querySelector('[data-cells-sub]'), line = ctx.el.querySelector('[data-cells-line]');
-    if (cells) cells.textContent = p.cells == null ? '—' : fmtNum(p.cells);
-    const when = p.last ? 'refreshed ' + rel(p.last) : 'refresh time unavailable';
+    const count = p ? fmtNum(Object.keys(p.cells).length) : '—';
+    if (cells) cells.textContent = count;
+    const when = p ? 'Revision ' + p.rev.slice(0, 8) : 'CDN unavailable';
     if (sub) sub.textContent = when;
-    if (line) line.textContent = (p.cells == null ? 'cell count unavailable' : fmtNum(p.cells) + ' cells') + ', ' + when;
+    if (line) line.textContent = (count + ' cells') + ', ' + when;
   }).catch(() => {});
 }
 
