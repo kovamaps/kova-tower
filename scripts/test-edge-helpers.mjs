@@ -178,6 +178,9 @@ try {
     const realFetch = globalThis.fetch;
     globalThis.fetch = async (url, init) => {
       fetched.push(String(url)); assert.ok(String(url).startsWith('https://tiles.kovamaps.com/'), `only the tile host is fetched: ${url}`);
+      if (String(url) === 'https://tiles.kovamaps.com/indoor/v1/index.json') {
+        return Response.json({ version: 1, rev: 'a'.repeat(32), cells: { '1_-2': false }, indoorOnly: ['1_-2'] });
+      }
       return init?.method === 'HEAD' ? new Response(null, { status: 200, headers: { 'content-length': '10' } })
                                      : new Response(JSON.stringify({ generation: 7, tile_count: 2, covered: { 1: [[1, 2]] }, populated: { 1: [[1, 1]] }, sources: [] }), { status: 200 });
     };
@@ -203,9 +206,15 @@ try {
         assert.equal(first.status, 200); const body = await first.json();
         assert.equal(body.lanes.generation, 7); assert.equal(body.lanes.covered, 2); assert.equal(body.sample.trees.status, 200);
       });
-      const rest = []; for (let i = 0; i < 60; i++) rest.push((await get('owner-aal2')).status);
+      await check('tower-tiles handler: indoor index keeps empty cells and only exposes manifest fields', async () => {
+        const indoor = token => serve(new Request('https://fn.example/tower-tiles?dataset=indoor', { headers: { Authorization: 'Bearer ' + token } }));
+        assert.equal((await indoor('app-user')).status, 403);
+        const result = await indoor('owner-aal2');
+        assert.deepEqual(await result.json(), { version: 1, rev: 'a'.repeat(32), cells: { '1_-2': false }, last: null });
+      });
+      const rest = []; for (let i = 0; i < 59; i++) rest.push((await get('owner-aal2')).status);
       await check('tower-tiles handler: an admin\'s 61st check in an hour is 429', async () => {
-        assert.ok(rest.slice(0, 59).every(c => c === 200)); assert.equal(rest[59], 429);
+        assert.ok(rest.slice(0, 58).every(c => c === 200)); assert.equal(rest[58], 429);
       });
     } finally { globalThis.fetch = realFetch; }
   }
