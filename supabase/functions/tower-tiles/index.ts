@@ -1,6 +1,6 @@
 // Tile data status for Tower's Map data page. tiles.kovamaps.com (Cloudflare R2) sends no CORS header,
 // so the browser can't read it; this reads the public lane manifest and probes one tree and building
-// tile server-side. Everything it returns is public, but only Tower's admins on a two-factor (aal2) session may
+// tile server-side. With ?dataset=indoor it returns the public indoor cell index instead. Everything it returns is public, but only Tower's admins on a two-factor (aal2) session may
 // call it (admin_tiles_ok(), asked as the caller: is_admin() plus an aal2 token and session through an owner-approved
 // factor, every verified factor approved, even while the owner switch leaves two-factor optional for the rest of Tower), at most 60 times in any rolling hour each
 // (tiles_check_allowed, in the database), so an app user's or a first-factor token cannot use it. Deploy with Verify JWT
@@ -41,6 +41,18 @@ Deno.serve(async (req) => {
   if (limitError) return json(500, { error: "rate limit unavailable" });
   if (allowed !== true) return json(429, { error: "too many tile checks, try again later" });
   const url = new URL(req.url);
+  // The indoor index has no CORS grant for Tower. Keep the upstream fixed and
+  // share the same admin, MFA, rate and timeout checks as the other tile reads.
+  if (url.searchParams.get("dataset") === "indoor") {
+    try {
+      const r = await timed(`${HOST}/indoor/v1/index.json`, { redirect: "error" });
+      if (r.ok) {
+        const { version, rev, cells } = await r.json();
+        return json(200, { version, rev, cells, last: r.headers.get("last-modified") });
+      }
+    } catch { /* Report the same unavailable state for timeouts and invalid JSON. */ }
+    return json(502, { error: "Indoor manifest unavailable" });
+  }
   const x = int(url.searchParams.get("x")), y = int(url.searchParams.get("y"));
   let lanes: unknown = null;
   try {
