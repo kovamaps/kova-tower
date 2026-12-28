@@ -74,3 +74,4 @@ export const tileData = rec('tileData', { trees: { tiles: 1, with_single_trees: 
 export const tileStatus = rec('tileStatus', { lanes: { generation: EVIL, tile_count: 1, fresh_until: new Date(Date.now() + 864e5).toISOString() } });
 export const digestRuns = rec('digestRuns', [{ at: new Date().toISOString(), status_code: 500, outcome: EVIL, detail: EVIL }]);
 export const clearErrorGroup = rec('clearErrorGroup', 2), liveBuilds = rec('liveBuilds', []), userByEmail = rec('userByEmail', null);
+export const indoorManifest = rec('indoorManifest', { version: 1, rev: 'a'.repeat(32), cells: { '1_1': true }, last: EVIL });

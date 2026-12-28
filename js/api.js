@@ -74,7 +74,8 @@ export const admins = () => rpc('admin_list');
 let labelCache = new Map();
 /** Forgets everything cached for the signed-in admin (labels carry e-mail addresses, masked or not by role).
  *  Called on every sign-in, sign-out and account switch; lookups still in flight then write into the old cache. */
-export function clearCaches() { labelCache = new Map(); }
+let indoorCache = null;
+export function clearCaches() { labelCache = new Map(); indoorCache = null; }
 /** Email/display name for a set of user ids, cached for the session. */
 export async function labels(ids) {
   const cache = labelCache;
@@ -223,14 +224,27 @@ export const speedLimitCounties = (refresh = false) => rpc('admin_speed_limit_co
 export const cameras = () => rpc('admin_cameras');
 export const tileData = () => rpc('admin_tile_data');
 // tiles.kovamaps.com sends no CORS header, so its status comes through the tower-tiles Edge Function.
-export async function indoorManifest() {
+// Resolves to { version, rev, cells, last }, or throws an Error whose message can be shown as is. Kept for five
+// minutes, because Venues and Map data share the function's 60 checks an hour with the tile status.
+const INDOOR_KEEP_MS = 5 * 60 * 1000;
+const INDOOR_ERRORS = {
+  403: 'Live indoor index needs an admin with approved two-factor sign-in.',
+  429: 'Too many tile checks this hour. Try the live indoor index again later.',
+  502: 'The indoor CDN did not answer. Try again in a few minutes.',
+};
+export async function indoorManifest(refresh = false) {
+  if (!refresh && indoorCache && Date.now() - indoorCache.at < INDOOR_KEEP_MS) return indoorCache.data;
   const { data, error } = await db.functions.invoke('tower-tiles?dataset=indoor', { method: 'GET' });
-  if (error) throw error;
+  if (error) throw new Error(INDOOR_ERRORS[error.context?.status] || 'Live indoor index unavailable.');
+  // A tower-tiles deployed before dataset=indoor ignores it and answers with the lane status.
+  if (data && !('cells' in data) && 'lanes' in data) throw new Error('Live indoor index needs the updated tower-tiles Edge Function.');
+  const cells = data?.cells;
   if (data?.version !== 1 || !/^[a-f0-9]{32}$/.test(data.rev) ||
-      !data.cells || Array.isArray(data.cells) || !Object.keys(data.cells).length ||
-      !Object.entries(data.cells).every(([key, value]) => /^-?\d+_-?\d+$/.test(key) && typeof value === 'boolean')) {
-    throw new Error('Invalid indoor manifest');
+      !cells || typeof cells !== 'object' || Array.isArray(cells) || !Object.keys(cells).length ||
+      !Object.entries(cells).every(([key, value]) => /^-?\d+_-?\d+$/.test(key) && typeof value === 'boolean')) {
+    throw new Error('Live indoor index is not in the expected format.');
   }
+  indoorCache = { at: Date.now(), data };
   return data;
 }
 

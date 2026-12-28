@@ -478,7 +478,8 @@ body.role-viewer main .studio :is(button.primary,button.danger){pointer-events:a
 @media (prefers-reduced-motion:reduce){*,::before,::after{transition:none!important;animation:none!important}}
 
 /* Indoor CDN inventory */
-[data-coverage] code{overflow-wrap:anywhere;white-space:normal}
+[data-indoor-coverage] code{overflow-wrap:anywhere;white-space:normal}
+.coverage-filter{display:flex;flex-wrap:wrap;gap:var(--s2)}.coverage-filter input{flex:3 1 220px;width:auto}.coverage-filter select{flex:1 1 150px;width:auto}
 .coverage-list{max-height:26rem;overflow:auto}
 .coverage-entry{padding:var(--s3) 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
 .coverage-entry .badge{margin-inline:var(--s2)}

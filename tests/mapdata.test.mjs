@@ -43,3 +43,9 @@ ok(!card().includes('migration 0026') && card().includes('unavailable: permissio
 api.ctl.tileDataErr = Object.assign(new Error('missing'), { needsUpgrade: true });
 await mapData(ctx()); await tick(30);
 ok(card().includes('needs migration 0026b'), 'missing function says it needs migration 0026b');
+// 3. Indoor cells: live from the CDN index, and readable while tower-tiles cannot serve it yet.
+const text = sel => document.querySelector(sel).textContent;
+ok(text('[data-cells]') === '—' && text('[data-cells-sub]') === 'live index unavailable' && text('[data-cells-line]').includes('updated tower-tiles'), 'no indoor index: a dash and the reason');
+api.ctl.indoor = { version: 1, rev: 'abcdef01' + '0'.repeat(24), cells: { '1_1': true, '1_2': false }, last: new Date().toISOString() };
+await mapData(ctx()); await tick(30);
+ok(text('[data-cells]') === '2' && text('[data-cells-line]').startsWith('2 cells, revision abcdef01 published '), 'indoor cells counted from the live index, empty ones included');

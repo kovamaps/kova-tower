@@ -1,4 +1,7 @@
-import { html, badge, fmtNum, qs } from './util.js';
+// Indoor coverage card on Venues: the live CDN index matched to the US catalog, with review notes.
+// Maintenance: docs/indoor-coverage.md.
+'use strict';
+import { html, badge, fmtNum, fmtDate, rel, qs } from './util.js';
 import * as api from './api.js';
 import catalog from './indoor-catalog.js';
 import { blocked, apple, publishes } from './indoor-records.js';
@@ -20,10 +23,10 @@ export function inventory(cells, areas = catalog) {
 }
 
 const metric = (n, label) => html`<div class="tile"><strong>${fmtNum(n)}</strong><span>${label}</span></div>`;
-export async function showCoverage(host) {
+export async function showCoverage(host, refresh = false) {
   host.innerHTML = '<p class="loading">Checking indoor coverage…</p>';
-  let manifest;
-  try { manifest = await api.indoorManifest(); } catch { /* Keep the review records accessible offline. */ }
+  let manifest, problem;
+  try { manifest = await api.indoorManifest(refresh); } catch (e) { problem = e.message; /* The review records stay readable without it. */ }
   const rows = inventory(manifest?.cells);
   const published = rows.filter(r => r.published);
   const history = publishes.slice();
@@ -36,15 +39,15 @@ export async function showCoverage(host) {
       ${metric(published.filter(r => r.kind === 'airport').length, 'US airports')}
       ${metric(rows.filter(r => r.status === 'Staged').length, 'Staged')}
       ${metric(reasons.size, 'Blocked')}
-    </div><div class="small">Revision <code>${manifest.rev}</code></div>`
-    : html`<p role="alert">CDN unavailable. Live coverage is unknown. Showing saved review notes and history.</p>`}
+    </div><div class="small">Revision <code>${manifest.rev}</code>${manifest.last ? html` <span class="muted" title="${fmtDate(manifest.last)}">published ${rel(manifest.last)}</span>` : ''}</div>`
+    : html`<p class="alert alert-warn" role="status">${problem} Live coverage is unknown. Showing saved review notes and history.</p>`}
     <details class="collapse"><summary>Publish history</summary>
       ${history.map(([rev, note]) => html`<div class="coverage-entry">${rev === manifest?.rev ? badge('Current', 'ok') : ''} ${note}<br><code>${rev}</code></div>`)}
     </details>
     <p class="muted small">US catalog including Puerto Rico. Published records include empty cells and blocked repairs. Cell presence does not verify floors. Apple Maps comparison from <a href="https://github.com/kovamaps/kova-maps-ios/issues/182">#182</a> after batch 1.</p>
-    <div class="row"><input type="search" aria-label="Find indoor venue" placeholder="Find venue or code">
+    <div class="coverage-filter"><input type="search" aria-label="Find indoor venue" placeholder="Find venue or code">
       <select aria-label="Coverage status">${['All statuses', ...new Set(rows.map(r => r.status))].map(s => html`<option>${s}</option>`)}</select></div>
-    <div class="coverage-list" tabindex="0" aria-label="Indoor venue results"></div>`.s;
+    <div class="coverage-list" role="region" tabindex="0" aria-label="Indoor venue results"></div>`.s;
   const search = qs('input', host), filter = qs('select', host), list = qs('.coverage-list', host);
   function render() {
     const matches = rows.filter(r => (!filter.selectedIndex || filter.value === r.status) &&
@@ -56,7 +59,7 @@ export async function showCoverage(host) {
       <div class="muted small">Apple Maps · ${r.note}</div></div>`) : 'No matching venues.'}`.s;
     list.scrollTop = 0;
   }
-  qs('[data-refresh]', host).onclick = () => showCoverage(host);
+  qs('[data-refresh]', host).onclick = () => showCoverage(host, true);
   search.oninput = filter.onchange = render;
   render();
 }

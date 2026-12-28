@@ -175,10 +175,13 @@ try {
     const db = { calls: [], users: { 'owner-aal2': { id: 'owner' }, 'owner-aal1': { id: 'owner' }, 'owner-aal1-optional': { id: 'owner' }, 'app-user': { id: 'driver' } },
                  admins: new Set(['owner-aal2', 'owner-aal1-optional']), aal2: new Set(['owner-aal2']), tileChecks: {} };
     const fetched = [];
+    let indoorReply = null;
     const realFetch = globalThis.fetch;
     globalThis.fetch = async (url, init) => {
       fetched.push(String(url)); assert.ok(String(url).startsWith('https://tiles.kovamaps.com/'), `only the tile host is fetched: ${url}`);
       if (String(url) === 'https://tiles.kovamaps.com/indoor/v1/index.json') {
+        assert.equal(init?.redirect, 'error', 'the indoor index never follows a redirect'); assert.ok(init?.signal, 'and has a time limit');
+        if (indoorReply) return indoorReply();
         return Response.json({ version: 1, rev: 'a'.repeat(32), cells: { '1_-2': false }, indoorOnly: ['1_-2'] });
       }
       return init?.method === 'HEAD' ? new Response(null, { status: 200, headers: { 'content-length': '10' } })
@@ -206,15 +209,28 @@ try {
         assert.equal(first.status, 200); const body = await first.json();
         assert.equal(body.lanes.generation, 7); assert.equal(body.lanes.covered, 2); assert.equal(body.sample.trees.status, 200);
       });
+      const indoor = (token, extra = '') => serve(new Request('https://fn.example/tower-tiles?dataset=indoor' + extra, { headers: token ? { Authorization: 'Bearer ' + token } : {} }));
+      await check('tower-tiles handler: the indoor index has the same sign-in, admin and two-factor checks, before any request', async () => {
+        fetched.length = 0; const before = JSON.stringify(db.tileChecks);
+        const got = []; for (const t of [null, 'anon-key', 'app-user', 'owner-aal1', 'owner-aal1-optional']) got.push((await indoor(t)).status);
+        assert.deepEqual(got, [401, 401, 403, 403, 403]); assert.equal(fetched.length, 0); assert.equal(JSON.stringify(db.tileChecks), before);
+      });
       await check('tower-tiles handler: indoor index keeps empty cells and only exposes manifest fields', async () => {
-        const indoor = token => serve(new Request('https://fn.example/tower-tiles?dataset=indoor', { headers: { Authorization: 'Bearer ' + token } }));
-        assert.equal((await indoor('app-user')).status, 403);
-        const result = await indoor('owner-aal2');
+        const result = await indoor('owner-aal2', '&url=https://evil.example/&x=1&y=2');
+        assert.deepEqual(fetched, ['https://tiles.kovamaps.com/indoor/v1/index.json'], 'one fixed address, whatever the query says');
         assert.deepEqual(await result.json(), { version: 1, rev: 'a'.repeat(32), cells: { '1_-2': false }, last: null });
       });
-      const rest = []; for (let i = 0; i < 59; i++) rest.push((await get('owner-aal2')).status);
+      await check('tower-tiles handler: a missing, broken or unreachable indoor index is one plain 502', async () => {
+        for (const reply of [() => new Response('secret detail', { status: 404 }), () => new Response('<html>'), () => { throw new Error('secret detail'); }]) {
+          indoorReply = reply; const r = await indoor('owner-aal2');
+          assert.equal(r.status, 502); assert.deepEqual(await r.json(), { error: 'Indoor manifest unavailable' });
+        }
+        indoorReply = null;
+      });
+      const rest = []; for (let i = 0; i < 56; i++) rest.push((await get('owner-aal2')).status);
       await check('tower-tiles handler: an admin\'s 61st check in an hour is 429', async () => {
-        assert.ok(rest.slice(0, 58).every(c => c === 200)); assert.equal(rest[58], 429);
+        assert.ok(rest.slice(0, 55).every(c => c === 200)); assert.equal(rest[55], 429);
+        fetched.length = 0; assert.equal((await indoor('owner-aal2')).status, 429, 'the indoor index shares the limit'); assert.equal(fetched.length, 0);
       });
     } finally { globalThis.fetch = realFetch; }
   }

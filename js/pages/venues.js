@@ -1,8 +1,8 @@
-import { showCoverage } from '../indoor.js';
 // Indoor venues: list with inline enable toggles, an add form, and a record page with editing.
 'use strict';
 import { html, raw, qs, qsa, fmtDate, stamp, rel, href, table, mapsLink, badge, upgradeCard, downloadCSV } from '../util.js';
 import * as api from '../api.js';
+import { showCoverage } from '../indoor.js';
 import { annotations, auditList, tagChips } from '../records.js';
 
 const KINDS = ['other', 'airport', 'station', 'mall'];
@@ -25,11 +25,11 @@ function readForm(form) {
 }
 
 export default async function venues(ctx) {
-  ctx.el.innerHTML = html`<section class="card stack" data-coverage></section><section class="card">
+  ctx.el.innerHTML = html`<section class="card stack" data-indoor-coverage></section><section class="card">
     <div class="card-head"><h2>Venues</h2><div class="row"><a class="btn ghost sm" href="#/studio">Floor Plan Studio</a><button type="button" class="ghost sm" data-export>Export CSV</button><details class="collapse"><summary>Add venue</summary><form data-add class="stack">${fields()}<div class="row"><button class="primary">Add venue</button></div></form></details></div></div>
     <p class="muted small">Venues with floor plans. The app refreshes this list, so a change here reaches users without an update.</p>
     <div data-list><p class="loading">Loading…</p></div></section>`.s;
-  showCoverage(qs('[data-coverage]', ctx.el));
+  showCoverage(qs('[data-indoor-coverage]', ctx.el));
   qs('[data-add]', ctx.el).onsubmit = async e => {
     e.preventDefault(); const form = e.currentTarget, b = form.querySelector('button'); b.disabled = true;
     try { const v = readForm(form); await api.insertVenue(v); form.reset(); ctx.notice('Venue added.'); await ctx.refreshStats(); await load(); } catch (err) { ctx.fail(err); } finally { b.disabled = false; }
