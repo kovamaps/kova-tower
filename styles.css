@@ -482,4 +482,4 @@ body.role-viewer main .studio :is(button.primary,button.danger){pointer-events:a
 .coverage-filter{display:flex;flex-wrap:wrap;gap:var(--s2)}.coverage-filter input{flex:3 1 220px;width:auto}.coverage-filter select{flex:1 1 150px;width:auto}
 .coverage-list{max-height:26rem;overflow:auto}
 .coverage-entry{padding:var(--s3) 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
-.coverage-entry .badge{margin-inline:var(--s2)}
+.coverage-entry .badge{margin-inline:var(--s2)}.coverage-entry>.badge:first-child{margin-left:0}
